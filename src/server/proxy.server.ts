@@ -277,8 +277,11 @@ async function prime(masker: Masker) {
       '/v1/machines',
       '/v1/snapshots',
       '/v1/ports',
+      '/v1/support/tickets',
       ...orgIds.flatMap((id) =>
-        ['members', 'invites', 'keys', 'secrets'].map((r) => `/v1/orgs/${id}/${r}`),
+        ['members', 'invites', 'keys', 'secrets', 'github/installations', 'github/jobs', 'webhooks'].map(
+          (r) => `/v1/orgs/${id}/${r}`,
+        ),
       ),
     ].map(readRaw),
   )
@@ -327,6 +330,29 @@ async function maskAnswer(response: Response, masker: Masker): Promise<Response>
   return new Response(response.body, init)
 }
 
+// Reads that run inside the machine: the process list is an exec, and the file
+// routes read its disk. The API first resumes a machine that paused itself for
+// idleness, and a machine that runs costs money. So such a read goes out only
+// when the machine already runs; for any other state, and when the state is
+// not known, the dashboard answers 409 itself. A machine is resumed only by
+// the user's own Resume or Start.
+const WAKES = /^\/v1\/machines\/([^/]+)\/(?:processes|files|files\/content)$/
+const STATE_FOR_MS = 2_000
+const stateSeen = new Map<string, { running: boolean; at: number }>()
+
+async function runs(machine: string): Promise<boolean> {
+  const seen = stateSeen.get(machine)
+  if (seen && Date.now() - seen.at < STATE_FOR_MS) return seen.running
+  // The machine's own record never wakes it.
+  const record = (await readRaw(`/v1/machines/${encodeURIComponent(machine)}`)) as {
+    state?: string
+  } | null
+  const running = record?.state === 'running'
+  if (stateSeen.size > 500) stateSeen.clear()
+  stateSeen.set(machine, { running, at: Date.now() })
+  return running
+}
+
 // The API's answer to a request already allowed: the sign-in attached, renewed once on a 401.
 async function forward(request: Request, mask: MaskState): Promise<Response> {
   let url = upstreamURL(request)
@@ -340,6 +366,16 @@ async function forward(request: Request, mask: MaskState): Promise<Response> {
     if (!url.pathname.startsWith('/v1/') || url.pathname.startsWith('/v1/auth/'))
       return errorResponse(404, 'not_found', 'this path is not forwarded to the instabox API')
   }
+
+  // The dashboard never wakes a machine by reading it (see `runs`).
+  const wakes = SAFE_METHODS.has(request.method) ? WAKES.exec(url.pathname) : null
+  if (wakes && !(await runs(decodeURIComponent(wakes[1]))))
+    return errorResponse(
+      409,
+      'machine_not_running',
+      'The machine is not running. This read would resume it, so the dashboard did not send it.',
+      { hint: 'Resume the machine, then read again.' },
+    )
 
   let credential = await getCredential()
   if (!credential)
