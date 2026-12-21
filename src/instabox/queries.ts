@@ -5,19 +5,22 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { ApiError, api, idempotencyKey, unwrap } from './client'
+import { ApiError, api, retryRead, idempotencyKey, unwrap } from './client'
 import { isBusy } from '#/lib/health'
 import { getPrefs } from '#/lib/prefs'
 import type { QueryClient } from '@tanstack/react-query'
 import type { Machine, Operation, Schemas } from './client'
 
-const retry = (failures: number, error: Error) =>
-  failures < 2 && (!(error instanceof ApiError) || error.retryable)
+const retry = retryRead
 
 export const meQuery = queryOptions({
   queryKey: ['me'],
   queryFn: () => unwrap(api.GET('/v1/me')),
   retry,
+  // An error the server rendered stays on the page (the signed-out page, or
+  // the error with its "Try again"); the browser does not hide it behind a
+  // new attempt at once.
+  retryOnMount: false,
   // Signed out: look again, so that `instabox login` in a terminal is noticed.
   refetchInterval: (query) =>
     query.state.error instanceof ApiError && query.state.error.status === 401

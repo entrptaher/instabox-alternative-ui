@@ -2,23 +2,43 @@
 @import "tw-animate-css";
 @import "@fontsource-variable/rethink-sans";
 
-@custom-variant dark (&:is(.dark *));
+/* Tailwind's `dark:` follows `data-theme` on <html>, as the tokens do:
+   `dark`, or `system` while the operating system is dark. No script. */
+@custom-variant dark {
+  &:where([data-theme="dark"] *, :root:not([data-theme]) *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"] *) {
+      @slot;
+    }
+  }
+}
 
-/* One theme: dark. The dashboard is read in short looks beside a dark editor,
-   and instabox itself is black and white. `<html class="dark">` is fixed. */
+/* Two themes from one structure: context.dev's dashboard system on the
+   instabox brand. Dark is the default (`data-theme="dark"`, or no attribute);
+   `light` and `system` are below. The tokens are plain hex values, because
+   the terminal reads some of them as colours. */
 :root {
   color-scheme: dark;
-  /* Corners: 8px cards, 10px menus and popovers, 12px the app window and dialogs.
-     Buttons are pills; fields are 8px. */
+
+  /* Corners: 8px a card (`rounded-lg`), 10px a menu, a popover, a tooltip, a
+     toast (`--radius-menu`), 12px the app window and a dialog
+     (`--radius-shell`). Buttons and toggles are pills; fields are 8px. */
   --radius: 0.5rem;
-  --radius-window: 0.625rem;
+  --radius-menu: 0.625rem;
   --radius-shell: 0.75rem;
 
   /* Density (`data-density` on <html>). Every kind of row (a table row, a
-     label and value row) has the row height, so blocks side by side keep one
-     rhythm; a head, foot or group row has the head height. */
+     label and value row, a card's head) has the row height, so blocks side
+     by side keep one rhythm; a head, foot or group row of a table has the
+     head height. Corners, weights and colour do not change with density. */
+  --ui-text: 0.875rem;
+  --ui-line: 1.375rem;
   --row-h: 2.75rem;
   --head-h: 2.25rem;
+  --control-h: 2.25rem;
+  --pad: 1.25rem;
 
   /* Three layers: the frame (behind everything) < the canvas (the app window) <
      the surface (cards). A card differs from the canvas by its hairline ring. */
@@ -48,22 +68,22 @@
   --primary-foreground: #0c0c0d;
 
   /* The instabox green: links, focus, a checked control, the selection, and a
-     running machine. Red is for failure and for an action that destroys. */
+     running machine. On white it takes a darker step, so that it reads as text.
+     Red is for failure (`--urgent`) and for an action that destroys. */
   --brand: #3ecf8e;
-  --select: #3ecf8e;
-  --ring: #3ecf8e;
-  --clear: #3ecf8e;
-  --watch: #fbbf24;
+  --select: var(--brand);
+  --ring: var(--brand);
   --urgent: #f87171;
-  --destructive: #f87171;
   --destructive-text: #f87171;
   --destructive-soft: #2d1b1d;
   --destructive-line: #70343b;
+  /* Behind a dialog. */
+  --overlay: #00000099;
 
   --card-shadow: 0 0 0 1px var(--hairline), 0 1px 1px #0000000d, 0 2px 4px #0000000f, 0 4px 14px -4px #0000001a;
   --card-shadow-raised: 0 0 0 1px var(--hairline), 0 4px 12px -2px #00000066, 0 12px 32px -8px #00000080;
 
-  /* The rail sits on the frame. */
+  /* The sidebar sits on the frame. */
   --sidebar: #0c0c0d;
   --sidebar-foreground: #b8b8bd;
   --sidebar-primary: #f4f4f5;
@@ -71,12 +91,99 @@
   --sidebar-accent: #1c1c1e;
   --sidebar-accent-foreground: #f4f4f5;
   --sidebar-border: transparent;
-  --sidebar-ring: #3ecf8e;
+  --sidebar-ring: var(--brand);
+}
+
+/* Light. The two copies below are the same declarations: keep them so. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f2f2f2;
+  --canvas: #fafafa;
+  --card: #ffffff;
+  --card-foreground: #0c0c0d;
+  --popover: #ffffff;
+  --popover-foreground: #0c0c0d;
+  --foreground: #0c0c0d;
+  --muted-foreground: #4d4d4d;
+  --subtle-foreground: #67676c;
+  --border: #e6e6e6;
+  --line-subtle: #f0f0f0;
+  --line-strong: #cccccc;
+  --hairline: #0000000f;
+  --input: #00000024;
+  --muted: #f2f2f2;
+  --secondary: #f2f2f2;
+  --accent: #f2f2f2;
+  --accent-strong: #e6e6e6;
+  --accent-foreground: #0c0c0d;
+  --secondary-foreground: #0c0c0d;
+  --primary: #0c0c0d;
+  --primary-foreground: #fafafa;
+  --brand: #0f7044;
+  --urgent: #dc2626;
+  --destructive-text: #b91c1c;
+  --destructive-soft: #fef2f2;
+  --destructive-line: #fecaca;
+  --overlay: #0000004d;
+  --card-shadow: 0 0 0 1px var(--hairline), 0 1px 1px #0000000d, 0 2px 4px #0000000f, 0 4px 14px -4px #0000001a;
+  --card-shadow-raised: 0 0 0 1px var(--hairline), 0 1px 3px #0000000a, 0 4px 12px -6px #00000012, 0 12px 32px -8px #0000001f;
+  --sidebar: #f2f2f2;
+  --sidebar-foreground: #4d4d4d;
+  --sidebar-primary: #0c0c0d;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #e6e6e6;
+  --sidebar-accent-foreground: #0c0c0d;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --background: #f2f2f2;
+    --canvas: #fafafa;
+    --card: #ffffff;
+    --card-foreground: #0c0c0d;
+    --popover: #ffffff;
+    --popover-foreground: #0c0c0d;
+    --foreground: #0c0c0d;
+    --muted-foreground: #4d4d4d;
+    --subtle-foreground: #67676c;
+    --border: #e6e6e6;
+    --line-subtle: #f0f0f0;
+    --line-strong: #cccccc;
+    --hairline: #0000000f;
+    --input: #00000024;
+    --muted: #f2f2f2;
+    --secondary: #f2f2f2;
+    --accent: #f2f2f2;
+    --accent-strong: #e6e6e6;
+    --accent-foreground: #0c0c0d;
+    --secondary-foreground: #0c0c0d;
+    --primary: #0c0c0d;
+    --primary-foreground: #fafafa;
+    --brand: #0f7044;
+    --urgent: #dc2626;
+    --destructive-text: #b91c1c;
+    --destructive-soft: #fef2f2;
+    --destructive-line: #fecaca;
+    --overlay: #0000004d;
+    --card-shadow: 0 0 0 1px var(--hairline), 0 1px 1px #0000000d, 0 2px 4px #0000000f, 0 4px 14px -4px #0000001a;
+    --card-shadow-raised: 0 0 0 1px var(--hairline), 0 1px 3px #0000000a, 0 4px 12px -6px #00000012, 0 12px 32px -8px #0000001f;
+    --sidebar: #f2f2f2;
+    --sidebar-foreground: #4d4d4d;
+    --sidebar-primary: #0c0c0d;
+    --sidebar-primary-foreground: #fafafa;
+    --sidebar-accent: #e6e6e6;
+    --sidebar-accent-foreground: #0c0c0d;
+  }
 }
 
 :root[data-density="compact"] {
+  --ui-text: 0.8125rem;
+  --ui-line: 1.25rem;
   --row-h: 2.25rem;
   --head-h: 2rem;
+  --control-h: 2rem;
+  --pad: 1rem;
 }
 
 @theme inline {
@@ -84,15 +191,15 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-weight-medium: 450;
 
-  /* One size for UI and data: 13px on a 20px line. */
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: 1.25rem;
+  /* One size for UI and data, from the density: 14px on 22px, or 13px on 20px. */
+  --text-sm: var(--ui-text);
+  --text-sm--line-height: var(--ui-line);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --radius-window: var(--radius-window);
+  --radius-menu: var(--radius-menu);
   --radius-shell: var(--radius-shell);
 
   --shadow-card: var(--card-shadow);
@@ -115,7 +222,6 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
   --color-destructive-text: var(--destructive-text);
   --color-destructive-soft: var(--destructive-soft);
   --color-destructive-line: var(--destructive-line);
@@ -127,8 +233,7 @@
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-select: var(--select);
-  --color-clear: var(--clear);
-  --color-watch: var(--watch);
+  --color-overlay: var(--overlay);
   --color-urgent: var(--urgent);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -162,14 +267,15 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-size: 0.8125rem;
-    line-height: 1.25rem;
+    font-size: var(--ui-text);
+    line-height: var(--ui-line);
     caret-color: var(--brand);
     scrollbar-color: var(--line-strong) transparent;
   }
 
+  /* The same alpha as the terminal's selection (35%). */
   ::selection {
-    background: color-mix(in srgb, var(--brand) 30%, transparent);
+    background: color-mix(in srgb, var(--select) 35%, transparent);
     color: var(--foreground);
   }
 

@@ -15,6 +15,15 @@
 //     </Blocks>
 //   </Page>
 //
+// Every page is one of five types, made only of these parts:
+//   1. List: header, toolbar, `<Blocks fill>` with one `<Block>` of 12.
+//   2. List with a side block: the table in `<Block span={8}>`, `Card`s in `<Block span={4}>`.
+//   3. Numbers, charts and a list: `<Blocks>` (no fill) with `Stat`s in `span={3}`,
+//      `ChartFrame`s in `span={6}`, then the table in `span={12}`.
+//   4. Settings: `<Blocks>` with `SettingsCard`s of `SettingRow`s in `span={6}` or 12;
+//      a destructive card last.
+//   5. The machine workspace: inside the pane, a `CardGrid` of `Card`s in `Block`s.
+//
 // A table fills its block: `TABLE.fixed` and a `share()` on each head cell, so
 // that the spare width is shared between the columns. Row actions are
 // `RowActions`: one direct icon action, then the "…" menu. Empty, no-match,
@@ -57,6 +66,7 @@ import {
 import { errorMessage } from '#/instabox/client'
 import { fullTime, specLabel, stateLabel, timeAgo } from '#/lib/format'
 import { lifecycleOf } from '#/lib/health'
+import { usePref } from '#/lib/prefs'
 import { cn } from '#/lib/utils'
 import type { ComponentProps, ReactNode, Ref } from 'react'
 import type { Machine, MachineSpec } from '#/instabox/client'
@@ -113,7 +123,7 @@ export function PageHeader({
   return (
     <header
       data-slot="page-header"
-      className="flex min-h-9 flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2"
+      className="flex min-h-(--control-h) flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2"
     >
       <h1 className="text-2xl/8 font-normal tracking-[-0.035em]">{title}</h1>
       {children && <div className="flex items-center gap-2">{children}</div>}
@@ -138,7 +148,7 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return (
     <div
       data-slot="toolbar"
-      className="mt-6 flex min-h-9 flex-none flex-wrap items-center gap-2"
+      className="mt-6 flex min-h-(--control-h) flex-none flex-wrap items-center gap-2"
     >
       {children}
     </div>
@@ -360,7 +370,7 @@ export function Card({
       data-slot="panel"
       className={cn('overflow-hidden rounded-lg bg-card shadow-card', className)}
     >
-      <header className="flex h-(--row-h) flex-none items-center justify-between gap-3 border-b border-border px-4">
+      <header className="flex h-(--row-h) flex-none items-center justify-between gap-3 border-b border-border px-(--pad)">
         <h2 className="truncate font-medium">{title}</h2>
         {action && (
           <div className="flex flex-none items-center gap-2 text-muted-foreground">
@@ -383,10 +393,10 @@ export const TABLE = {
   fixed: 'table-fixed',
   headRow: 'border-b-0 hover:bg-transparent',
   /** The head height (36px). It stays in view while the rows scroll under it; its line is drawn inside it, so it moves with it. */
-  head: 'sticky top-0 z-10 h-(--head-h) bg-card px-3 text-xs font-medium text-muted-foreground shadow-[inset_0_-1px_0_var(--color-border)] first:pl-4 last:pr-4',
+  head: 'sticky top-0 z-10 h-(--head-h) bg-card px-3 text-xs font-medium text-muted-foreground shadow-[inset_0_-1px_0_var(--color-border)] first:pl-(--pad) last:pr-(--pad)',
   row: 'border-b border-line-subtle last:border-b-0 hover:bg-accent/60',
   /** The row height of the density: 44px, 36px compact. */
-  cell: 'h-(--row-h) px-3 py-0 first:pl-4 last:pr-4',
+  cell: 'h-(--row-h) px-3 py-0 first:pl-(--pad) last:pr-(--pad)',
   /** A cell of a fixed table whose text ends in "…" when the column is narrow. */
   clip: 'truncate',
   /** In a table that is not fixed: the first text column takes the spare width. */
@@ -398,10 +408,10 @@ export const TABLE = {
   /** The actions column: one width on every page, so that "…" is at the same place. */
   actions: 'w-24',
   /** A cell of the foot row (`TableFooter`): the count, and the totals of the number columns. It stays in view. */
-  foot: 'sticky bottom-0 z-10 h-(--head-h) bg-card px-3 py-0 text-xs text-muted-foreground shadow-[inset_0_1px_0_var(--color-border)] first:pl-4 last:pr-4',
+  foot: 'sticky bottom-0 z-10 h-(--head-h) bg-card px-3 py-0 text-xs text-muted-foreground shadow-[inset_0_1px_0_var(--color-border)] first:pl-(--pad) last:pr-(--pad)',
   /** The row that heads a group; it holds a `GroupToggle`. */
   groupRow: 'border-b border-line-subtle bg-background/50 hover:bg-background/50',
-  groupCell: 'h-(--head-h) px-3 py-0 first:pl-4 last:pr-4 text-xs',
+  groupCell: 'h-(--head-h) px-3 py-0 first:pl-(--pad) last:pr-(--pad) text-xs',
 } as const
 
 /**
@@ -517,6 +527,12 @@ export function useSort<T, K extends string>(
     [rows, by],
   )
   return { sorted, sort: state.key, dir: state.dir, onSort }
+}
+
+/** The count in a foot row: "12 keys", or "3 of 12 keys" while the filter hides some. */
+export function countOf(shown: number, all: number, noun: string) {
+  const plural = all === 1 ? noun : `${noun}s`
+  return shown === all ? `${all} ${plural}` : `${shown} of ${all} ${plural}`
 }
 
 /** A time as a number to sort by; absent: no value. */
@@ -736,7 +752,7 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   return (
     <div aria-hidden className="divide-y divide-line-subtle">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex h-(--row-h) items-center gap-6 px-4">
+        <div key={i} className="flex h-(--row-h) items-center gap-6 px-(--pad)">
           <Skeleton className={cn('h-3', BARS[i % BARS.length])} />
           <Skeleton className="ml-auto h-3 w-16" />
         </div>
@@ -750,7 +766,7 @@ export function SkeletonFields({ rows = 3 }: { rows?: number }) {
   return (
     <div aria-hidden className="divide-y divide-line-subtle">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex min-h-(--row-h) items-center justify-between gap-6 px-4 py-2">
+        <div key={i} className="flex min-h-(--row-h) items-center justify-between gap-6 px-(--pad) py-2">
           <Skeleton className={cn('h-3', BARS[(i + 2) % BARS.length])} />
           <Skeleton className="h-3 w-14" />
         </div>
@@ -818,11 +834,16 @@ export function Resources({
   )
 }
 
-/** "3d ago", with the full date as its title. */
+/** "3d ago" or "Dec 18, 2026, 2:03 PM", as the user chose (`prefs.time`); the other form is its title. */
 export function Time({ iso }: { iso: string }) {
+  const absolute = usePref('time') === 'absolute'
   return (
-    <time dateTime={iso} title={fullTime(iso)} className="whitespace-nowrap">
-      {timeAgo(iso)}
+    <time
+      dateTime={iso}
+      title={absolute ? timeAgo(iso) : fullTime(iso)}
+      className="whitespace-nowrap"
+    >
+      {absolute ? fullTime(iso) : timeAgo(iso)}
     </time>
   )
 }
@@ -888,7 +909,7 @@ export function Fields({
 
 /** One row of `Fields`: the label column, then the value beside it. `--field-label` sets the label column's width. */
 export const FIELD =
-  'grid min-h-(--row-h) items-center gap-x-6 gap-y-1 px-4 py-2 sm:grid-cols-[var(--field-label,12rem)_minmax(0,1fr)]'
+  'grid min-h-(--row-h) items-center gap-x-6 gap-y-1 px-(--pad) py-2 sm:grid-cols-[var(--field-label,12rem)_minmax(0,1fr)]'
 
 /**
  * One label and its value.
@@ -907,7 +928,7 @@ export function Field({
 }) {
   if (numeric)
     return (
-      <div className="flex min-h-(--row-h) items-center justify-between gap-6 px-4 py-2">
+      <div className="flex min-h-(--row-h) items-center justify-between gap-6 px-(--pad) py-2">
         <dt className="text-muted-foreground">{label}</dt>
         <dd className="text-right whitespace-nowrap tabular-nums">{children}</dd>
       </div>
@@ -916,6 +937,224 @@ export function Field({
     <div className={FIELD}>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 items-center gap-2">{children}</dd>
+    </div>
+  )
+}
+
+export { Kbd } from '#/components/ui/kbd'
+export { Skeleton }
+
+/**
+ * The one sentence where the user decides, or where a state needs a reason
+ * (U4): beside a setting, in an empty state, on a blocked action. Plain
+ * words, never decoration on data.
+ */
+export function Hint({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p id={id} className="max-w-prose text-xs text-pretty text-muted-foreground">
+      {children}
+    </p>
+  )
+}
+
+/**
+ * A thin bar: an amount against its maximum (the month's cost against the
+ * allowance). Green up to the maximum, red over it. The text beside it is
+ * the caller's; `label` names the bar for a screen reader.
+ */
+export function Meter({
+  value,
+  max,
+  label,
+  className,
+}: {
+  value: number
+  max: number
+  label: string
+  className?: string
+}) {
+  const share = max > 0 ? Math.min(value / max, 1) : value > 0 ? 1 : 0
+  return (
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      className={cn('h-1 w-full overflow-hidden rounded-full bg-accent-strong', className)}
+    >
+      <div
+        className={cn('h-full rounded-full', value > max ? 'bg-urgent' : 'bg-brand')}
+        style={{ width: `${share * 100}%` }}
+      />
+    </div>
+  )
+}
+
+/**
+ * A grid of cards outside a page's frame (type 5, the Overview of a machine):
+ * the same 12 columns and gap as `Blocks`, and the same `Block` spans, which
+ * follow this grid's width.
+ */
+export function CardGrid({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container/page">
+      <div className="grid grid-cols-12 items-start gap-6">{children}</div>
+    </div>
+  )
+}
+
+/**
+ * A stat block (type 3): a `Card` with the label as its title, the value in
+ * the title's type, and at most one line of context under it. In a
+ * `<Block span={3}>`, four in a row.
+ */
+export function Stat({
+  label,
+  value,
+  context,
+  action,
+}: {
+  label: string
+  value: ReactNode
+  /** One line: "of 120 jobs", "+4% on last week". */
+  context?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <Card title={label} action={action}>
+      <div className="px-(--pad) py-4">
+        <p className="truncate text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
+          {value}
+        </p>
+        <p className="mt-1 truncate text-xs text-muted-foreground">
+          {context ?? '\u00a0'}
+        </p>
+      </div>
+    </Card>
+  )
+}
+
+/** A stat block while its value loads: the same size. */
+export function StatSkeleton({ label }: { label: string }) {
+  return (
+    <Card title={label}>
+      <div aria-hidden className="px-(--pad) py-4">
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="mt-1 h-3 w-32" />
+      </div>
+    </Card>
+  )
+}
+
+/** Grey bars in the size of a chart, while its data loads. */
+export function SkeletonChart({ height = 240 }: { height?: number }) {
+  const bars = [40, 65, 50, 80, 55, 70, 45, 90, 60, 75, 50, 65]
+  return (
+    <div aria-hidden className="flex items-end gap-2" style={{ height }}>
+      {bars.map((h, i) => (
+        <Skeleton key={i} className="flex-1 rounded-sm" style={{ height: `${h}%` }} />
+      ))}
+    </div>
+  )
+}
+
+/**
+ * A chart in a `Card` (type 3): the title in the head row, a control (a
+ * time range) at its right, the chart in a body of a fixed height, so that
+ * nothing moves when the data comes. In a `<Block span={6}>`.
+ */
+export function ChartFrame({
+  title,
+  action,
+  height = 240,
+  loading = false,
+  children,
+}: {
+  title: string
+  action?: ReactNode
+  /** The height of the chart, in px. */
+  height?: number
+  loading?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <Card title={title} action={action}>
+      <div className="px-(--pad) py-4">
+        {loading ? (
+          <div role="status" aria-label={`Loading ${title}`}>
+            <SkeletonChart height={height} />
+          </div>
+        ) : (
+          <div style={{ height }}>{children}</div>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+/**
+ * A card of settings (type 4): `SettingRow`s under a title. A destructive
+ * card (delete the workspace) is the last card of its page and has its title
+ * in red. In a `<Block span={6}>` or `<Block>`; the page flows (no `fill`).
+ */
+export function SettingsCard({
+  title,
+  action,
+  destructive = false,
+  children,
+}: {
+  title: string
+  action?: ReactNode
+  destructive?: boolean
+  children: ReactNode
+}) {
+  return (
+    <section
+      data-slot="panel"
+      className="overflow-hidden rounded-lg bg-card shadow-card"
+    >
+      <header className="flex h-(--row-h) items-center justify-between gap-3 border-b border-border px-(--pad)">
+        <h2 className={cn('truncate font-medium', destructive && 'text-destructive-text')}>
+          {title}
+        </h2>
+        {action && <div className="flex flex-none items-center gap-2">{action}</div>}
+      </header>
+      <div className="divide-y divide-line-subtle">{children}</div>
+    </section>
+  )
+}
+
+/**
+ * One setting: its label and its `Hint` at the left, the control at the
+ * right edge. On a phone the control goes under the label.
+ */
+export function SettingRow({
+  label,
+  hint,
+  htmlFor,
+  children,
+}: {
+  label: string
+  hint?: ReactNode
+  /** The id of the control, so that a click on the label focuses it. */
+  htmlFor?: string
+  children: ReactNode
+}) {
+  const hintId = htmlFor && hint ? `${htmlFor}-hint` : undefined
+  return (
+    <div className="grid min-h-(--row-h) items-center gap-x-6 gap-y-2 px-(--pad) py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="min-w-0">
+        <label htmlFor={htmlFor} className="block font-medium">
+          {label}
+        </label>
+        {hint && (
+          <div className="mt-0.5">
+            <Hint id={hintId}>{hint}</Hint>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-2 sm:justify-end">{children}</div>
     </div>
   )
 }

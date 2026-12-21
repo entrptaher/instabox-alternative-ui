@@ -21,7 +21,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "flex h-full w-full flex-col overflow-hidden rounded-(--radius-window) bg-popover text-popover-foreground",
+        "flex h-full w-full flex-col overflow-hidden rounded-(--radius-menu) bg-popover text-popover-foreground",
         className
       )}
       {...props}
@@ -50,7 +50,7 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         // The close button sits on the 48px search line, not on a title's.
-        className={cn("overflow-hidden rounded-(--radius-window) bg-popover p-0 [&>[data-slot=dialog-close]]:top-3 [&>[data-slot=dialog-close]]:right-3", className)}
+        className={cn("overflow-hidden rounded-(--radius-shell) bg-popover p-0 [&>[data-slot=dialog-close]]:top-3 [&>[data-slot=dialog-close]]:right-3", className)}
         showCloseButton={showCloseButton}
       >
         <Command className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2">

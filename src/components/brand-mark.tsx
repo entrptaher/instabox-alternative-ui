@@ -1,8 +1,9 @@
 import { useId } from 'react'
 import { cn } from '#/lib/utils'
 
-// The mark is the product's box grammar in a 2 by 2 grid: solid (running),
-// striped (paused), hollow (stopped), solid. It is not the InstaBox cube.
+// The mark: four boxes in a 2 by 2 grid, a fleet of machines. Solid, striped
+// ("/" stripes, drawn by the pattern below), hollow, solid. It draws in
+// `currentColor`, so it follows the theme. It is not the InstaBox cube.
 export function BrandMark({ className }: { className?: string }) {
   // React's ids hold ":" or "«»"; keep only characters that are safe in `url(#…)`.
   const id = `mark${useId().replace(/[^\w-]/g, '')}`
@@ -16,7 +17,7 @@ export function BrandMark({ className }: { className?: string }) {
       className={cn('size-5 shrink-0', className)}
     >
       <defs>
-        {/* A vertical bar turned 45 degrees: the same "/" stripes as `box-striped`. */}
+        {/* A vertical bar turned 45 degrees: "/" stripes. */}
         <pattern
           id={stripes}
           width="3"

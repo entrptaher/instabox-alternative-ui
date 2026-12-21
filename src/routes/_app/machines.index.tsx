@@ -3,9 +3,6 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { loadMachines } from '#/instabox/loaders'
 import { renderNow } from '#/lib/now'
 import {
-  ArrowDown,
-  ArrowUp,
-  Ellipsis,
   Pause,
   Play,
   Plus,
@@ -23,21 +20,27 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
   Empty,
   ErrorNote,
-  Figure,
   FilterInput,
+  GroupSelect,
   GroupToggle,
   Loading,
   Page,
   PageHeader,
   Panel,
   ProblemText,
+  RowActions,
+  RowButton,
+  SortHead,
   StateDot,
   TABLE,
   Time,
   Toolbar,
   ToolbarEnd,
+  share,
 } from '#/components/kit'
 import {
   CreateMachineDialog,
@@ -46,40 +49,24 @@ import {
 import { Button } from '#/components/ui/button'
 import { Checkbox } from '#/components/ui/checkbox'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
 import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '#/components/ui/tooltip'
 import { errorMessage } from '#/instabox/client'
 import {
   actionsFor,
   machineCostsQuery,
   machinesQuery,
-  orgQuery,
   useMachinesAction,
 } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
@@ -195,7 +182,6 @@ function MachinesPage() {
   )
 
   const machines = useQuery(machinesQuery)
-  const orgDetail = useQuery(orgQuery(org.id))
   const costs = useQuery(machineCostsQuery(org.id))
 
   const own = useMemo(
@@ -363,26 +349,6 @@ function MachinesPage() {
   )
   const deleteOne = useCallback((machine: Machine) => setToDelete([machine]), [])
 
-  const filterRef = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return
-      const el = document.activeElement
-      if (
-        el instanceof HTMLInputElement ||
-        el instanceof HTMLTextAreaElement ||
-        el instanceof HTMLSelectElement ||
-        (el instanceof HTMLElement && el.isContentEditable)
-      )
-        return
-      if (!filterRef.current) return
-      e.preventDefault()
-      filterRef.current.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   const toggleSort = (key: SortKey) => {
     if (key === sort) setSearch({ sort: key, dir: dir === 'asc' ? 'desc' : 'asc' })
     else setSearch({ sort: key, dir: DEFAULT_DIR[key] })
@@ -394,9 +360,6 @@ function MachinesPage() {
   }
 
   const openCreate = () => setSearch({ new: '1' })
-
-  const monthCost =
-    org.tier !== 'free' ? orgDetail.data?.usage?.costUSD : undefined
 
   const sortProps = { sort, dir, onSort: toggleSort }
 
@@ -427,12 +390,32 @@ function MachinesPage() {
         </Button>
       </Empty>
     )
-  else
+  else {
+    const sum = (list: Array<FleetMachine>, of: (f: FleetMachine) => number) =>
+      list.reduce((total, f) => total + of(f), 0)
+    // The number columns of a group row and of the foot row: vCPU, memory, disk, cost.
+    const sums = (list: Array<FleetMachine>, cell: string) => (
+      <>
+        <TableCell className={cn(cell, TABLE.num, 'hidden lg:table-cell')}>
+          {sum(list, (f) => f.machine.spec.vcpus)}
+        </TableCell>
+        <TableCell className={cn(cell, TABLE.num, 'hidden lg:table-cell')}>
+          {memLabel(sum(list, (f) => f.machine.spec.memMiB))}
+        </TableCell>
+        <TableCell className={cn(cell, TABLE.num, 'hidden md:table-cell')}>
+          {sum(list, (f) => f.machine.storage.sizeGiB)} GB
+        </TableCell>
+        <TableCell className={cn(cell, TABLE.num)}>
+          {usd(sum(list, (f) => f.cost ?? 0))}
+        </TableCell>
+      </>
+    )
+    const shown = grouped ? groups.flatMap((g) => g.machines) : rows
     content = (
-      <Table className={TABLE.table}>
+      <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <TableHead className={cn(TABLE.head, 'w-4')}>
+            <TableHead className={cn(TABLE.head, TABLE.check)}>
               <div className="flex items-center">
                 <Checkbox
                   aria-label="Select all"
@@ -443,26 +426,37 @@ function MachinesPage() {
                 />
               </div>
             </TableHead>
-            <SortHead label="Name" column="name" className={TABLE.main} {...sortProps} />
+            <SortHead label="Name" column="name" style={share(90)} {...sortProps} />
             <SortHead
               label="State"
               column="state"
               className="hidden md:table-cell"
+              style={share(42)}
               {...sortProps}
             />
             <SortHead
               label="Problem"
               column="problem"
               className="hidden lg:table-cell"
+              style={share(70)}
               {...sortProps}
             />
-            <TableHead className={cn(TABLE.head, 'hidden min-[1200px]:table-cell')}>
+            <TableHead
+              className={cn(TABLE.head, 'hidden min-[1440px]:table-cell')}
+              style={share(55)}
+            >
               Template
             </TableHead>
-            <TableHead className={cn(TABLE.head, TABLE.num, 'hidden lg:table-cell')}>
+            <TableHead
+              className={cn(TABLE.head, TABLE.num, 'hidden lg:table-cell')}
+              style={share(26)}
+            >
               vCPU
             </TableHead>
-            <TableHead className={cn(TABLE.head, TABLE.num, 'hidden lg:table-cell')}>
+            <TableHead
+              className={cn(TABLE.head, TABLE.num, 'hidden lg:table-cell')}
+              style={share(34)}
+            >
               Memory
             </TableHead>
             <SortHead
@@ -470,6 +464,7 @@ function MachinesPage() {
               column="disk"
               numeric
               className="hidden md:table-cell"
+              style={share(32)}
               {...sortProps}
             />
             <SortHead
@@ -477,15 +472,17 @@ function MachinesPage() {
               column="cost"
               numeric
               title="This month, at list prices"
+              style={share(34)}
               {...sortProps}
             />
             <SortHead
               label="Updated"
               column="updated"
               className="hidden min-[1200px]:table-cell"
+              style={share(44)}
               {...sortProps}
             />
-            <TableHead className={TABLE.head}>
+            <TableHead className={cn(TABLE.head, TABLE.actions)}>
               <span className="sr-only">Actions</span>
             </TableHead>
           </TableRow>
@@ -496,7 +493,6 @@ function MachinesPage() {
                 const open = !folded.has(g.key)
                 const ids = open ? g.machines.map((f) => f.machine.id) : []
                 const on = ids.filter((id) => selectedIds.has(id)).length
-                const cost = g.machines.reduce((sum, f) => sum + (f.cost ?? 0), 0)
                 return (
                   <Fragment key={g.key}>
                     <TableRow className={TABLE.groupRow}>
@@ -517,9 +513,9 @@ function MachinesPage() {
                         </div>
                       </TableCell>
                       {/* The label is in the Name column, and the columns that hide
-                          at some widths get their own empty cells, so the sum stays
-                          in the Cost column at every width. */}
-                      <TableCell className={cn(TABLE.groupCell, 'max-w-0')}>
+                          at some widths get their own cells, so each sum stays in
+                          its column at every width. */}
+                      <TableCell className={TABLE.groupCell}>
                         <GroupToggle
                           open={open}
                           onToggle={() => toggleFold(g.key)}
@@ -529,15 +525,8 @@ function MachinesPage() {
                       </TableCell>
                       <TableCell className={cn(TABLE.groupCell, 'hidden md:table-cell')} />
                       <TableCell className={cn(TABLE.groupCell, 'hidden lg:table-cell')} />
-                      <TableCell className={cn(TABLE.groupCell, 'hidden min-[1200px]:table-cell')} />
-                      <TableCell className={cn(TABLE.groupCell, 'hidden lg:table-cell')} />
-                      <TableCell className={cn(TABLE.groupCell, 'hidden lg:table-cell')} />
-                      <TableCell className={cn(TABLE.groupCell, 'hidden md:table-cell')} />
-                      <TableCell
-                        className={cn(TABLE.groupCell, TABLE.num, 'text-muted-foreground')}
-                      >
-                        {cost > 0 && usd(cost)}
-                      </TableCell>
+                      <TableCell className={cn(TABLE.groupCell, 'hidden min-[1440px]:table-cell')} />
+                      {sums(g.machines, cn(TABLE.groupCell, 'text-muted-foreground'))}
                       <TableCell className={cn(TABLE.groupCell, 'hidden min-[1200px]:table-cell')} />
                       <TableCell className={TABLE.groupCell} />
                     </TableRow>
@@ -568,127 +557,115 @@ function MachinesPage() {
                 />
               ))}
         </TableBody>
+        <TableFooter>
+          <TableRow className={TABLE.headRow}>
+            <TableCell className={TABLE.foot} />
+            <TableCell className={cn(TABLE.foot, TABLE.clip)}>
+              {shown.length === own.length
+                ? `${own.length} machines`
+                : `${shown.length} of ${own.length} machines`}
+            </TableCell>
+            <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+            <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
+            <TableCell className={cn(TABLE.foot, 'hidden min-[1440px]:table-cell')} />
+            {sums(shown, TABLE.foot)}
+            <TableCell className={cn(TABLE.foot, 'hidden min-[1200px]:table-cell')} />
+            <TableCell className={TABLE.foot} />
+          </TableRow>
+        </TableFooter>
       </Table>
     )
-
-  const groupShort = options.find((o) => o.value === group)?.short
+  }
 
   return (
     <Page>
-      {/* As wide as the table needs: wider, the eye crosses an empty gap after
-          each name. The figure and the toolbar's action sit at its right edge. */}
-      <div className="max-w-[72rem]">
-        <PageHeader title="Machines">
-          {monthCost !== undefined && (
-            <Link
-              to="/usage"
-              className="rounded-md hover:opacity-80"
+      <PageHeader title="Machines">
+        <Button onClick={openCreate}>
+          <Plus aria-hidden />
+          New machine
+        </Button>
+      </PageHeader>
+
+      <Toolbar>
+        {selected.length > 0 ? (
+          <>
+            <span className="pr-2 tabular-nums">{selected.length} selected</span>
+            {BULK_ACTIONS.map((action) => {
+              const targets = selected.filter(
+                (m) => !pending.has(m.id) && actionsFor(m).includes(action),
+              )
+              if (targets.length === 0) return null
+              return (
+                <Button
+                  key={action}
+                  variant="outline"
+                  onClick={() => run(targets, action)}
+                >
+                  {ACTION_LABEL[action]}
+                </Button>
+              )
+            })}
+            <Button
+              variant="outline"
+              className="text-destructive-text hover:text-destructive-text"
+              onClick={() => setToDelete(selected)}
             >
-              <Figure value={usd(monthCost)} label="this month" />
-            </Link>
-          )}
-        </PageHeader>
-
-        <Toolbar>
-          {selected.length > 0 ? (
-            <>
-              <span className="pr-2 tabular-nums">{selected.length} selected</span>
-              {BULK_ACTIONS.map((action) => {
-                const targets = selected.filter(
-                  (m) => !pending.has(m.id) && actionsFor(m).includes(action),
-                )
-                if (targets.length === 0) return null
-                return (
-                  <Button
-                    key={action}
-                    variant="outline"
-                    onClick={() => run(targets, action)}
-                  >
-                    {ACTION_LABEL[action]}
-                  </Button>
-                )
-              })}
-              <Button
-                variant="outline"
-                className="text-destructive-text hover:text-destructive-text"
-                onClick={() => setToDelete(selected)}
-              >
-                Delete
+              Delete
+            </Button>
+            <ToolbarEnd>
+              <Button variant="ghost" onClick={() => setSelectedIds(EMPTY_SET)}>
+                Clear selection
               </Button>
-              <ToolbarEnd>
-                <Button variant="ghost" onClick={() => setSelectedIds(EMPTY_SET)}>
-                  Clear selection
-                </Button>
-              </ToolbarEnd>
-            </>
-          ) : (
-            <>
-              <FilterInput
-                ref={filterRef}
-                aria-label="Filter machines"
-                value={query}
-                onChange={(e) => changeQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Escape') return
-                  if (query) changeQuery('')
-                  else e.currentTarget.blur()
-                }}
-              />
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                aria-label="State"
-                className="w-full sm:w-auto [&>*]:flex-auto max-sm:[&>*]:px-2 sm:[&>*]:flex-none"
-                value={search.state ?? 'all'}
-                onValueChange={(v) => {
-                  // A click on the active item would clear it; keep one chosen.
-                  if (!v) return
-                  setSearch({ state: v === 'all' ? undefined : (v as StateFilter) })
-                }}
-              >
-                {FILTERS.map((f) => (
-                  <ToggleGroupItem key={f.value} value={f.value}>
-                    {f.label}
-                    {/* On a phone the five states fill the width without their counts. */}
-                    <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums sm:inline">
-                      {counts[f.value]}
-                    </span>
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-              <Select
-                value={group}
-                onValueChange={(v) =>
-                  setSearch({ group: v === 'none' ? undefined : v })
-                }
-              >
-                <SelectTrigger aria-label="Group" className="w-full sm:w-auto">
-                  <SelectValue>
-                    {grouped && groupShort ? `Group: ${groupShort}` : 'Group'}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {options.map((o, i) => (
-                    <Fragment key={o.value}>
-                      {/* The label keys after the three fixed groupings. */}
-                      {i === 3 && <SelectSeparator />}
-                      <SelectItem value={o.value}>{o.label}</SelectItem>
-                    </Fragment>
-                  ))}
-                </SelectContent>
-              </Select>
-              <ToolbarEnd>
-                <Button onClick={openCreate}>
-                  <Plus aria-hidden />
-                  New machine
-                </Button>
-              </ToolbarEnd>
-            </>
-          )}
-        </Toolbar>
+            </ToolbarEnd>
+          </>
+        ) : (
+          <>
+            <FilterInput
+              aria-label="Filter machines"
+              value={query}
+              onChange={(e) => changeQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return
+                if (query) changeQuery('')
+                else e.currentTarget.blur()
+              }}
+            />
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              aria-label="State"
+              className="w-full sm:w-auto [&>*]:flex-auto max-sm:[&>*]:px-2 sm:[&>*]:flex-none"
+              value={search.state ?? 'all'}
+              onValueChange={(v) => {
+                // A click on the active item would clear it; keep one chosen.
+                if (!v) return
+                setSearch({ state: v === 'all' ? undefined : (v as StateFilter) })
+              }}
+            >
+              {FILTERS.map((f) => (
+                <ToggleGroupItem key={f.value} value={f.value}>
+                  {f.label}
+                  {/* On a phone the five states fill the width without their counts. */}
+                  <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums sm:inline">
+                    {counts[f.value]}
+                  </span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <GroupSelect
+              options={options}
+              value={group}
+              onChange={(v) => setSearch({ group: v === 'none' ? undefined : v })}
+            />
+          </>
+        )}
+      </Toolbar>
 
-        <Panel>{content}</Panel>
-      </div>
+      <Blocks fill>
+        <Block>
+          <Panel>{content}</Panel>
+        </Block>
+      </Blocks>
 
       <CreateMachineDialog
         org={org}
@@ -711,51 +688,6 @@ function MachinesPage() {
         }
       />
     </Page>
-  )
-}
-
-function SortHead({
-  label,
-  column,
-  sort,
-  dir,
-  onSort,
-  numeric = false,
-  title,
-  className,
-}: {
-  label: string
-  column: SortKey
-  sort: SortKey
-  dir: SortDir
-  onSort: (column: SortKey) => void
-  /** A right-aligned number column: the arrow goes before the label. */
-  numeric?: boolean
-  title?: string
-  className?: string
-}) {
-  const active = column === sort
-  const Arrow = dir === 'asc' ? ArrowUp : ArrowDown
-  const arrow = active && <Arrow aria-hidden className="size-3.5" />
-  return (
-    <TableHead
-      className={cn(TABLE.head, numeric && TABLE.num, className)}
-      aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-    >
-      <button
-        type="button"
-        title={title}
-        onClick={() => onSort(column)}
-        className={cn(
-          '-mx-1 inline-flex h-7 items-center gap-1 rounded-md px-1 hover:text-foreground',
-          active && 'text-foreground',
-        )}
-      >
-        {numeric && arrow}
-        {label}
-        {!numeric && arrow}
-      </button>
-    </TableHead>
   )
 }
 
@@ -813,7 +745,7 @@ const MachineRow = memo(function MachineRow({
           />
         </div>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.main)}>
+      <TableCell className={TABLE.cell}>
         <div className="flex min-w-0 items-center gap-2">
           {/* Below md the State column gives its width to the name: the dot comes first. */}
           <StateDot
@@ -836,12 +768,14 @@ const MachineRow = memo(function MachineRow({
         <StateDot machine={machine} pending={pending} />
       </TableCell>
       <TableCell className={cn(TABLE.cell, 'hidden lg:table-cell')}>
-        <div className="max-w-56">
-          <ProblemText findings={health.findings} />
-        </div>
+        <ProblemText findings={health.findings} />
       </TableCell>
       <TableCell
-        className={cn(TABLE.cell, 'hidden text-muted-foreground min-[1200px]:table-cell')}
+        className={cn(
+          TABLE.cell,
+          TABLE.clip,
+          'hidden text-muted-foreground min-[1440px]:table-cell',
+        )}
       >
         {machine.template.id}
       </TableCell>
@@ -862,69 +796,47 @@ const MachineRow = memo(function MachineRow({
         )}
       </TableCell>
       <TableCell
-        className={cn(TABLE.cell, 'hidden text-muted-foreground min-[1200px]:table-cell')}
+        className={cn(
+          TABLE.cell,
+          TABLE.clip,
+          'hidden text-muted-foreground min-[1200px]:table-cell',
+        )}
       >
         <Time iso={machine.updatedAt} />
       </TableCell>
       <TableCell className={TABLE.cell} data-no-open>
-        <div className="flex items-center justify-end gap-1">
-          {first && FirstIcon ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`${ACTION_LABEL[first]} ${machine.name}`}
-                  className="text-muted-foreground hover:text-foreground"
-                  onClick={() => onAction(machine, first)}
-                >
-                  <FirstIcon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{ACTION_LABEL[first]}</TooltipContent>
-            </Tooltip>
-          ) : (
-            // Holds the place, so the menu button does not move.
-            <span aria-hidden className="size-8 max-md:size-10" />
-          )}
-          {/* Not modal: "Delete…" opens a dialog while the menu closes. */}
-          <DropdownMenu modal={false}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`More for ${machine.name}`}
-                    className="text-muted-foreground hover:text-foreground"
-                  >
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent>More</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align="end" className="min-w-44">
-              {rest.map((action) => (
-                <DropdownMenuItem key={action} onSelect={() => onAction(machine, action)}>
-                  {ACTION_LABEL[action]}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuItem
-                onSelect={() => copy(`instabox ssh ${machine.name}`, 'SSH command')}
+        <RowActions
+          name={machine.name}
+          primary={
+            first &&
+            FirstIcon && (
+              <RowButton
+                label={`${ACTION_LABEL[first]} ${machine.name}`}
+                onClick={() => onAction(machine, first)}
               >
-                Copy SSH command
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => copy(machine.id, 'ID')}>
-                Copy ID
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => onDelete(machine)}>
-                Delete…
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                <FirstIcon aria-hidden />
+              </RowButton>
+            )
+          }
+        >
+          {rest.map((action) => (
+            <DropdownMenuItem key={action} onSelect={() => onAction(machine, action)}>
+              {ACTION_LABEL[action]}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem
+            onSelect={() => copy(`instabox ssh ${machine.name}`, 'SSH command')}
+          >
+            Copy SSH command
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => copy(machine.id, 'ID')}>
+            Copy ID
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(machine)}>
+            Delete…
+          </DropdownMenuItem>
+        </RowActions>
       </TableCell>
     </TableRow>
   )

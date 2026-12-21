@@ -20,7 +20,11 @@ import {
   TABLE,
   Time,
   Toolbar,
+  SortHead,
+  countOf,
   share,
+  timeValue,
+  useSort,
 } from '#/components/kit'
 import {
   AlertDialog,
@@ -48,6 +52,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -59,6 +64,7 @@ import {
 } from '#/instabox/account-queries'
 import { errorMessage } from '#/instabox/client'
 import { useDashboard } from '#/lib/dashboard'
+import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { FormEvent, MouseEvent } from 'react'
 import type { ApiKey } from '#/instabox/account-queries'
@@ -89,7 +95,11 @@ function KeysPage() {
   const [query, setQuery] = useState('')
 
   const q = query.trim().toLowerCase()
-  const shown = keys.data?.filter((k) => k.name.toLowerCase().includes(q))
+  const filtered = keys.data?.filter((k) => k.name.toLowerCase().includes(q))
+  const { sorted: shown, ...sortProps } = useSort(filtered, KEY_SORT, {
+    key: 'name',
+    dir: 'asc',
+  })
 
   return (
     <Page>
@@ -106,7 +116,7 @@ function KeysPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Blocks>
+      <Blocks fill>
         <Block>
           <Panel>
             {keys.isPending ? (
@@ -127,30 +137,29 @@ function KeysPage() {
               <Table className={TABLE.fixed}>
                 <TableHeader>
                   <TableRow className={TABLE.headRow}>
-                    <TableHead className={TABLE.head} style={share(100)}>
-                      Name
-                    </TableHead>
-                    <TableHead className={TABLE.head} style={share(45)}>
-                      Key
-                    </TableHead>
-                    <TableHead
-                      className={cn(TABLE.head, 'hidden lg:table-cell')}
+                    <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+                    <SortHead label="Key" column="key" style={share(45)} {...sortProps} />
+                    <SortHead
+                      label="Scopes"
+                      column="scopes"
+                      className="hidden lg:table-cell"
                       style={share(110)}
-                    >
-                      Scopes
-                    </TableHead>
-                    <TableHead
-                      className={cn(TABLE.head, 'hidden md:table-cell')}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Last used"
+                      column="used"
+                      className="hidden md:table-cell"
                       style={share(45)}
-                    >
-                      Last used
-                    </TableHead>
-                    <TableHead
-                      className={cn(TABLE.head, 'hidden md:table-cell')}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Expires"
+                      column="expires"
+                      className="hidden md:table-cell"
                       style={share(45)}
-                    >
-                      Expires
-                    </TableHead>
+                      {...sortProps}
+                    />
                     <TableHead className={cn(TABLE.head, TABLE.actions)}>
                       <span className="sr-only">Actions</span>
                     </TableHead>
@@ -196,7 +205,7 @@ function KeysPage() {
                           'hidden text-muted-foreground md:table-cell',
                         )}
                       >
-                        {k.expiresAt && Date.parse(k.expiresAt) < Date.now() ? (
+                        {k.expiresAt && Date.parse(k.expiresAt) < renderNow() ? (
                           'Expired'
                         ) : (
                           <TimeOrNever iso={k.expiresAt} />
@@ -215,6 +224,18 @@ function KeysPage() {
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={TABLE.foot}>
+                      {countOf(shown.length, keys.data.length, 'key')}
+                    </TableCell>
+                    <TableCell className={TABLE.foot} />
+                    <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
+                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                    <TableCell className={TABLE.foot} />
+                  </TableRow>
+                </TableFooter>
               </Table>
             )}
           </Panel>
@@ -229,6 +250,14 @@ function KeysPage() {
       />
     </Page>
   )
+}
+
+const KEY_SORT = {
+  name: (k: ApiKey) => k.name,
+  key: (k: ApiKey) => k.prefix,
+  scopes: (k: ApiKey) => k.scopes.join(', '),
+  used: (k: ApiKey) => timeValue(k.lastUsedAt),
+  expires: (k: ApiKey) => timeValue(k.expiresAt),
 }
 
 function TimeOrNever({ iso }: { iso: string | null }) {

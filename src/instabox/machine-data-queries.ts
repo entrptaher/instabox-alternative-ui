@@ -4,7 +4,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { ApiError, api, unwrap } from './client'
+import { api, retryRead, unwrap } from './client'
 import type { Schemas } from './client'
 
 export type MachineMetric = Schemas['MachineMetric']
@@ -21,8 +21,7 @@ export const RANGE_MS: Record<MetricsRange, number> = {
   '24h': 24 * 3_600_000 - 2 * 60_000,
 }
 
-const retry = (failures: number, error: Error) =>
-  failures < 2 && (!(error instanceof ApiError) || error.retryable)
+const retry = retryRead
 
 /**
  * The samples of the last hour or day. `since` is taken at each fetch, so the

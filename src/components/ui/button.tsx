@@ -20,11 +20,11 @@ const buttonVariants = cva(
         link: "text-brand underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-8 px-4 has-[>svg]:px-3 max-md:h-10",
+        default: "h-(--control-h) px-4 has-[>svg]:px-3 max-md:h-10",
         xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 gap-1.5 px-3 max-md:h-10",
         lg: "h-10 px-6 has-[>svg]:px-4",
-        icon: "size-8 max-md:size-10",
+        icon: "size-(--control-h) max-md:size-10",
         // One icon size everywhere: 16px, also in the 24px button.
         "icon-xs": "size-6",
         "icon-sm": "size-8 max-md:size-10",

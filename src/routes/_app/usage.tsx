@@ -39,6 +39,7 @@ import {
   usageQuery,
 } from '#/instabox/snapshot-usage-queries'
 import { useDashboard } from '#/lib/dashboard'
+import { renderNow } from '#/lib/now'
 import { groupFleet, groupOptions, toFleet } from '#/lib/fleet'
 import { duration, usd } from '#/lib/format'
 import { cn } from '#/lib/utils'
@@ -81,7 +82,7 @@ function UsagePage() {
         (machines.data ?? []).filter((m) => m.orgId === org.id && m.state !== 'deleted'),
         undefined,
         undefined,
-        Date.now(),
+        renderNow(),
       ),
     [machines.data, org.id],
   )
@@ -182,7 +183,7 @@ function MonthFields({ usage, free }: { usage: Usage; free: boolean }) {
             {usd(amount)}
           </Field>
         ))}
-      <div className="flex min-h-(--row-h) items-center justify-between gap-6 px-4 py-2 font-medium">
+      <div className="flex min-h-(--row-h) items-center justify-between gap-6 px-(--pad) py-2 font-medium">
         <dt>This month</dt>
         <dd className="text-right whitespace-nowrap tabular-nums">{usd(cost.costUSD)}</dd>
       </div>
@@ -354,13 +355,13 @@ function MachinesPanel({
       <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <SortHead label="Machine" column="name" style={share(100)} {...sortProps} />
+            <SortHead label="Machine" column="name" style={share(70)} {...sortProps} />
             <SortHead
               label="Run time"
               column="runtime"
               numeric
               className={SECONDARY}
-              style={share(35)}
+              style={share(40)}
               {...sortProps}
             />
             <SortHead
@@ -368,7 +369,7 @@ function MachinesPanel({
               column="compute"
               numeric
               className={SECONDARY}
-              style={share(35)}
+              style={share(40)}
               {...sortProps}
             />
             <SortHead
@@ -376,7 +377,7 @@ function MachinesPanel({
               column="disk"
               numeric
               className={SECONDARY}
-              style={share(30)}
+              style={share(40)}
               {...sortProps}
             />
             <SortHead
@@ -384,10 +385,10 @@ function MachinesPanel({
               column="egress"
               numeric
               className={SECONDARY}
-              style={share(30)}
+              style={share(40)}
               {...sortProps}
             />
-            <SortHead label="Cost" column="cost" numeric style={share(35)} {...sortProps} />
+            <SortHead label="Cost" column="cost" numeric style={share(40)} {...sortProps} />
           </TableRow>
         </TableHeader>
         <TableBody>

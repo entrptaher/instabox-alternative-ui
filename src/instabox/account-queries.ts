@@ -4,15 +4,14 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { ApiError, api, unwrap } from './client'
+import { api, retryRead, unwrap } from './client'
 import type { Schemas } from './client'
 
 export type ApiKey = Schemas['APIKey']
 export type Secret = Schemas['Secret']
 export type OrgMember = Schemas['OrgMember']
 
-const retry = (failures: number, error: Error) =>
-  failures < 2 && (!(error instanceof ApiError) || error.retryable)
+const retry = retryRead
 
 export const keysQuery = (orgId: string) =>
   queryOptions({
@@ -115,4 +114,17 @@ export const membersQuery = (orgId: string) =>
       ).then((r) => r.members),
     retry,
     staleTime: 60_000,
+  })
+
+export type Invite = Schemas['OrgInvite']
+
+/** The workspace's invitations (owner and admins only); the same key as the Members page's own query. */
+export const invitesQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: ['invites', orgId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/orgs/{id}/invites', { params: { path: { id: orgId } } }),
+      ).then((r) => r.invites),
+    retry: false,
   })

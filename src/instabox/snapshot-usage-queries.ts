@@ -5,13 +5,12 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { ApiError, api, idempotencyKey, unwrap } from './client'
+import { api, retryRead, idempotencyKey, unwrap } from './client'
 import type { Schemas } from './client'
 
 export type Snapshot = Schemas['Snapshot']
 
-const retry = (failures: number, error: Error) =>
-  failures < 2 && (!(error instanceof ApiError) || error.retryable)
+const retry = retryRead
 
 /** Every snapshot of every org of the account; pages filter by `orgId`. */
 export const snapshotsQuery = queryOptions({

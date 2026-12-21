@@ -16,13 +16,18 @@ import {
   TABLE,
   Time,
   Toolbar,
+  SortHead,
+  countOf,
   share,
+  timeValue,
+  useSort,
 } from '#/components/kit'
 import { Button } from '#/components/ui/button'
 import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -30,9 +35,11 @@ import {
 import { membersQuery } from '#/instabox/account-queries'
 import { api, unwrap } from '#/instabox/client'
 import { useDashboard } from '#/lib/dashboard'
+import { renderNow } from '#/lib/now'
 import { capitalize } from '#/lib/format'
 import { cn } from '#/lib/utils'
 import type { UseQueryResult } from '@tanstack/react-query'
+import type { OrgMember } from '#/instabox/account-queries'
 import type { Schemas } from '#/instabox/client'
 
 export const Route = createFileRoute('/_app/members')({
@@ -42,6 +49,12 @@ export const Route = createFileRoute('/_app/members')({
 })
 
 type Invite = Schemas['OrgInvite']
+
+const MEMBER_SORT = {
+  member: (m: OrgMember) => m.login,
+  role: (m: OrgMember) => m.role,
+  joined: (m: OrgMember) => timeValue(m.createdAt),
+}
 
 // The workspace's invitations (owner and admins only). Read only on this page.
 const invitesQuery = (orgId: string) =>
@@ -71,7 +84,11 @@ function MembersPage() {
   const withInvites = !org.personal && !invites.isError
 
   const q = query.trim().toLowerCase()
-  const shown = members.data?.filter((m) => m.login.toLowerCase().includes(q))
+  const filtered = members.data?.filter((m) => m.login.toLowerCase().includes(q))
+  const { sorted: shown, ...sortProps } = useSort(filtered, MEMBER_SORT, {
+    key: 'member',
+    dir: 'asc',
+  })
 
   return (
     <Page>
@@ -83,7 +100,7 @@ function MembersPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Blocks>
+      <Blocks fill>
         <Block span={withInvites ? 8 : 12}>
           <Panel>
             {members.isPending ? (
@@ -100,18 +117,15 @@ function MembersPage() {
               <Table className={TABLE.fixed}>
                 <TableHeader>
                   <TableRow className={TABLE.headRow}>
-                    <TableHead className={TABLE.head} style={share(100)}>
-                      Member
-                    </TableHead>
-                    <TableHead className={TABLE.head} style={share(40)}>
-                      Role
-                    </TableHead>
-                    <TableHead
-                      className={cn(TABLE.head, 'hidden md:table-cell')}
+                    <SortHead label="Member" column="member" style={share(100)} {...sortProps} />
+                    <SortHead label="Role" column="role" style={share(40)} {...sortProps} />
+                    <SortHead
+                      label="Joined"
+                      column="joined"
+                      className="hidden md:table-cell"
                       style={share(40)}
-                    >
-                      Joined
-                    </TableHead>
+                      {...sortProps}
+                    />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -135,6 +149,15 @@ function MembersPage() {
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={TABLE.foot}>
+                      {countOf(shown.length, members.data.length, 'member')}
+                    </TableCell>
+                    <TableCell className={TABLE.foot} />
+                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                  </TableRow>
+                </TableFooter>
               </Table>
             )}
           </Panel>
@@ -150,7 +173,7 @@ function MembersPage() {
 }
 
 function Invitations({ invites }: { invites: UseQueryResult<Array<Invite>> }) {
-  const open = invites.data ? pending(invites.data, Date.now()) : []
+  const open = invites.data ? pending(invites.data, renderNow()) : []
   return (
     <Card
       title="Invitations"

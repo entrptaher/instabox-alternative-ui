@@ -19,7 +19,11 @@ import {
   TABLE,
   Time,
   Toolbar,
+  SortHead,
+  countOf,
   share,
+  timeValue,
+  useSort,
 } from '#/components/kit'
 import {
   AlertDialog,
@@ -46,6 +50,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -76,7 +81,11 @@ function SecretsPage() {
   const [query, setQuery] = useState('')
 
   const q = query.trim().toLowerCase()
-  const shown = secrets.data?.filter((s) => s.name.toLowerCase().includes(q))
+  const filtered = secrets.data?.filter((s) => s.name.toLowerCase().includes(q))
+  const { sorted: shown, ...sortProps } = useSort(filtered, SECRET_SORT, {
+    key: 'name',
+    dir: 'asc',
+  })
 
   return (
     <Page>
@@ -93,7 +102,7 @@ function SecretsPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Blocks>
+      <Blocks fill>
         <Block>
           <Panel>
             {secrets.isPending ? (
@@ -115,18 +124,20 @@ function SecretsPage() {
               <Table className={TABLE.fixed}>
                 <TableHeader>
                   <TableRow className={TABLE.headRow}>
-                    <TableHead className={TABLE.head} style={share(100)}>
-                      Name
-                    </TableHead>
-                    <TableHead className={TABLE.head} style={share(110)}>
-                      Delivered to
-                    </TableHead>
-                    <TableHead
-                      className={cn(TABLE.head, 'hidden md:table-cell')}
+                    <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+                    <SortHead
+                      label="Delivered to"
+                      column="delivery"
+                      style={share(110)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Updated"
+                      column="updated"
+                      className="hidden md:table-cell"
                       style={share(45)}
-                    >
-                      Updated
-                    </TableHead>
+                      {...sortProps}
+                    />
                     <TableHead className={cn(TABLE.head, TABLE.actions)}>
                       <span className="sr-only">Actions</span>
                     </TableHead>
@@ -167,6 +178,16 @@ function SecretsPage() {
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={TABLE.foot}>
+                      {countOf(shown.length, secrets.data.length, 'secret')}
+                    </TableCell>
+                    <TableCell className={TABLE.foot} />
+                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                    <TableCell className={TABLE.foot} />
+                  </TableRow>
+                </TableFooter>
               </Table>
             )}
           </Panel>
@@ -185,6 +206,12 @@ function SecretsPage() {
       />
     </Page>
   )
+}
+
+const SECRET_SORT = {
+  name: (s: Secret) => s.name,
+  delivery: (s: Secret) => deliveredTo(s),
+  updated: (s: Secret) => timeValue(s.updatedAt),
 }
 
 // An env secret is the machine's environment variable; a proxy secret is

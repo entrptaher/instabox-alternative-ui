@@ -36,7 +36,7 @@ function ToggleGroup({
       className={cn(
         "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-full",
         // The segmented control: one pill with an edge; the items sit flat inside it.
-        "data-[variant=outline]:h-8 data-[variant=outline]:gap-0.5 data-[variant=outline]:border data-[variant=outline]:border-input data-[variant=outline]:p-0.5 max-md:data-[variant=outline]:h-10",
+        "data-[variant=outline]:h-(--control-h) data-[variant=outline]:gap-0.5 data-[variant=outline]:border data-[variant=outline]:border-input data-[variant=outline]:p-0.5 max-md:data-[variant=outline]:h-10",
         className
       )}
       {...props}

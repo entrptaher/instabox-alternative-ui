@@ -1,8 +1,9 @@
 // The loaders of the dashboard's pages. Each one waits (within the budget of
 // `within`) only for what its first paint needs, and starts the rest.
 import {
-  membersQuery,
+  invitesQuery,
   keysQuery,
+  membersQuery,
   secretsQuery,
 } from './account-queries'
 import {
@@ -73,7 +74,10 @@ const start =
 
 export const loadKeys = start((q, orgId) => [q.prefetchQuery(keysQuery(orgId))])
 export const loadSecrets = start((q, orgId) => [q.prefetchQuery(secretsQuery(orgId))])
-export const loadMembers = start((q, orgId) => [q.prefetchQuery(membersQuery(orgId))])
+export const loadMembers = start((q, orgId) => [
+  q.prefetchQuery(membersQuery(orgId)),
+  q.prefetchQuery(invitesQuery(orgId)),
+])
 export const loadUsage = start((q, orgId) => [
   q.prefetchQuery(usageQuery(orgId)),
   q.prefetchQuery(usageMachinesQuery(orgId)),

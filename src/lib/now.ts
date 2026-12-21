@@ -1,18 +1,19 @@
-// The time the page shows. While the browser hydrates the server's HTML, it is
-// the time the server rendered at, so that "3m ago" is the same text on both
-// sides (a different text is a hydration error). After that it is the clock.
+// The time the page shows. While the server renders a page and while the
+// browser hydrates it, it is one instant (the router sends it with the page),
+// so that "3m ago" is the same text on both sides (a different text is a
+// hydration error). Otherwise it is the clock.
 
 let frozen: number | undefined
 
 /** The time to show now, in epoch milliseconds. Use it where a render reads the clock. */
 export const renderNow = (): number => frozen ?? Date.now()
 
-/** The server's render time, sent with the page; the router's `hydrate` sets it in the browser. */
+/** The render's instant: the router's `dehydrate` sets it on the server, its `hydrate` in the browser. */
 export function freezeNow(at: number | undefined) {
   frozen = typeof at === 'number' && Number.isFinite(at) ? at : undefined
 }
 
-/** Hydration is over: the clock again. */
-export function unfreezeNow() {
-  frozen = undefined
+/** The render (or hydration) is over: the clock again. With `at`, only if that instant is still the one set. */
+export function unfreezeNow(at?: number) {
+  if (at === undefined || frozen === at) frozen = undefined
 }

@@ -101,6 +101,16 @@ export async function unwrap<T>(
   return result.data as T
 }
 
+/**
+ * Whether a failed read is tried again: twice, when the API says it may help.
+ * Never while the server renders: a page has a budget, and the browser tries
+ * again itself.
+ */
+export const retryRead = (failures: number, error: Error) =>
+  typeof window !== 'undefined' &&
+  failures < 2 &&
+  (!(error instanceof ApiError) || error.retryable)
+
 /** A new `Idempotency-Key`: every request that changes something needs one. */
 export const idempotencyKey = () => `altui-${crypto.randomUUID()}`
 

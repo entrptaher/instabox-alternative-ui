@@ -250,7 +250,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-(--radius-window) group-data-[variant=floating]:shadow-raised"
+          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-(--radius-menu) group-data-[variant=floating]:shadow-raised"
         >
           {children}
         </div>

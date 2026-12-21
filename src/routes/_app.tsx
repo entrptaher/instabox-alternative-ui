@@ -15,8 +15,9 @@ import {
 import { Toaster } from '#/components/ui/sonner'
 import { TooltipProvider } from '#/components/ui/tooltip'
 import { ApiError, errorMessage } from '#/instabox/client'
-import { within } from '#/instabox/preload'
+import { startForWorkspace, within } from '#/instabox/preload'
 import { meQuery, orgsQuery } from '#/instabox/queries'
+import { usageQuery } from '#/instabox/snapshot-usage-queries'
 import { DashboardContext } from '#/lib/dashboard'
 import { setPrefs, usePref } from '#/lib/prefs'
 import { useWorkspace } from '#/lib/workspace'
@@ -26,13 +27,18 @@ import { useWorkspace } from '#/lib/workspace'
 export const Route = createFileRoute('/_app')({
   // The account and its workspaces, for the first paint. A failure stays in
   // the query and renders as the signed-out page or the error below.
-  loader: ({ context: { queryClient } }) =>
-    within(
+  loader: ({ context: { queryClient, prefs } }) => {
+    // The month's cost in the navigation: started, not waited for.
+    void startForWorkspace(queryClient, prefs, (orgId) =>
+      queryClient.prefetchQuery(usageQuery(orgId)),
+    )
+    return within(
       Promise.all([
         queryClient.prefetchQuery(meQuery),
         queryClient.prefetchQuery(orgsQuery),
       ]),
-    ),
+    )
+  },
   component: AppLayout,
 })
 

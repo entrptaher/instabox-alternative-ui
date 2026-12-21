@@ -21,6 +21,7 @@ import {
   TABLE,
   Time,
   Toolbar,
+  countOf,
   share,
   timeValue,
   useSort,
@@ -202,7 +203,7 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
           <TableFooter>
             <TableRow className={TABLE.headRow}>
               <TableCell className={TABLE.foot}>
-                {countLabel(sorted.length, yours.length, 'snapshot')}
+                {countOf(sorted.length, yours.length, 'snapshot')}
               </TableCell>
               <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
               <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
@@ -218,12 +219,6 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
       <DeleteSnapshot snapshot={deleting} onClose={() => setDeleting(null)} />
     </Panel>
   )
-}
-
-/** "12 snapshots", or "3 of 12 snapshots" while a filter hides some. */
-function countLabel(shown: number, all: number, noun: string) {
-  const plural = all === 1 ? noun : `${noun}s`
-  return shown === all ? `${all} ${plural}` : `${shown} of ${all} ${plural}`
 }
 
 function SnapshotRow({
@@ -481,7 +476,7 @@ function TemplatesPanel({ query, onClear }: { query: string; onClear: () => void
           <TableFooter>
             <TableRow className={TABLE.headRow}>
               <TableCell className={TABLE.foot}>
-                {countLabel(sorted.length, templates.data.length, 'template')}
+                {countOf(sorted.length, templates.data.length, 'template')}
               </TableCell>
               <TableCell className={TABLE.foot} />
               <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />

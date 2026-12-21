@@ -4,13 +4,12 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { ApiError, api, idempotencyKey, unwrap } from './client'
+import { ApiError, api, retryRead, idempotencyKey, unwrap } from './client'
 import { isBusy } from '#/lib/health'
 import type { Schemas } from './client'
 
 const retry = (failures: number, error: Error) =>
-  failures < 2 &&
-  (!(error instanceof ApiError) || error.retryable) &&
+  retryRead(failures, error) &&
   // A deleted machine stays deleted.
   !(error instanceof ApiError && error.status === 404)
 

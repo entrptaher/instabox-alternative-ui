@@ -13,7 +13,7 @@ import {
   loadPrefs,
   usePrefs,
 } from '#/lib/prefs'
-import { unfreezeNow } from '#/lib/now'
+import { markHydrated } from '#/lib/hydration'
 import type { QueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import appCss from '../styles.css?url'
@@ -70,8 +70,9 @@ function Html({ children }: { children: ReactNode }) {
 
 function Root() {
   useEffect(() => {
-    // The first render matched the server's; from now on the clock moves.
-    unfreezeNow()
+    // The first render matched the server's: the clock moves again, and
+    // the reads that finished on the server later enter the cache.
+    markHydrated()
     carryOverLegacyPrefs()
   }, [])
   return <Outlet />
