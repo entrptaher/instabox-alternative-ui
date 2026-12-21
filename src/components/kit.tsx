@@ -9,23 +9,23 @@
 //       <Button>New key</Button>             the page's one main action at the right edge
 //     </PageHeader>
 //     <Toolbar> <FilterInput /> … </Toolbar> row 2: the filter first, then the view controls
-//     <Tiles tiles={useTiles(…)}>            the blocks: tiles on a grid of 12 columns, one
-//       <Tile id="members"> a table </Tile>  24px gap, that the user moves, sizes, folds
-//       <Tile id="invitations"> … </Tile>    and hides (`#/components/tiles`)
-//     </Tiles>
+//     <Tiles>, <Steps>, <Sections> or <Blocks>  the content, by what the user does (below)
 //   </Page>
 //
-// The top-level pages are made of tiles. `Blocks` and `Block` stay for a grid
-// that the user does not arrange.
+// What the user does on a page decides its part:
+//   1. Watches numbers and things that change: `Tiles`, with the Layout menu
+//      (Machines, a machine's Overview, Usage, CI). Only these.
+//   2. Does a task with an order: `Steps` (`#/components/steps`): New machine,
+//      the first setup of CI.
+//   3. Changes settings: `Sections` of `SettingsCard`s (`#/components/sections`):
+//      Settings, Billing, Profile, Preferences, a machine's Settings. A
+//      destructive card is the last one.
+//   4. Reads a list: one table over the full width (`<Blocks fill>`).
+//   5. Reads one thing (a webhook, a ticket, a job): `<Block span={8}>` for it,
+//      `Card`s of facts and actions in `<Block span={4}>`.
 //
-// Every page is one of five types, made only of these parts:
-//   1. List: header, toolbar, `<Blocks fill>` with one `<Block>` of 12.
-//   2. List with a side block: the table in `<Block span={8}>`, `Card`s in `<Block span={4}>`.
-//   3. Numbers, charts and a list: `<Blocks>` (no fill) with `Stat`s in `span={3}`,
-//      `ChartFrame`s in `span={6}`, then the table in `span={12}`.
-//   4. Settings: `<Blocks>` with `SettingsCard`s of `SettingRow`s in `span={6}` or 12;
-//      a destructive card last.
-//   5. The machine workspace: inside the pane, a `CardGrid` of `Card`s in `Block`s.
+// A card or a table asks its container for room, never the window: `Page` is
+// `@container/page`, `Block` `@container/block`, `Tile` `@container/tile`.
 //
 // A table fills its block: `TABLE.fixed` and a `share()` on each head cell, so
 // that the spare width is shared between the columns. Row actions are
@@ -330,7 +330,7 @@ export function Block({
     <div
       data-slot="block"
       className={cn(
-        'flex min-w-0 flex-col gap-6 @3xl/page:max-h-full',
+        '@container/block flex min-w-0 flex-col gap-6 @3xl/page:max-h-full',
         BLOCK_PANEL,
         SPAN[span],
         className,
