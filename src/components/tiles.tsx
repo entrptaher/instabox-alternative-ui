@@ -172,8 +172,19 @@ export function useTiles(page: string, specs: ReadonlyArray<TileSpec>): TilesHan
 const titleOf = (specs: ReadonlyArray<TileSpec>, id: string) =>
   specs.find((s) => s.id === id)?.title ?? id
 
-/** A tile's content, inside `Tiles`. `action`: a short value or a control at the right of its head. */
-export function Tile(_: { id: string; action?: ReactNode; children: ReactNode }) {
+/**
+ * A tile's content, inside `Tiles`. `action`: a short value at the right of
+ * its head (the fold and "…" controls cover it while the head is pointed
+ * at). `tools`: the tile's own controls (a range, "Publish port", Refresh),
+ * always at the right of its head, before fold and "…", which then always
+ * show.
+ */
+export function Tile(_: {
+  id: string
+  action?: ReactNode
+  tools?: ReactNode
+  children: ReactNode
+}) {
   return null
 }
 
@@ -436,10 +447,10 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
 
   // The tiles' content, by id.
   const content = useMemo(() => {
-    const map = new Map<string, { action?: ReactNode; children: ReactNode }>()
+    type Own = { id: string; action?: ReactNode; tools?: ReactNode; children: ReactNode }
+    const map = new Map<string, Own>()
     Children.forEach(children, (child) => {
-      if (isValidElement<{ id: string; action?: ReactNode; children: ReactNode }>(child))
-        map.set(child.props.id, child.props)
+      if (isValidElement<Own>(child)) map.set(child.props.id, child.props)
     })
     return map
   }, [children])
@@ -634,6 +645,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                           spec={spec}
                           folded={place.folded}
                           action={own.action}
+                          tools={own.tools}
                           lone={lone}
                           narrow={narrow}
                           lifted={moving?.id === place.id}
@@ -740,6 +752,7 @@ function TileView({
   spec,
   folded,
   action,
+  tools,
   lone,
   narrow,
   lifted,
@@ -752,6 +765,7 @@ function TileView({
   spec: TileSpec
   folded: boolean
   action?: ReactNode
+  tools?: ReactNode
   lone: boolean
   narrow: boolean
   lifted: boolean
@@ -811,20 +825,32 @@ function TileView({
             {action && (
               <div
                 className={cn(
-                  'flex items-center gap-2 transition-opacity [@media(hover:hover)]:group-focus-within/head:opacity-0 [@media(hover:hover)]:group-hover/head:opacity-0',
+                  'flex min-w-0 items-center gap-2 transition-opacity',
+                  // Beside tools the value stays; alone, the controls take its place while pointed at.
+                  !tools &&
+                    '[@media(hover:hover)]:group-focus-within/head:opacity-0 [@media(hover:hover)]:group-hover/head:opacity-0',
                   folded && '[@media(hover:hover)]:opacity-0',
                 )}
               >
                 {action}
               </div>
             )}
-            <TileControls spec={spec} folded={folded} narrow={narrow} tiles={tiles} hasAction={Boolean(action)} />
+            {tools && !folded && <div className="flex items-center gap-1">{tools}</div>}
+            <TileControls
+              spec={spec}
+              folded={folded}
+              narrow={narrow}
+              tiles={tiles}
+              hasAction={Boolean(action) && !tools}
+              shown={Boolean(tools)}
+            />
           </div>
         </header>
       )}
+      {/* `@container/tile`: the content follows the tile's width, not the window's. */}
       <div
         hidden={folded}
-        className="flex min-h-0 flex-auto flex-col [&>[data-slot=table-container]]:min-h-0 [&>[data-slot=table-container]]:flex-auto"
+        className="@container/tile flex min-h-0 flex-auto flex-col [&>[data-slot=table-container]]:min-h-0 [&>[data-slot=table-container]]:flex-auto"
       >
         {children}
       </div>
@@ -843,12 +869,15 @@ function TileControls({
   narrow,
   tiles,
   hasAction,
+  shown = false,
 }: {
   spec: TileSpec
   folded: boolean
   narrow: boolean
   tiles: TilesHandle
   hasAction: boolean
+  /** Always in view: the tile has tools beside them. */
+  shown?: boolean
 }) {
   const { layout, commit, menuButton } = tiles
   const [menuOpen, setMenuOpen] = useState(false)
@@ -865,6 +894,7 @@ function TileControls({
         !hasAction && '-mr-1.5',
         !folded &&
           !menuOpen &&
+          !shown &&
           '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/head:opacity-100 [@media(hover:hover)]:group-hover/head:opacity-100',
       )}
     >

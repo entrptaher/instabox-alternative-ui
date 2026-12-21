@@ -11,6 +11,7 @@ import {
   getCredential,
   renewCredential,
 } from './credentials.server.ts'
+import { maskStateOf, maskerFor } from './mask.ts'
 import type { IncomingMessage, Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { RawData } from 'ws'
@@ -189,7 +190,14 @@ export function handleUpgrade(
     refuse(socket, '403 Forbidden')
     return true
   }
-  const [, id, kind] = match
+  const [, shown, kind] = match
+  // While names are masked the page knows the machine by its invented ID.
+  const mask = maskStateOf(req.headers.cookie)
+  const id = mask.on ? maskerFor(mask.seed).unmaskToken(shown) : shown
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+    refuse(socket, '404 Not Found')
+    return true
+  }
   const url = `${API_URL.replace(/^http/, 'ws')}/v1/machines/${id}/${kind}?${upstreamQuery(searchParams)}`
   connect(req, socket, head, url).catch(() => socket.destroy())
   return true

@@ -1,4 +1,4 @@
-// What the machine page's Metrics, Ports and Files tabs read and change.
+// What the machine page's metrics, ports and files read and change.
 import {
   queryOptions,
   useMutation,
@@ -40,7 +40,9 @@ export const metricsQuery = (id: string, range: MetricsRange) =>
         }),
       ),
     retry,
-    refetchInterval: 30_000,
+    // Samples the host takes: reading them is not activity in the machine.
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: false,
   })
 
 export const machinePortsQuery = (id: string) =>
@@ -92,7 +94,13 @@ export function useUnpublishPort() {
   })
 }
 
-/** A directory's entries or a file's content, read live from a running machine. */
+/**
+ * A directory's entries or a file's content, read live from a running
+ * machine. The read runs in the machine like a command, so it counts as
+ * activity: it is made when the user opens the path or presses Refresh, never
+ * on a timer or on focus. Never for a paused machine: one paused for
+ * idleness would be resumed.
+ */
 export const filesQuery = (id: string, path: string) =>
   queryOptions({
     queryKey: ['machine-files', id, path],
@@ -103,4 +111,7 @@ export const filesQuery = (id: string, path: string) =>
         }),
       ),
     retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })

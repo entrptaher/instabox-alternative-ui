@@ -78,7 +78,35 @@ api.use({
       request.headers.set('x-instabox-ui', '1')
     return request
   },
+  async onResponse({ response }) {
+    // While names are masked the server refuses every change: say so once,
+    // with the way out, beside the page's own message of what failed.
+    if (typeof window !== 'undefined' && response.status === 403) {
+      const body = (await response.clone().json().catch(() => null)) as {
+        error?: { code?: string }
+      } | null
+      if (body?.error?.code === 'names_masked') void showMaskedNotice()
+    }
+    return response
+  },
 })
+
+async function showMaskedNotice() {
+  const [{ toast }, { switchMask }] = await Promise.all([
+    import('sonner'),
+    import('#/lib/prefs'),
+  ])
+  toast('Names are masked.', {
+    id: 'names-masked',
+    action: {
+      label: 'Show real names',
+      onClick: () =>
+        void switchMask('off').catch((e: unknown) =>
+          toast.error('Could not show real names', { description: errorMessage(e) }),
+        ),
+    },
+  })
+}
 
 /** The data of an openapi-fetch call, or an ApiError thrown. */
 export async function unwrap<T>(

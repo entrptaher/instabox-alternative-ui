@@ -31,7 +31,7 @@ export type Prefs = {
   }
   dock: {
     /** `auto`: at the right when the window has the width, else at the bottom. */
-    side: 'auto' | 'bottom' | 'right'
+    side: 'auto' | 'bottom' | 'right' | 'left'
   }
   terminal: {
     /** A key of `TERMINAL_THEMES`. */
@@ -48,6 +48,14 @@ export type Prefs = {
     /** False: the desktop is shown view-only until the user takes control. */
     control: boolean
   }
+  /**
+   * Names, IDs and emails show as invented ones that look real, for a
+   * screenshot to share. The server masks every answer (src/server/mask.ts)
+   * and refuses every change while it is on.
+   */
+  mask: boolean
+  /** The set of invented names; "Shuffle names" picks another. */
+  maskSeed: number
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -70,6 +78,8 @@ export const DEFAULT_PREFS: Prefs = {
     connect: 'open',
   },
   desktop: { control: false },
+  mask: false,
+  maskSeed: 0,
 }
 
 export const PREFS_COOKIE = 'instabox-ui'
@@ -114,7 +124,7 @@ export function toPrefs(stored: unknown): Prefs {
       open: one(machine.open, ['overview', 'last'], d.machine.open),
       hidden: keys(machine.hidden),
     },
-    dock: { side: one(dock.side, ['auto', 'bottom', 'right'], d.dock.side) },
+    dock: { side: one(dock.side, ['auto', 'bottom', 'right', 'left'], d.dock.side) },
     terminal: {
       theme:
         typeof terminal.theme === 'string' && /^[\w-]{1,40}$/.test(terminal.theme)
@@ -130,6 +140,14 @@ export function toPrefs(stored: unknown): Prefs {
     desktop: {
       control: typeof desktop.control === 'boolean' ? desktop.control : d.desktop.control,
     },
+    mask: s.mask === true,
+    maskSeed:
+      typeof s.maskSeed === 'number' &&
+      Number.isSafeInteger(s.maskSeed) &&
+      s.maskSeed >= 0 &&
+      s.maskSeed < 2 ** 31
+        ? s.maskSeed
+        : d.maskSeed,
   }
 }
 
@@ -184,8 +202,19 @@ function apply(prefs: Prefs) {
   listeners.forEach((l) => l())
 }
 
-// Another tab changed them: show the same in this one.
-if (channel) channel.onmessage = (e) => apply(toPrefs(e.data))
+// Another tab changed them: show the same in this one. A switch of the mask
+// changes the names on the page and in its address: the page loads again.
+if (channel)
+  channel.onmessage = (e) => {
+    const before = read()
+    const next = toPrefs(e.data)
+    if (before.mask === next.mask && before.maskSeed === next.maskSeed) return apply(next)
+    current = next
+    void switchedAddress(before, next).then(
+      ({ href }) => location.replace(href),
+      () => location.reload(),
+    )
+  }
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -205,6 +234,59 @@ export function setPrefs(change: (prefs: Prefs) => Prefs) {
   document.cookie = prefsCookie(next)
   apply(next)
   channel?.postMessage(next)
+}
+
+const maskText = (prefs: Prefs) => (prefs.mask ? `on.${prefs.maskSeed}` : 'off')
+
+/** The page's address and workspace under the mask of `to`: the server converts the IDs and names in them. */
+async function switchedAddress(
+  from: Prefs,
+  to: Prefs,
+): Promise<{ href: string; workspace: string }> {
+  const query = new URLSearchParams({
+    from: maskText(from),
+    to: maskText(to),
+    // No fragment: an address that differs only there would not load again.
+    href: location.pathname + location.search,
+    workspace: from.workspace ?? '',
+  })
+  const response = await fetch(`/api/instabox/_mask?${query}`, { cache: 'no-store' })
+  const body = (await response.json().catch(() => null)) as {
+    href?: unknown
+    workspace?: unknown
+    error?: { message?: string }
+  } | null
+  if (!response.ok || typeof body?.href !== 'string')
+    throw new Error(body?.error?.message || `HTTP ${response.status}`)
+  return {
+    href: body.href,
+    workspace: typeof body.workspace === 'string' ? body.workspace : '',
+  }
+}
+
+/**
+ * Masks the names on screen (`on`), shows the real ones (`off`), or picks a
+ * new set of invented names (`shuffle`). The server converts the page's
+ * address and the workspace to the new names; then the page loads again, so
+ * that everything on screen changes at once and the address bar holds the
+ * matching IDs. Rejects, and changes nothing, when the server cannot convert.
+ */
+export async function switchMask(to: 'on' | 'off' | 'shuffle'): Promise<void> {
+  if (typeof document === 'undefined') return
+  const before = read()
+  let seed = before.maskSeed
+  if (to === 'shuffle')
+    do seed = crypto.getRandomValues(new Uint32Array(1))[0] % 2 ** 31
+    while (seed === before.maskSeed)
+  const next = toPrefs({ ...before, mask: to !== 'off', maskSeed: seed })
+  if (next.mask === before.mask && next.maskSeed === before.maskSeed) return
+  const { href, workspace } = await switchedAddress(before, next)
+  const stored = toPrefs({ ...next, workspace: workspace || null })
+  // Stored, and sent to the other tabs, but not shown: the page that loads shows it.
+  document.cookie = prefsCookie(stored)
+  current = stored
+  channel?.postMessage(stored)
+  location.replace(href)
 }
 
 // The request's cookie on the server (its module stays out of the browser's

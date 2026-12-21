@@ -1,7 +1,7 @@
+// The Metrics tile: CPU, memory, network and disk I/O over 1 hour or 24.
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { ErrorNote, Loading, Panel } from '#/components/kit'
-import { TabActions } from '#/components/machine/tab-actions'
+import { ErrorNote, Skeleton } from '#/components/kit'
+import { HEAD_CONTROL } from '#/components/machine/parts'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { RANGE_MS, metricsQuery } from '#/instabox/machine-data-queries'
 import { bytes } from '#/lib/format'
@@ -21,10 +21,11 @@ const size = (n: number) => bytes(n).replace('.0 ', ' ')
 const rate = (n: number) => `${size(n)}/s`
 const percent = (n: number) => `${Math.round(n)}%`
 
-const clock = new Intl.DateTimeFormat(undefined, {
+// One locale on the server and in the browser, so that the axis hydrates as rendered.
+const clock = new Intl.DateTimeFormat('en', {
   hour: '2-digit',
   minute: '2-digit',
-  hour12: false,
+  hourCycle: 'h23',
 })
 
 /** A round ceiling for a chart of bytes per second: 1, 2 or 5 of a unit. */
@@ -44,114 +45,116 @@ function rateMax(peak: number) {
 
 type Read = (m: MachineMetric) => number | undefined
 
-export function MetricsTab({ machine }: { machine: Machine }) {
-  const [range, setRange] = useState<MetricsRange>('1h')
+/** The range of the charts, in the Metrics tile's head. */
+export function MetricsTools({
+  range,
+  onRange,
+}: {
+  range: MetricsRange
+  onRange: (range: MetricsRange) => void
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      className={HEAD_CONTROL}
+      value={range}
+      onValueChange={(v) => v && onRange(v as MetricsRange)}
+      aria-label="Range"
+    >
+      <ToggleGroupItem value="1h">1h</ToggleGroupItem>
+      <ToggleGroupItem value="24h">24h</ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
+
+// Four charts in a row in a wide tile, two in a middle one, one in a narrow one.
+const GRID = 'grid gap-x-8 gap-y-6 px-(--pad) py-4 @2xl/tile:grid-cols-2 @6xl/tile:grid-cols-4'
+
+const RANGE_WORDS: Record<MetricsRange, string> = { '1h': 'last hour', '24h': 'last 24 hours' }
+
+/** CPU, memory, network and disk I/O over the range, each with its present value. */
+export function MetricsBody({ machine, range }: { machine: Machine; range: MetricsRange }) {
   const query = useQuery(metricsQuery(machine.id, range))
 
-  let content: ReactNode
   if (query.isPending)
-    content = (
-      <Panel className="mt-0">
-        <Loading />
-      </Panel>
-    )
-  else if (query.isError)
-    content = (
-      <Panel className="mt-0">
-        <ErrorNote error={query.error} onRetry={() => query.refetch()} />
-      </Panel>
-    )
-  else {
-    const samples = query.data.metrics
-    const to = query.dataUpdatedAt
-    const from = to - RANGE_MS[range]
-    const last = samples.at(-1)
-    const peak = (reads: Array<Read>) =>
-      Math.max(0, ...samples.flatMap((s) => reads.map((r) => r(s) ?? 0)))
-    const memTotal = last?.memTotal ?? 0
-    const netIn: Read = (s) => s.netInBytesPerSec
-    const netOut: Read = (s) => s.netOutBytesPerSec
-    const diskRead: Read = (s) => s.diskReadBytesPerSec
-    const diskWrite: Read = (s) => s.diskWriteBytesPerSec
-    // The newest sample often has no rates yet: take the last one that has.
-    const lastOf = (read: Read) => {
-      for (let i = samples.length - 1; i >= 0; i--) {
-        const value = read(samples[i])
-        if (value !== undefined) return value
-      }
-    }
-    // The key of a chart with two lines: each name has its line's colour.
-    const pair = (first: Read, second: Read, [x, y] = ['in', 'out']) => {
-      const [a, b] = [lastOf(first), lastOf(second)]
-      return (
-        <>
-          <span className="text-foreground">
-            {x} {a === undefined ? '–' : rate(a)}
-          </span>
-          {' · '}
-          {y} {b === undefined ? '–' : rate(b)}
-        </>
-      )
-    }
-
-    const chart = (reads: Array<Read>, max: number, format: (n: number) => string) => (
-      <LineChart
-        samples={samples}
-        series={reads}
-        from={from}
-        to={to}
-        max={max}
-        format={format}
-      />
-    )
-
-    content = (
-      <div className="grid gap-3 md:grid-cols-2">
-        <ChartPanel title="CPU" latest={last && percent(last.cpuUsedPct)}>
-          {chart([(s) => s.cpuUsedPct], 100, percent)}
-        </ChartPanel>
-        <ChartPanel
-          title="Memory"
-          latest={last && `${size(last.memUsed)} of ${size(last.memTotal)}`}
-        >
-          {chart([(s) => s.memUsed], memTotal || peak([(s) => s.memUsed]) || 1, size)}
-        </ChartPanel>
-        <ChartPanel
-          title="Network"
-          latest={pair(netIn, netOut)}
-        >
-          {chart([netIn, netOut], rateMax(peak([netIn, netOut])), rate)}
-        </ChartPanel>
-        <ChartPanel
-          title="Disk I/O"
-          latest={pair(diskRead, diskWrite, ['read', 'write'])}
-        >
-          {chart([diskRead, diskWrite], rateMax(peak([diskRead, diskWrite])), rate)}
-        </ChartPanel>
+    return (
+      <div role="status" aria-label="Loading metrics" className={GRID}>
+        {['CPU', 'Memory', 'Network', 'Disk I/O'].map((title) => (
+          <ChartSkeleton key={title} title={title} />
+        ))}
       </div>
+    )
+  if (query.isError)
+    return <ErrorNote error={query.error} onRetry={() => query.refetch()} />
+
+  const samples = query.data.metrics
+  // A machine that did not run in the range has no samples: one line says so.
+  if (samples.length === 0)
+    return (
+      <div className="flex min-h-(--row-h) items-center px-(--pad) py-3 text-muted-foreground">
+        No readings in the {RANGE_WORDS[range]}:{' '}
+        {machine.state === 'running'
+          ? 'the first one comes within a minute.'
+          : 'the machine did not run. They come while it runs.'}
+      </div>
+    )
+
+  const to = query.dataUpdatedAt
+  const from = to - RANGE_MS[range]
+  const last = samples.at(-1)
+  const peak = (reads: Array<Read>) =>
+    Math.max(0, ...samples.flatMap((s) => reads.map((r) => r(s) ?? 0)))
+  const memTotal = last?.memTotal ?? 0
+  const netIn: Read = (s) => s.netInBytesPerSec
+  const netOut: Read = (s) => s.netOutBytesPerSec
+  const diskRead: Read = (s) => s.diskReadBytesPerSec
+  const diskWrite: Read = (s) => s.diskWriteBytesPerSec
+  // The newest sample often has no rates yet: take the last one that has.
+  const lastOf = (read: Read) => {
+    for (let i = samples.length - 1; i >= 0; i--) {
+      const value = read(samples[i])
+      if (value !== undefined) return value
+    }
+  }
+  // The key of a chart with two lines: each name has its line's colour.
+  const pair = (first: Read, second: Read, [x, y] = ['in', 'out']) => {
+    const [a, b] = [lastOf(first), lastOf(second)]
+    return (
+      <>
+        <span className="text-foreground">
+          {x} {a === undefined ? '–' : rate(a)}
+        </span>
+        {' · '}
+        {y} {b === undefined ? '–' : rate(b)}
+      </>
     )
   }
 
+  const chart = (reads: Array<Read>, max: number, format: (n: number) => string) => (
+    <LineChart samples={samples} series={reads} from={from} to={to} max={max} format={format} />
+  )
+
   return (
-    <div>
-      <TabActions>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={range}
-          onValueChange={(v) => v && setRange(v as MetricsRange)}
-          aria-label="Range"
-        >
-          <ToggleGroupItem value="1h">1h</ToggleGroupItem>
-          <ToggleGroupItem value="24h">24h</ToggleGroupItem>
-        </ToggleGroup>
-      </TabActions>
-      {content}
+    <div className={GRID}>
+      <Chart title="CPU" latest={last && percent(last.cpuUsedPct)}>
+        {chart([(s) => s.cpuUsedPct], 100, percent)}
+      </Chart>
+      <Chart title="Memory" latest={last && `${size(last.memUsed)} of ${size(last.memTotal)}`}>
+        {chart([(s) => s.memUsed], memTotal || peak([(s) => s.memUsed]) || 1, size)}
+      </Chart>
+      <Chart title="Network" latest={pair(netIn, netOut)}>
+        {chart([netIn, netOut], rateMax(peak([netIn, netOut])), rate)}
+      </Chart>
+      <Chart title="Disk I/O" latest={pair(diskRead, diskWrite, ['read', 'write'])}>
+        {chart([diskRead, diskWrite], rateMax(peak([diskRead, diskWrite])), rate)}
+      </Chart>
     </div>
   )
 }
 
-function ChartPanel({
+function Chart({
   title,
   latest,
   children,
@@ -161,17 +164,29 @@ function ChartPanel({
   children: ReactNode
 }) {
   return (
-    <Panel className="mt-0 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-medium">{title}</h3>
-        {latest && (
-          <span className="truncate text-muted-foreground tabular-nums">
-            {latest}
-          </span>
-        )}
+    <section className="min-w-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+        {latest && <span className="truncate text-muted-foreground tabular-nums">{latest}</span>}
       </div>
       {children}
-    </Panel>
+    </section>
+  )
+}
+
+/** A chart while its samples load: the same height. */
+function ChartSkeleton({ title }: { title: string }) {
+  return (
+    <section aria-hidden className="min-w-0">
+      <div className="flex h-5 items-center justify-between gap-3">
+        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+        <Skeleton className="h-3 w-20" />
+      </div>
+      <div className="mt-4 ml-16 h-30">
+        <Skeleton className="h-full w-full rounded-md" />
+      </div>
+      <div className="mt-1 h-4" />
+    </section>
   )
 }
 

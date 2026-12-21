@@ -11,13 +11,23 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppKeysRouteImport } from './routes/_app/keys'
 import { Route as AppMembersRouteImport } from './routes/_app/members'
+import { Route as AppPreferencesRouteImport } from './routes/_app/preferences'
+import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppSecretsRouteImport } from './routes/_app/secrets'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSnapshotsRouteImport } from './routes/_app/snapshots'
 import { Route as AppUsageRouteImport } from './routes/_app/usage'
+import { Route as AppCiIndexRouteImport } from './routes/_app/ci.index'
+import { Route as AppCiJobRouteImport } from './routes/_app/ci.$job'
 import { Route as AppMachinesIndexRouteImport } from './routes/_app/machines.index'
 import { Route as AppMachinesIdRouteImport } from './routes/_app/machines.$id'
+import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index'
+import { Route as AppSupportIdRouteImport } from './routes/_app/support.$id'
+import { Route as AppWebhooksIndexRouteImport } from './routes/_app/webhooks.index'
+import { Route as AppWebhooksIdRouteImport } from './routes/_app/webhooks.$id'
 import { Route as ApiInstaboxSplatRouteImport } from './routes/api/instabox/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +39,11 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppBillingRoute = AppBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppKeysRoute = AppKeysRouteImport.update({
   id: '/keys',
   path: '/keys',
@@ -39,9 +54,24 @@ const AppMembersRoute = AppMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPreferencesRoute = AppPreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSecretsRoute = AppSecretsRouteImport.update({
   id: '/secrets',
   path: '/secrets',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSnapshotsRoute = AppSnapshotsRouteImport.update({
@@ -54,6 +84,16 @@ const AppUsageRoute = AppUsageRouteImport.update({
   path: '/usage',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCiIndexRoute = AppCiIndexRouteImport.update({
+  id: '/ci/',
+  path: '/ci/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCiJobRoute = AppCiJobRouteImport.update({
+  id: '/ci/$job',
+  path: '/ci/$job',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMachinesIndexRoute = AppMachinesIndexRouteImport.update({
   id: '/machines/',
   path: '/machines/',
@@ -64,6 +104,26 @@ const AppMachinesIdRoute = AppMachinesIdRouteImport.update({
   path: '/machines/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSupportIndexRoute = AppSupportIndexRouteImport.update({
+  id: '/support/',
+  path: '/support/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSupportIdRoute = AppSupportIdRouteImport.update({
+  id: '/support/$id',
+  path: '/support/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWebhooksIndexRoute = AppWebhooksIndexRouteImport.update({
+  id: '/webhooks/',
+  path: '/webhooks/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWebhooksIdRoute = AppWebhooksIdRouteImport.update({
+  id: '/webhooks/$id',
+  path: '/webhooks/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiInstaboxSplatRoute = ApiInstaboxSplatRouteImport.update({
   id: '/api/instabox/$',
   path: '/api/instabox/$',
@@ -72,74 +132,134 @@ const ApiInstaboxSplatRoute = ApiInstaboxSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/billing': typeof AppBillingRoute
   '/keys': typeof AppKeysRoute
   '/members': typeof AppMembersRoute
+  '/preferences': typeof AppPreferencesRoute
+  '/profile': typeof AppProfileRoute
   '/secrets': typeof AppSecretsRoute
+  '/settings': typeof AppSettingsRoute
   '/snapshots': typeof AppSnapshotsRoute
   '/usage': typeof AppUsageRoute
+  '/ci/$job': typeof AppCiJobRoute
   '/machines/$id': typeof AppMachinesIdRoute
+  '/support/$id': typeof AppSupportIdRoute
+  '/webhooks/$id': typeof AppWebhooksIdRoute
   '/api/instabox/$': typeof ApiInstaboxSplatRoute
+  '/ci/': typeof AppCiIndexRoute
   '/machines/': typeof AppMachinesIndexRoute
+  '/support/': typeof AppSupportIndexRoute
+  '/webhooks/': typeof AppWebhooksIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/billing': typeof AppBillingRoute
   '/keys': typeof AppKeysRoute
   '/members': typeof AppMembersRoute
+  '/preferences': typeof AppPreferencesRoute
+  '/profile': typeof AppProfileRoute
   '/secrets': typeof AppSecretsRoute
+  '/settings': typeof AppSettingsRoute
   '/snapshots': typeof AppSnapshotsRoute
   '/usage': typeof AppUsageRoute
+  '/ci/$job': typeof AppCiJobRoute
   '/machines/$id': typeof AppMachinesIdRoute
+  '/support/$id': typeof AppSupportIdRoute
+  '/webhooks/$id': typeof AppWebhooksIdRoute
   '/api/instabox/$': typeof ApiInstaboxSplatRoute
+  '/ci': typeof AppCiIndexRoute
   '/machines': typeof AppMachinesIndexRoute
+  '/support': typeof AppSupportIndexRoute
+  '/webhooks': typeof AppWebhooksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/_app/billing': typeof AppBillingRoute
   '/_app/keys': typeof AppKeysRoute
   '/_app/members': typeof AppMembersRoute
+  '/_app/preferences': typeof AppPreferencesRoute
+  '/_app/profile': typeof AppProfileRoute
   '/_app/secrets': typeof AppSecretsRoute
+  '/_app/settings': typeof AppSettingsRoute
   '/_app/snapshots': typeof AppSnapshotsRoute
   '/_app/usage': typeof AppUsageRoute
+  '/_app/ci/$job': typeof AppCiJobRoute
   '/_app/machines/$id': typeof AppMachinesIdRoute
+  '/_app/support/$id': typeof AppSupportIdRoute
+  '/_app/webhooks/$id': typeof AppWebhooksIdRoute
   '/api/instabox/$': typeof ApiInstaboxSplatRoute
+  '/_app/ci/': typeof AppCiIndexRoute
   '/_app/machines/': typeof AppMachinesIndexRoute
+  '/_app/support/': typeof AppSupportIndexRoute
+  '/_app/webhooks/': typeof AppWebhooksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/billing'
     | '/keys'
     | '/members'
+    | '/preferences'
+    | '/profile'
     | '/secrets'
+    | '/settings'
     | '/snapshots'
     | '/usage'
+    | '/ci/$job'
     | '/machines/$id'
+    | '/support/$id'
+    | '/webhooks/$id'
     | '/api/instabox/$'
+    | '/ci/'
     | '/machines/'
+    | '/support/'
+    | '/webhooks/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/billing'
     | '/keys'
     | '/members'
+    | '/preferences'
+    | '/profile'
     | '/secrets'
+    | '/settings'
     | '/snapshots'
     | '/usage'
+    | '/ci/$job'
     | '/machines/$id'
+    | '/support/$id'
+    | '/webhooks/$id'
     | '/api/instabox/$'
+    | '/ci'
     | '/machines'
+    | '/support'
+    | '/webhooks'
   id:
     | '__root__'
     | '/'
     | '/_app'
+    | '/_app/billing'
     | '/_app/keys'
     | '/_app/members'
+    | '/_app/preferences'
+    | '/_app/profile'
     | '/_app/secrets'
+    | '/_app/settings'
     | '/_app/snapshots'
     | '/_app/usage'
+    | '/_app/ci/$job'
     | '/_app/machines/$id'
+    | '/_app/support/$id'
+    | '/_app/webhooks/$id'
     | '/api/instabox/$'
+    | '/_app/ci/'
     | '/_app/machines/'
+    | '/_app/support/'
+    | '/_app/webhooks/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -164,6 +284,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/billing': {
+      id: '/_app/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof AppBillingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/keys': {
       id: '/_app/keys'
       path: '/keys'
@@ -178,11 +305,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMembersRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/preferences': {
+      id: '/_app/preferences'
+      path: '/preferences'
+      fullPath: '/preferences'
+      preLoaderRoute: typeof AppPreferencesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/profile': {
+      id: '/_app/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/secrets': {
       id: '/_app/secrets'
       path: '/secrets'
       fullPath: '/secrets'
       preLoaderRoute: typeof AppSecretsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/snapshots': {
@@ -199,6 +347,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUsageRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/ci/': {
+      id: '/_app/ci/'
+      path: '/ci'
+      fullPath: '/ci/'
+      preLoaderRoute: typeof AppCiIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/ci/$job': {
+      id: '/_app/ci/$job'
+      path: '/ci/$job'
+      fullPath: '/ci/$job'
+      preLoaderRoute: typeof AppCiJobRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/machines/': {
       id: '/_app/machines/'
       path: '/machines'
@@ -213,6 +375,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMachinesIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/support/': {
+      id: '/_app/support/'
+      path: '/support'
+      fullPath: '/support/'
+      preLoaderRoute: typeof AppSupportIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/support/$id': {
+      id: '/_app/support/$id'
+      path: '/support/$id'
+      fullPath: '/support/$id'
+      preLoaderRoute: typeof AppSupportIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/webhooks/': {
+      id: '/_app/webhooks/'
+      path: '/webhooks'
+      fullPath: '/webhooks/'
+      preLoaderRoute: typeof AppWebhooksIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/webhooks/$id': {
+      id: '/_app/webhooks/$id'
+      path: '/webhooks/$id'
+      fullPath: '/webhooks/$id'
+      preLoaderRoute: typeof AppWebhooksIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/instabox/$': {
       id: '/api/instabox/$'
       path: '/api/instabox/$'
@@ -224,23 +414,43 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppBillingRoute: typeof AppBillingRoute
   AppKeysRoute: typeof AppKeysRoute
   AppMembersRoute: typeof AppMembersRoute
+  AppPreferencesRoute: typeof AppPreferencesRoute
+  AppProfileRoute: typeof AppProfileRoute
   AppSecretsRoute: typeof AppSecretsRoute
+  AppSettingsRoute: typeof AppSettingsRoute
   AppSnapshotsRoute: typeof AppSnapshotsRoute
   AppUsageRoute: typeof AppUsageRoute
+  AppCiJobRoute: typeof AppCiJobRoute
   AppMachinesIdRoute: typeof AppMachinesIdRoute
+  AppSupportIdRoute: typeof AppSupportIdRoute
+  AppWebhooksIdRoute: typeof AppWebhooksIdRoute
+  AppCiIndexRoute: typeof AppCiIndexRoute
   AppMachinesIndexRoute: typeof AppMachinesIndexRoute
+  AppSupportIndexRoute: typeof AppSupportIndexRoute
+  AppWebhooksIndexRoute: typeof AppWebhooksIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppBillingRoute: AppBillingRoute,
   AppKeysRoute: AppKeysRoute,
   AppMembersRoute: AppMembersRoute,
+  AppPreferencesRoute: AppPreferencesRoute,
+  AppProfileRoute: AppProfileRoute,
   AppSecretsRoute: AppSecretsRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppSnapshotsRoute: AppSnapshotsRoute,
   AppUsageRoute: AppUsageRoute,
+  AppCiJobRoute: AppCiJobRoute,
   AppMachinesIdRoute: AppMachinesIdRoute,
+  AppSupportIdRoute: AppSupportIdRoute,
+  AppWebhooksIdRoute: AppWebhooksIdRoute,
+  AppCiIndexRoute: AppCiIndexRoute,
   AppMachinesIndexRoute: AppMachinesIndexRoute,
+  AppSupportIndexRoute: AppSupportIndexRoute,
+  AppWebhooksIndexRoute: AppWebhooksIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

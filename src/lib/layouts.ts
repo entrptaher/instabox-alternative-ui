@@ -564,3 +564,32 @@ export function usePageLayout(page: string, specs: ReadonlyArray<TileSpec>): Lay
   const ids = specs.map((s) => s.id).join(' ')
   return useMemo(() => resolveLayout(text, specs), [text, ids])
 }
+
+// ---------------------------------------------------------------------------
+// Short values that the server renders with, beside the arrangements in the
+// same cookie: the view a machine page had last, the number of columns its
+// pane had last. `key` is named like a page; `value` is a few characters of
+// [a-z0-9]. Other tabs are not told: each tab measures and keeps its own.
+
+/** Stores a value (null removes it). */
+export function storeValue(key: string, value: string | null) {
+  if (typeof document === 'undefined' || !ID.test(key)) return
+  if (value !== null && !/^[a-z0-9]{1,24}$/.test(value)) return
+  const stored = read()
+  if ((stored[key] ?? null) === value) return
+  const next: Record<string, string> = { ...stored }
+  if (value === null) delete next[key]
+  else next[key] = value
+  document.cookie = layoutsCookie(next)
+  apply(next)
+}
+
+/** A stored value: the request's on the server and during hydration, the current one after. */
+export function useStoredValue(key: string): string | undefined {
+  const rendered = useContext(Rendered)
+  return useSyncExternalStore(
+    subscribe,
+    () => read()[key],
+    () => rendered[key],
+  )
+}

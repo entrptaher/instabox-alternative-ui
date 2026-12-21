@@ -1,17 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
+import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   ArrowUpRight,
   Box,
   Check,
   ChevronsUpDown,
+  CreditCard,
   Gauge,
+  HardDrive,
   KeyRound,
   Layers,
+  LifeBuoy,
   PanelLeft,
   Search,
+  Settings,
   Shield,
+  Shuffle,
+  SlidersHorizontal,
   Users,
+  VenetianMask,
+  Webhook,
+  Workflow,
 } from 'lucide-react'
 import { BrandMark } from '#/components/brand-mark'
 import { Meter, StateDot } from '#/components/kit'
@@ -31,15 +42,23 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from '#/components/ui/sidebar'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '#/components/ui/tooltip'
+import { errorMessage } from '#/instabox/client'
 import { machinesQuery } from '#/instabox/queries'
 import { usageQuery } from '#/instabox/snapshot-usage-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { capitalize, usd } from '#/lib/format'
 import { useMachinesView } from '#/lib/machines-view'
+import { switchMask, usePref } from '#/lib/prefs'
 import { useRecent } from '#/lib/recent'
 import { selectWorkspace } from '#/lib/workspace'
 import type { LucideIcon } from 'lucide-react'
@@ -49,14 +68,26 @@ import type { LucideIcon } from 'lucide-react'
 export const NAV: Array<{ label: string; to: string; icon: LucideIcon }> = [
   { label: 'Machines', to: '/machines', icon: Box },
   { label: 'Snapshots', to: '/snapshots', icon: Layers },
+  { label: 'CI', to: '/ci', icon: Workflow },
   { label: 'Usage', to: '/usage', icon: Gauge },
   { label: 'API keys', to: '/keys', icon: KeyRound },
   { label: 'Secrets', to: '/secrets', icon: Shield },
+  { label: 'Webhooks', to: '/webhooks', icon: Webhook },
   { label: 'Members', to: '/members', icon: Users },
+  { label: 'Billing', to: '/billing', icon: CreditCard },
+  { label: 'Settings', to: '/settings', icon: Settings },
+  { label: 'Preferences', to: '/preferences', icon: SlidersHorizontal },
+  { label: 'Support', to: '/support', icon: LifeBuoy },
+]
+
+// Pages that only the official dashboard has (the public API has no route
+// for them): they open there, in a new tab, after the item named in `after`.
+const OFFICIAL_NAV: Array<{ label: string; href: string; icon: LucideIcon; after: string }> = [
+  { label: 'Volume', href: 'https://dashboard.instabox.sh/volume', icon: HardDrive, after: '/snapshots' },
 ]
 
 // Where the second group starts.
-const ACCOUNT_FROM = 2
+const ACCOUNT_FROM = 3
 
 // Hidden on the 48px rail; shown when the navigation is wide and in the phone sheet.
 const WIDE_ONLY = 'group-data-[collapsible=icon]:hidden'
@@ -109,6 +140,7 @@ export function AppSidebar({ onSearch }: { onSearch: () => void }) {
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <MaskToggle />
           <WidthToggle />
           <Account />
         </SidebarMenu>
@@ -184,7 +216,7 @@ function Navigation() {
     <SidebarGroup>
       <SidebarGroupContent>
         <SidebarMenu>
-          {items.map(({ label, to, icon: Icon }) => (
+          {items.flatMap(({ label, to, icon: Icon }) => [
             <SidebarMenuItem key={to}>
               <SidebarMenuButton
                 asChild
@@ -201,8 +233,20 @@ function Navigation() {
                   <span>{label}</span>
                 </Link>
               </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
+            </SidebarMenuItem>,
+            ...OFFICIAL_NAV.filter((o) => o.after === to).map(({ label: name, href, icon: Out }) => (
+              <SidebarMenuItem key={href}>
+                <SidebarMenuButton asChild tooltip={`${name} (official dashboard)`}>
+                  <a href={href} target="_blank" rel="noreferrer">
+                    <Out aria-hidden />
+                    <span>{name}</span>
+                    <ArrowUpRight aria-hidden className={`ml-auto text-subtle-foreground ${WIDE_ONLY}`} />
+                    <span className="sr-only">(opens the official dashboard)</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )),
+          ])}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
@@ -228,9 +272,11 @@ function Recent() {
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   })
+  const mask = usePref('mask')
   const byId = new Map((machines.data ?? []).map((m) => [m.id, m]))
-  // A machine deleted since then leaves the list.
-  const shown = recent.filter((r) => !machines.data || byId.has(r.id))
+  // A machine deleted since then leaves the list. While names are masked,
+  // only a machine of the masked list shows: never a name kept from before.
+  const shown = recent.filter((r) => (machines.data ? byId.has(r.id) : !mask))
   if (shown.length === 0) return null
   return (
     <SidebarGroup className={WIDE_ONLY}>
@@ -287,6 +333,55 @@ function MonthCost() {
         {usd(cost.allowanceUSD)} included
       </span>
     </Link>
+  )
+}
+
+/**
+ * Masks every name, ID and email on screen with invented ones, for a
+ * screenshot to share, and shows the real ones again. While names are masked
+ * the control itself says so, quietly, and offers a new set of names.
+ */
+export function MaskToggle() {
+  const mask = usePref('mask')
+  const [pending, setPending] = useState(false)
+  const run = (to: 'on' | 'off' | 'shuffle') => {
+    setPending(true)
+    // The page loads again when the switch succeeds.
+    switchMask(to).catch((e: unknown) => {
+      setPending(false)
+      toast.error(to === 'off' ? 'Could not show real names' : 'Could not mask names', {
+        description: errorMessage(e),
+      })
+    })
+  }
+  const label = mask ? 'Show real names' : 'Mask names'
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        tooltip={label}
+        disabled={pending}
+        className={mask ? undefined : 'text-muted-foreground'}
+        onClick={() => run(mask ? 'off' : 'on')}
+      >
+        <VenetianMask aria-hidden />
+        <span>{label}</span>
+      </SidebarMenuButton>
+      {mask && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <SidebarMenuAction
+              aria-label="Shuffle names"
+              disabled={pending}
+              className="text-muted-foreground"
+              onClick={() => run('shuffle')}
+            >
+              <Shuffle aria-hidden />
+            </SidebarMenuAction>
+          </TooltipTrigger>
+          <TooltipContent side="right">Shuffle names</TooltipContent>
+        </Tooltip>
+      )}
+    </SidebarMenuItem>
   )
 }
 

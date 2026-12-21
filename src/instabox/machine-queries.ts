@@ -28,8 +28,13 @@ export const machineQuery = (id: string) =>
     },
   })
 
-/** The end of a machine's console and its last operations; read again every 10 seconds while `live`. */
-export const logsQuery = (id: string, live: boolean) =>
+/**
+ * The end of a machine's console and its last operations. Read when the
+ * user opens them, presses Refresh, or acts on the machine; never on a timer
+ * or on focus, so that an open tab costs the machine nothing. `_live` is
+ * kept for the callers of the earlier form.
+ */
+export const logsQuery = (id: string, _live?: boolean) =>
   queryOptions({
     queryKey: ['machine-logs', id],
     queryFn: () =>
@@ -39,7 +44,9 @@ export const logsQuery = (id: string, live: boolean) =>
         }),
       ),
     retry,
-    refetchInterval: live ? 10_000 : false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
 
 export function useUpdateMachine() {

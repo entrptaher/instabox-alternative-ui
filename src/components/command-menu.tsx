@@ -1,8 +1,9 @@
 // Cmd+K: open a machine, make one, go to a page, or switch the workspace.
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, Plus } from 'lucide-react'
+import { Check, Plus, Shuffle, VenetianMask } from 'lucide-react'
 import { useMemo } from 'react'
+import { toast } from 'sonner'
 import { NAV } from '#/components/app-sidebar'
 import { StateDot } from '#/components/kit'
 import {
@@ -14,10 +15,13 @@ import {
   CommandList,
   CommandSeparator,
 } from '#/components/ui/command'
+import { errorMessage } from '#/instabox/client'
 import { machinesQuery } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
 import { applyView, toFleet } from '#/lib/fleet'
 import { capitalize } from '#/lib/format'
+import { renderNow } from '#/lib/now'
+import { switchMask, usePref } from '#/lib/prefs'
 import { selectWorkspace } from '#/lib/workspace'
 
 export function CommandMenu({
@@ -29,6 +33,14 @@ export function CommandMenu({
 }) {
   const { orgs, org } = useDashboard()
   const navigate = useNavigate()
+  const mask = usePref('mask')
+  const switchTo = (to: 'on' | 'off' | 'shuffle') =>
+    // The page loads again when the switch succeeds.
+    switchMask(to).catch((e: unknown) =>
+      toast.error(to === 'off' ? 'Could not show real names' : 'Could not mask names', {
+        description: errorMessage(e),
+      }),
+    )
   const machines = useQuery({
     ...machinesQuery,
     select: (all) =>
@@ -38,7 +50,7 @@ export function CommandMenu({
   const rows = useMemo(
     () =>
       machines
-        ? applyView(toFleet(machines, undefined, undefined, Date.now()), {}).rows
+        ? applyView(toFleet(machines, undefined, undefined, renderNow()), {}).rows
         : [],
     [machines],
   )
@@ -91,6 +103,22 @@ export function CommandMenu({
             <Plus aria-hidden />
             New machine
           </CommandItem>
+          <CommandItem
+            value={mask ? 'show real names unmask' : 'mask names hide screenshot'}
+            onSelect={run(() => void switchTo(mask ? 'off' : 'on'))}
+          >
+            <VenetianMask aria-hidden />
+            {mask ? 'Show real names' : 'Mask names'}
+          </CommandItem>
+          {mask && (
+            <CommandItem
+              value="shuffle names"
+              onSelect={run(() => void switchTo('shuffle'))}
+            >
+              <Shuffle aria-hidden />
+              Shuffle names
+            </CommandItem>
+          )}
         </CommandGroup>
 
         <CommandSeparator />

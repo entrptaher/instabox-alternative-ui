@@ -3,13 +3,27 @@
 // The browser calls this server (same origin, no CORS) and never sees the
 // access token. Because every forwarded request is authenticated, the guard
 // below refuses requests that another site or another local page could send.
+//
+// While names are masked (the preference `mask`, in the request's cookie),
+// every answer passes the mask (src/server/mask.ts), the IDs of a request are
+// turned back, and nothing can be changed.
 import { getRequest } from '@tanstack/react-start/server'
 import {
   API_URL,
   getCredential,
   renewCredential,
 } from './credentials.server'
+import {
+  MASK_OFF,
+  maskStateOf,
+  maskerFor,
+  parseMaskStateText,
+  registerPeople,
+  switchAddress,
+  unmaskUrl,
+} from './mask'
 import type { Credential } from './credentials.server'
+import type { MaskState, Masker } from './mask'
 
 export const PROXY_PREFIX = '/api/instabox'
 
@@ -175,7 +189,16 @@ function toBrowser(upstream: Response, method: string) {
 export async function proxyInstabox(request: Request): Promise<Response> {
   const refused = guard(request)
   if (refused) return refused
-  return forward(request)
+  if (new URL(request.url).pathname === SWITCH_PATH) return switchMask(request)
+  const mask = maskStateOf(request.headers.get('cookie'))
+  if (mask.on && !SAFE_METHODS.has(request.method))
+    return errorResponse(
+      403,
+      'names_masked',
+      'Nothing can be changed while names are masked.',
+      { hint: 'Show real names, then try again.' },
+    )
+  return forward(request, mask)
 }
 
 /**
@@ -201,14 +224,122 @@ export function fetchForRender(request: Request): Promise<Response> {
     return Promise.resolve(
       errorResponse(403, 'read_only_render', 'a page render only reads'),
     )
-  return forward(request)
+  return forward(request, maskStateOf(page.headers.get('cookie')))
+}
+
+// ---------------------------------------------------------------------------
+// The name mask.
+
+/** `GET` with `from`, `to` (`off` or `on.<seed>`), `href` and `workspace`: the page's address and workspace under the new state. */
+export const SWITCH_PATH = `${PROXY_PREFIX}/_mask`
+
+async function switchMask(request: Request): Promise<Response> {
+  if (request.method !== 'GET')
+    return errorResponse(405, 'method_not_allowed', 'the switch of the mask is a GET')
+  const query = new URL(request.url).searchParams
+  const from = parseMaskStateText(query.get('from'))
+  const to = parseMaskStateText(query.get('to'))
+  if (!from || !to)
+    return errorResponse(400, 'bad_request', '"from" and "to" are "off" or "on.<seed>"')
+  let href = query.get('href') ?? '/'
+  // Only a path of this site.
+  if (!href.startsWith('/') || href.startsWith('//') || href.includes('\\')) href = '/'
+  for (const state of [from, to]) if (state.on) await primed(maskerFor(state.seed))
+  return Response.json(switchAddress(href, query.get('workspace') ?? '', from, to), {
+    headers: { 'cache-control': 'no-store' },
+  })
+}
+
+// The mask learns the account's people, names and IDs before it masks the
+// first answer of a set, so that a name is masked the same way whatever page
+// reads it first, also inside free text (a log line, an error message).
+const PRIME_FOR_MS = 10 * 60_000
+const primedAt = new WeakMap<Masker, number>()
+const priming = new WeakMap<Masker, Promise<void>>()
+
+async function readRaw(path: string): Promise<unknown> {
+  try {
+    const res = await forward(new Request(`http://prime.invalid${PROXY_PREFIX}${path}`), MASK_OFF)
+    return res.ok ? await res.json() : null
+  } catch {
+    return null
+  }
+}
+
+async function prime(masker: Masker) {
+  const [me, orgs] = await Promise.all([readRaw('/v1/me'), readRaw('/v1/orgs')])
+  const orgIds = ((orgs as { orgs?: Array<{ id?: unknown }> } | null)?.orgs ?? [])
+    .map((o) => o.id)
+    .filter((id): id is string => typeof id === 'string')
+    .slice(0, 20)
+  const reads = await Promise.all(
+    [
+      '/v1/machines',
+      '/v1/snapshots',
+      '/v1/ports',
+      ...orgIds.flatMap((id) =>
+        ['members', 'invites', 'keys', 'secrets'].map((r) => `/v1/orgs/${id}/${r}`),
+      ),
+    ].map(readRaw),
+  )
+  const all = [me, orgs, ...reads]
+  // People first: a person's name inside a machine's name is masked as that person.
+  all.forEach(registerPeople)
+  for (const answer of all) if (answer) masker.json(answer)
+}
+
+function primed(masker: Masker): Promise<void> {
+  const at = primedAt.get(masker)
+  const running = priming.get(masker)
+  if (running) return at ? Promise.resolve() : running
+  if (at && Date.now() - at < PRIME_FOR_MS) return Promise.resolve()
+  const done = prime(masker)
+    .catch(() => {})
+    .then(() => {
+      primedAt.set(masker, Date.now())
+      priming.delete(masker)
+    })
+  priming.set(masker, done)
+  // Once primed, a newer learning runs behind the answers instead of before them.
+  return at ? Promise.resolve() : done
+}
+
+/** An answer of the API as the mask shows it: JSON and text are masked, other bodies pass. */
+async function maskAnswer(response: Response, masker: Masker): Promise<Response> {
+  const headers = new Headers(response.headers)
+  // The browser must not match a masked answer with a real one.
+  headers.delete('etag')
+  headers.delete('last-modified')
+  const location = headers.get('location')
+  if (location) headers.set('location', masker.text(location))
+  const init = { status: response.status, statusText: response.statusText, headers }
+  if (!response.body) return new Response(null, init)
+  const type = headers.get('content-type') ?? ''
+  if (/json/i.test(type)) {
+    const text = await response.text()
+    try {
+      return new Response(JSON.stringify(masker.json(JSON.parse(text))), init)
+    } catch {
+      return new Response(masker.text(text), init)
+    }
+  }
+  if (/^text\//i.test(type)) return new Response(masker.text(await response.text()), init)
+  return new Response(response.body, init)
 }
 
 // The API's answer to a request already allowed: the sign-in attached, renewed once on a 401.
-async function forward(request: Request): Promise<Response> {
-  const url = upstreamURL(request)
+async function forward(request: Request, mask: MaskState): Promise<Response> {
+  let url = upstreamURL(request)
   if (!url)
     return errorResponse(404, 'not_found', 'this path is not forwarded to the instabox API')
+  const masker = mask.on ? maskerFor(mask.seed) : null
+  if (masker) {
+    await primed(masker)
+    url = unmaskUrl(url, masker)
+    // A name turned back must not lead out of the versioned API.
+    if (!url.pathname.startsWith('/v1/') || url.pathname.startsWith('/v1/auth/'))
+      return errorResponse(404, 'not_found', 'this path is not forwarded to the instabox API')
+  }
 
   let credential = await getCredential()
   if (!credential)
@@ -243,7 +374,8 @@ async function forward(request: Request): Promise<Response> {
         upstream = await send(credential)
       }
     }
-    return toBrowser(upstream, request.method)
+    const answer = toBrowser(upstream, request.method)
+    return masker ? await maskAnswer(answer, masker) : answer
   } catch (e) {
     if (request.signal.aborted) return new Response(null, { status: 499 })
     return errorResponse(

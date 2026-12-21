@@ -45,6 +45,16 @@ import {
   Search,
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '#/components/ui/alert-dialog'
 import { Button } from '#/components/ui/button'
 import {
   DropdownMenu,
@@ -71,7 +81,7 @@ import { fullTime, specLabel, stateLabel, timeAgo } from '#/lib/format'
 import { lifecycleOf } from '#/lib/health'
 import { usePref } from '#/lib/prefs'
 import { cn } from '#/lib/utils'
-import type { ComponentProps, ReactNode, Ref } from 'react'
+import type { ComponentProps, MouseEvent, ReactNode, Ref } from 'react'
 import type { Machine, MachineSpec } from '#/instabox/client'
 import type { Finding, Lifecycle } from '#/lib/health'
 
@@ -822,6 +832,34 @@ export function StateDot({
   )
 }
 
+/**
+ * The state of a thing that is not a machine (a CI job, a webhook endpoint, a
+ * delivery, a ticket): the same dots, chosen by the look of a machine state
+ * that means the same ("running": it is live; "changing": under way;
+ * "paused": done and well; "stopped": off; "error": failed), and its own word.
+ */
+export function StateText({
+  look,
+  label,
+  dot = false,
+  className,
+}: {
+  look: Lifecycle
+  label: string
+  /** The dot alone, the word for a screen reader: always (`true`), or under 640px (`'narrow'`), where a table has no room for the word. */
+  dot?: boolean | 'narrow'
+  className?: string
+}) {
+  return (
+    <span className={cn('inline-flex min-w-0 items-center gap-2 whitespace-nowrap', className)}>
+      <span aria-hidden className={cn('size-2 flex-none rounded-full', DOT[look])} />
+      <span className={dot === true ? 'sr-only' : cn('truncate', dot === 'narrow' && 'max-sm:sr-only')}>
+        {label}
+      </span>
+    </span>
+  )
+}
+
 /** "4 vCPU · 8 GB · 20 GB": vCPUs, memory, disk. */
 export function Resources({
   spec,
@@ -1027,15 +1065,44 @@ export function Stat({
 }) {
   return (
     <Card title={label} action={action}>
-      <div className="px-(--pad) py-4">
-        <p className="truncate text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
-          {value}
-        </p>
-        <p className="mt-1 truncate text-xs text-muted-foreground">
-          {context ?? '\u00a0'}
-        </p>
-      </div>
+      <StatBody value={value} context={context} />
     </Card>
+  )
+}
+
+/**
+ * The body of a stat: the value in the title's type and one line of context.
+ * In a `Tile` (the tile is the card, with the label as its title) or in `Stat`.
+ */
+export function StatBody({
+  value,
+  context,
+}: {
+  value: ReactNode
+  context?: ReactNode
+}) {
+  return (
+    <div className="px-(--pad) py-4">
+      <p className="truncate text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
+        {value}
+      </p>
+      <p className="mt-1 truncate text-xs text-muted-foreground">
+        {context ?? '\u00a0'}
+      </p>
+    </div>
+  )
+}
+
+/** `StatBody` while its value loads: the same size. */
+export function StatBodySkeleton() {
+  return (
+    <div aria-hidden className="px-(--pad) py-4">
+      <Skeleton className="h-8 w-24" />
+      {/* The context line is 16px high. */}
+      <div className="mt-1 flex h-4 items-center">
+        <Skeleton className="h-3 w-32" />
+      </div>
+    </div>
   )
 }
 
@@ -1043,10 +1110,7 @@ export function Stat({
 export function StatSkeleton({ label }: { label: string }) {
   return (
     <Card title={label}>
-      <div aria-hidden className="px-(--pad) py-4">
-        <Skeleton className="h-8 w-24" />
-        <Skeleton className="mt-1 h-3 w-32" />
-      </div>
+      <StatBodySkeleton />
     </Card>
   )
 }
@@ -1157,5 +1221,79 @@ export function SettingRow({
       </div>
       <div className="flex items-center gap-2 sm:justify-end">{children}</div>
     </div>
+  )
+}
+
+/**
+ * The rows of a settings tile (type 4 made of tiles): `SettingRow`s, and
+ * `Fields` or a table between them, divided by the faint rule. The tile is the
+ * card; this is what `SettingsCard` holds under its head.
+ */
+export function SettingRows({ children }: { children: ReactNode }) {
+  return <div className="divide-y divide-line-subtle">{children}</div>
+}
+
+/**
+ * The confirmation of an action that cannot be taken back: the title asks
+ * ("Revoke access of Acme?"), one sentence says what happens, the button
+ * repeats the verb and the object ("Revoke access"). It is open while
+ * `subject` is set, keeps the last subject while it fades out, and stays open
+ * until `onConfirm` has settled; `onConfirm` shows its own result and failure.
+ */
+export function ConfirmDialog<T>({
+  subject,
+  title,
+  description,
+  action,
+  destructive = true,
+  onConfirm,
+  onClose,
+}: {
+  subject: T | null
+  title: (subject: T) => string
+  description: (subject: T) => ReactNode
+  action: string
+  destructive?: boolean
+  onConfirm: (subject: T) => Promise<unknown>
+  onClose: () => void
+}) {
+  const [shown, setShown] = useState<T | null>(null)
+  const [pending, setPending] = useState(false)
+  if (subject !== null && subject !== shown) setShown(subject)
+  const confirm = async (e: MouseEvent) => {
+    // The dialog stays open until the API has answered.
+    e.preventDefault()
+    if (shown === null) return
+    setPending(true)
+    try {
+      await onConfirm(shown)
+    } finally {
+      setPending(false)
+      onClose()
+    }
+  }
+  return (
+    <AlertDialog open={subject !== null} onOpenChange={(next) => !next && !pending && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="wrap-anywhere">
+            {shown !== null && title(shown)}
+          </AlertDialogTitle>
+          <AlertDialogDescription>{shown !== null && description(shown)}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? 'destructive' : 'default'}
+            disabled={pending}
+            aria-busy={pending}
+            onClick={confirm}
+          >
+            {pending && <Spinner />}
+            {action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

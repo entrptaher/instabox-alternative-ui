@@ -17,7 +17,7 @@ import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { KeyboardEvent } from 'react'
 import type { FleetMachine } from '#/lib/fleet'
-import type { MachineTab } from '#/routes/_app/machines.$id'
+import type { MachineView } from '#/routes/_app/machines.$id'
 
 /** The machines beside an open machine: the table's view (filter, sort, groups), one line each. */
 export function MachineSwitcher({
@@ -76,7 +76,8 @@ export function MachineSwitcher({
   }
 
   const setQuery = (q: string) => saveMachinesView({ ...view, q })
-  const search = tab && tab !== 'details' ? { tab: tab as MachineTab } : {}
+  // Another machine opens on the same view (Overview is left out of the address).
+  const search = tab === 'files' || tab === 'logs' || tab === 'desktop' ? { tab: tab as Exclude<MachineView, 'overview'> } : {}
 
   const row = (item: FleetMachine) => {
     const m = item.machine
