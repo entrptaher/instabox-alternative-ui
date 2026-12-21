@@ -1,14 +1,13 @@
 // The Overview of a machine: everything about it, in tiles the user arranges.
-//
-// The default arrangement follows the width of the pane, not the window's:
-// the pane narrows when the terminal sits at its right or the machine list
-// is open. A wide pane has three columns, a middle one two; under 48rem the
-// tiles stand in one column (the reading order of the two-column one). Each
-// of the two arrangements is stored apart (pages `machine3` and `machine2`),
-// and a tile hidden or folded in one is hidden or folded in the other.
-import { useMemo, useState } from 'react'
+// Its default arrangement is packed from the heights of its tiles at the
+// pane's width (see `overview-layout`): three columns in a wide pane, two in
+// a middle one, one under 48rem.
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { CARD } from '#/components/kit'
+import { ShortRow, useReads } from '#/components/machine/parts'
 import { Tile, Tiles, useTiles } from '#/components/tiles'
+import { TITLES } from '#/components/machine/overview-layout'
 import {
   DeleteMachineAlert,
   LifecycleButton,
@@ -40,137 +39,199 @@ import { actionsFor } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
 import { findingsOf } from '#/lib/health'
 import {
-  hideTile,
+  FLAGS_PAGE,
+  ORDER,
+  assign,
+  ratioKey,
+  estimate,
+  flagSpecs,
+  flagsOf,
+  imbalance,
+  layoutOf,
+  packedIds,
+  pageOf,
+  shape,
+  specsFor,
+} from '#/components/machine/overview-layout'
+import {
   locate,
   showTile,
   storeLayout,
+  storeValue,
   toggleFold,
+  usePageLayout,
+  useStoredValue,
 } from '#/lib/layouts'
-import type { TileSpec, TilesHandle } from '#/components/tiles'
+import { usePref } from '#/lib/prefs'
+import type { Heights, PaneColumns, TileId } from '#/components/machine/overview-layout'
+import type { TilesHandle } from '#/components/tiles'
 import type { Machine } from '#/instabox/client'
 import type { MetricsRange } from '#/instabox/machine-data-queries'
 import type { Finding } from '#/lib/health'
 import type { Layout } from '#/lib/layouts'
 
-/** The columns of the Overview's default arrangement. */
-export type PaneColumns = 2 | 3
-
-/** From this width of the pane's content (in px) the Overview has three columns. */
-export const THREE_COLUMNS_PX = 1120
-
-interface Flags {
-  /** The machine has a problem: the Problems tile is on top. */
-  problems: boolean
-  /** The server offers outbound network rules. */
-  network: boolean
+/** The places of the tiles now, for the motion of a new packing. */
+function rectsOf(root: HTMLElement | null) {
+  const map = new Map<string, DOMRect>()
+  root
+    ?.querySelectorAll<HTMLElement>('[data-tile]')
+    .forEach((el) => map.set(el.dataset.tile!, el.getBoundingClientRect()))
+  return map
 }
 
-const TITLES = {
-  problems: 'Problems',
-  metrics: 'Metrics',
-  details: 'Details',
-  labels: 'Labels',
-  activity: 'Activity',
-  processes: 'Processes',
-  disk: 'Disk',
-  ports: 'Ports',
-  snapshots: 'Snapshots',
-  integrations: 'Integrations',
-  autopause: 'Auto-pause and max runtime',
-  network: 'Outbound network',
-  resources: 'Size and disk',
-  delete: 'Delete',
-} as const
-
-type TileId = keyof typeof TITLES
-
-function spec(id: TileId, band: number, column = 0, span = 12): TileSpec {
-  return { id, title: TITLES[id], size: 'fit', band, column, span }
-}
+const visibleIds = (layout: Layout) =>
+  layout.bands
+    .flatMap((b) => b.columns.flatMap((c) => c.tiles.map((t) => t.id)))
+    .sort()
+    .join(' ')
 
 /**
- * The designed arrangements. On top the problems (when there are any) and
- * the metrics: side by side in three columns, one under the other in two. Then, in three columns: what the machine
- * is and its disks; how it runs; how it is reached and what it keeps; and its settings
- * under them, Delete last. In two columns: what it is and how it is doing;
- * how it is reached and its settings. The reading order of the two-column
- * one is the order of the single column.
+ * The Overview's tiles at the pane's columns: packed from their heights (see
+ * `overview-layout`), or the arrangement the user made by hand at this width.
  */
-function specsFor(columns: PaneColumns, { problems, network }: Flags): Array<TileSpec> {
-  const top = [...(problems ? [spec('problems', 0)] : []), spec('metrics', 1)]
-  if (columns === 3)
-    return [
-      // Wide, the problems take a third beside the metrics, not a whole row of short lines.
-      ...(problems ? [spec('problems', 0, 0, 4), spec('metrics', 0, 1, 8)] : [spec('metrics', 0)]),
-      spec('details', 2, 0, 4),
-      spec('labels', 2, 0, 4),
-      spec('disk', 2, 0, 4),
-      spec('activity', 2, 1, 4),
-      spec('processes', 2, 1, 4),
-      spec('ports', 2, 2, 4),
-      spec('snapshots', 2, 2, 4),
-      spec('integrations', 2, 2, 4),
-      ...(network
-        ? [
-            spec('autopause', 3, 0, 4),
-            spec('network', 3, 1, 4),
-            spec('resources', 3, 2, 4),
-            spec('delete', 3, 2, 4),
-          ]
-        : [spec('autopause', 3, 0, 6), spec('resources', 3, 1, 6), spec('delete', 3, 1, 6)]),
-    ]
-  return [
-    ...top,
-    spec('details', 2, 0, 6),
-    spec('activity', 2, 0, 6),
-    spec('processes', 2, 0, 6),
-    spec('disk', 2, 0, 6),
-    spec('labels', 2, 0, 6),
-    spec('ports', 2, 1, 6),
-    spec('snapshots', 2, 1, 6),
-    spec('integrations', 2, 1, 6),
-    spec('autopause', 2, 1, 6),
-    ...(network ? [spec('network', 2, 1, 6)] : []),
-    spec('resources', 2, 1, 6),
-    spec('delete', 2, 1, 6),
-  ]
-}
-
-/** The tiles hidden and folded in one arrangement, made the same in the other. */
-function mirror(from: Layout, to: Layout, specs: ReadonlyArray<TileSpec>): Layout {
-  let next = to
-  const known = new Set(specs.map((s) => s.id))
-  for (const id of from.hidden) if (known.has(id) && !next.hidden.includes(id)) next = hideTile(next, id)
-  for (const id of next.hidden) if (!from.hidden.includes(id)) next = showTile(next, id, specs)
-  for (const band of from.bands)
-    for (const column of band.columns)
-      for (const tile of column.tiles) {
-        const at = locate(next, tile.id)
-        if (at && next.bands[at.band].columns[at.column].tiles[at.index].folded !== tile.folded)
-          next = toggleFold(next, tile.id)
-      }
-  return next
-}
-
-/** The Overview's tiles for the pane's columns; a change is kept in both arrangements. */
 export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesHandle {
   const { me } = useDashboard()
+  const compact = usePref('density') === 'compact'
   const problems = findingsOf(machine).length > 0
   const network = !!me.networkPolicy
-  const three = useMemo(() => specsFor(3, { problems, network }), [problems, network])
-  const two = useMemo(() => specsFor(2, { problems, network }), [problems, network])
-  const wide = useTiles('machine3', three)
-  const middle = useTiles('machine2', two)
-  const [own, other, otherPage, otherSpecs] =
-    columns === 3 ? [wide, middle, 'machine2', two] : [middle, wide, 'machine3', three]
+  const flagsFor = { problems, network }
+  const specs = useMemo(() => specsFor(columns, flagsFor), [columns, problems, network])
+  const page = pageOf(columns)
+  const own = useTiles(page, specs)
+  // An arrangement made by hand at this width: it is never packed again.
+  const hand = useStoredValue(page) !== undefined
+  const fspecs = useMemo(() => flagSpecs(specs), [specs])
+  const flags = usePageLayout(FLAGS_PAGE, fspecs)
+
+  // From the machine alone, so that the server and the browser estimate the same
+  // whatever data has arrived; the correction below brings it near the real heights.
+  const guess = estimate(machine, { row: compact ? 36 : 44, head: compact ? 32 : 36 })
+  // The estimates, corrected by how the heights measured last stood to them (the server reads it too).
+  const running = machine.state === 'running'
+  const corrected: Heights = { ...guess }
+  for (const id of ORDER) {
+    // A fixed list of hooks: ORDER does not change.
+    const value = useStoredValue(ratioKey(columns, running, id))
+    const ratio = value && /^[0-9a-z]{1,3}$/.test(value) ? parseInt(value, 36) / 100 : 1
+    if (corrected[id] !== undefined && ratio > 0.3 && ratio < 4) corrected[id] = corrected[id]! * ratio
+  }
+  const [measured, setMeasured] = useState<Heights | null>(null)
+  const heights: Heights = { ...corrected, ...measured }
+  // Keep how the measure stood to the estimate, for the next first paint.
+  useEffect(() => {
+    if (!measured) return
+    for (const id of ORDER) {
+      const h = measured[id]
+      const g = guess[id]
+      if (h && g) storeValue(ratioKey(columns, running, id), Math.round((h / g) * 100).toString(36))
+    }
+  }, [measured, columns, running])
+
+  const ids = packedIds(specs, flags.hidden)
+  const target = assign(ids, heights, columns)
+  const key = `${columns}|${ids.join(',')}`
+  // The packing on screen: from the first render on (the server's, from the
+  // estimates), so that a measure in the same frame does not replace it unseen.
+  const [chosen, setChosen] = useState<{ key: string; assigned: Record<string, number> } | null>(
+    () => ({ key, assigned: target }),
+  )
+  const assigned = chosen?.key === key ? chosen.assigned : target
+  const packed = useMemo(
+    () => layoutOf(assigned, ids, columns, flags),
+    [JSON.stringify(assigned), ids.join(','), columns, flags],
+  )
+
+  // A new packing when the set of tiles changed, or when the heights changed
+  // enough that it balances the columns better; the tiles glide to it.
+  useEffect(() => {
+    if (hand) return
+    if (chosen?.key !== key) {
+      setChosen({ key, assigned: target })
+      return
+    }
+    // The first paint's packing stays unless the measure shows it far off:
+    // a move after the load costs more than a few rows of room in a list.
+    const better =
+      imbalance(target, heights, columns) < imbalance(chosen.assigned, heights, columns) - REPACK_PX
+    if (better && JSON.stringify(target) !== JSON.stringify(chosen.assigned)) {
+      own.before.current = rectsOf(own.root.current)
+      setChosen({ key, assigned: target })
+    }
+  })
+
+  // The tiles at their own height: the growing is off for the moment of the
+  // measure (see MEASURING), and read again when a tile's content changes.
+  const shown = shape(packed)
+  useLayoutEffect(() => {
+    const root = own.root.current
+    if (hand || !root) return
+    let frame = 0
+    const read = () => {
+      // Not while a tile still loads: its skeleton is not its height.
+      if (root.querySelector('[data-tile] [role="status"]')) return
+      root.setAttribute('data-measuring', '')
+      const next: Heights = {}
+      root
+        .querySelectorAll<HTMLElement>('[data-tile]')
+        .forEach((el) => (next[el.dataset.tile!] = Math.round(el.getBoundingClientRect().height)))
+      root.removeAttribute('data-measuring')
+      setMeasured((prev) =>
+        prev &&
+        Object.keys(next).length === Object.keys(prev).length &&
+        Object.entries(next).every(([id, h]) => Math.abs((prev[id] ?? -9) - (h ?? 0)) <= 2)
+          ? prev
+          : next,
+      )
+    }
+    read()
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(read)
+    })
+    root.querySelectorAll('[data-tile] > div').forEach((el) => observer.observe(el))
+    observer.observe(root)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [hand, shown, own.root])
+
+  if (hand) return own
+
+  const folds = packed.bands.some((b) => b.columns.some((c) => c.tiles.some((t) => t.folded)))
   return {
     ...own,
+    layout: packed,
+    isDefault: !folds && packed.hidden.length === 0,
     commit: (next, message) => {
+      if (next === null) {
+        // The default at every width, and no tile folded or hidden.
+        for (const c of [1, 2, 3] as const) storeLayout(pageOf(c), null, specsFor(c, flagsFor))
+        storeLayout(FLAGS_PAGE, null, fspecs)
+        own.before.current = rectsOf(own.root.current)
+        if (message) own.announce(message)
+        return
+      }
+      storeLayout(FLAGS_PAGE, flagsOf(next), fspecs)
+      // A fold, a hide or a show: the tiles stay packed.
+      if (visibleIds(next) !== visibleIds(packed) || shape(next) === shape(packed)) {
+        own.before.current = rectsOf(own.root.current)
+        if (message) own.announce(message)
+        return
+      }
+      // A move by hand: this width keeps it.
       own.commit(next, message)
-      storeLayout(otherPage, next && mirror(next, other.layout, otherSpecs), otherSpecs)
     },
   }
 }
+
+/** How much better a packing must balance the columns to replace the one on screen. */
+const REPACK_PX = 120
+
+/** While the tiles are measured, none grows: each shows its own height. */
+const MEASURING =
+  '[data-slot=tiles][data-measuring] [data-band]{align-items:start!important}' +
+  '[data-slot=tiles][data-measuring] [data-tile]{flex:none!important}'
 
 /** Whether a tile is folded in the arrangement. */
 const isFolded = (layout: Layout, id: string) => {
@@ -216,8 +277,24 @@ export function Overview({
     )
   }
 
+  const reads = useReads()
   return (
     <>
+      <style>{MEASURING}</style>
+      {!reads.allowed && (
+        <div className={`${CARD} mb-6 flex-none`}>
+          <ShortRow
+            action={
+              <Button variant="outline" size="sm" onClick={reads.allow}>
+                Read them
+              </Button>
+            }
+          >
+            It is not running: its metrics, ports, SSH tokens and attachments are read only when
+            you ask, so that nothing on this page can wake it.
+          </ShortRow>
+        </div>
+      )}
       <Tiles tiles={tiles}>
         {findings.length > 0 && (
           <Tile id="problems">

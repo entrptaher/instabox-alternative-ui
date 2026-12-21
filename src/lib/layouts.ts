@@ -35,6 +35,12 @@ export interface TileSpec {
   band?: number
   column?: number
   span?: number
+  /**
+   * The tile can show more when it has room (a list that scrolls). Set on
+   * any tile of a page (true or false), it makes the columns of a band of
+   * `fit` tiles end on one line: the growing tiles take what is left.
+   */
+  grow?: boolean
 }
 
 export interface TilePlace {

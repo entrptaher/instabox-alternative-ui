@@ -578,6 +578,8 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   }
 
   const fill = shown.bands.some((band) => stretches(band, specs))
+  // The page says which tiles may grow: its bands of `fit` tiles end on one line.
+  const evens = specs.some((s) => s.grow !== undefined)
 
   return (
     <DndContext
@@ -614,6 +616,15 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
         {shown.bands.map((band, b) => {
           const stretch = fill && stretches(band, specs)
           const style = band.height === null ? undefined : ({ '--band-h': `${band.height}px` } as CSSProperties)
+          // Even ends: on a page whose tiles say which may grow, the columns of a band of
+          // `fit` tiles end on one line. In each column its growing tiles take the room
+          // that is left, or its last open tile when it has none.
+          const even = evens && !stretch && band.height === null && band.columns.length > 1
+          const growing = (tiles: Array<{ id: string; folded: boolean }>) => {
+            const open = tiles.filter((t) => !t.folded)
+            const marked = open.filter((t) => specs.find((s) => s.id === t.id)?.grow)
+            return new Set((marked.length ? marked : open.slice(-1)).map((t) => t.id))
+          }
           return (
             <div
               key={b}
@@ -621,6 +632,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
               style={style}
               className={cn(
                 'relative grid flex-none grid-cols-12 items-start gap-6',
+                even && '@3xl/page:items-stretch',
                 (stretch || band.height !== null) &&
                   '@3xl/page:min-h-0 @3xl/page:grid-rows-[minmax(0,1fr)]',
                 band.height !== null
@@ -628,7 +640,9 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                   : stretch && '@3xl/page:min-h-64 @3xl/page:flex-[1_1_0]',
               )}
             >
-              {band.columns.map((column, c) => (
+              {band.columns.map((column, c) => {
+                  const grows = even ? growing(column.tiles) : null
+                  return (
                   <div
                     key={c}
                     data-column={c}
@@ -644,6 +658,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                           key={place.id}
                           spec={spec}
                           folded={place.folded}
+                          grow={!!grows?.has(place.id)}
                           action={own.action}
                           tools={own.tools}
                           lone={lone}
@@ -664,7 +679,8 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                       )
                     })}
                   </div>
-              ))}
+                  )
+              })}
               {!lone &&
                 band.columns.slice(0, -1).map((_, g) => (
                   <Gutter
@@ -751,6 +767,7 @@ function Lifted({ title }: { title: string }) {
 function TileView({
   spec,
   folded,
+  grow = false,
   action,
   tools,
   lone,
@@ -764,6 +781,8 @@ function TileView({
 }: {
   spec: TileSpec
   folded: boolean
+  /** It takes the room left in its column (an even band, from 48rem of frame). */
+  grow?: boolean
   action?: ReactNode
   tools?: ReactNode
   lone: boolean
@@ -786,6 +805,7 @@ function TileView({
         CARD,
         'flex flex-col transition-[opacity,box-shadow] duration-150',
         fill ? 'min-h-0' : 'flex-none',
+        grow && '@3xl/page:flex-auto',
         lifted && 'opacity-40',
       )}
     >

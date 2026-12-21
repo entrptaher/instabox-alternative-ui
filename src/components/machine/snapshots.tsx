@@ -5,7 +5,6 @@ import { Link } from '@tanstack/react-router'
 import { CopyPlus, Save } from 'lucide-react'
 import { useState } from 'react'
 import {
-  Empty,
   ErrorNote,
   Loading,
   RowActions,
@@ -19,7 +18,7 @@ import {
 } from '#/components/kit'
 import { CreateMachineDialog } from '#/components/machine-dialogs'
 import { SaveSnapshotDialog, copyText } from '#/components/machine/actions'
-import { HEAD_CONTROL } from '#/components/machine/parts'
+import { HEAD_CONTROL, ShortRow } from '#/components/machine/parts'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '#/components/ui/table'
@@ -68,9 +67,7 @@ export function SnapshotsBody({ machine }: { machine: Machine }) {
     return <ErrorNote error={snapshots.error} onRetry={() => snapshots.refetch()} />
   if (snapshots.data.length === 0)
     return (
-      <Empty title="No snapshots of this machine">
-        A snapshot keeps its disks; new machines can start from it.
-      </Empty>
+      <ShortRow>No snapshots of this machine. A snapshot keeps its disks; new machines can start from it.</ShortRow>
     )
   return (
     <>

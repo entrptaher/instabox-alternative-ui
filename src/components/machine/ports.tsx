@@ -6,7 +6,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import {
   CopyButton,
-  Empty,
   ErrorNote,
   Hint,
   Loading,
@@ -19,7 +18,7 @@ import {
   useSort,
 } from '#/components/kit'
 import { copyText } from '#/components/machine/actions'
-import { HEAD_CONTROL } from '#/components/machine/parts'
+import { HEAD_CONTROL, ShortRow, useReads } from '#/components/machine/parts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -91,21 +90,19 @@ export function PortsTools({ machine }: { machine: Machine }) {
 }
 
 export function PortsBody({ machine }: { machine: Machine }) {
-  const ports = useQuery(machinePortsQuery(machine.id))
+  const { allowed } = useReads()
+  const ports = useQuery({ ...machinePortsQuery(machine.id), enabled: allowed })
   const [editing, setEditing] = useState<PublicPort | null>(null)
   const [unpublishing, setUnpublishing] = useState<PublicPort | null>(null)
   const [rotating, setRotating] = useState<PublicPort | null>(null)
   const { sorted, ...sortProps } = useSort(ports.data, PORT_SORT, { key: 'port', dir: 'asc' })
 
   let body
-  if (ports.isPending) body = <Loading />
+  if (ports.isPending && !allowed) body = <ShortRow>Not read: the machine is not running.</ShortRow>
+  else if (ports.isPending) body = <Loading />
   else if (ports.isError) body = <ErrorNote error={ports.error} onRetry={() => ports.refetch()} />
   else if (ports.data.length === 0)
-    body = (
-      <Empty title="No published ports">
-        A published port gives a service in the machine an HTTPS address.
-      </Empty>
-    )
+    body = <ShortRow>No published ports. A published port gives a service in the machine an HTTPS address.</ShortRow>
   else
     body = (
       <Table className={TABLE.fixed}>

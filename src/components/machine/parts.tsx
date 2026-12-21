@@ -1,6 +1,6 @@
 // Small parts the tiles of the machine page share.
 import { RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { Hint } from '#/components/kit'
 import { Button } from '#/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
@@ -95,3 +95,36 @@ export function NeedsRunning({
     </div>
   )
 }
+
+/**
+ * A tile with nothing to show in this state: one row, the sentence at the
+ * left and the way on at the right, not a tall card with a centred message.
+ */
+export function ShortRow({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex min-h-(--row-h) flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--pad) py-2">
+      <p className="min-w-0 text-pretty text-muted-foreground">{children}</p>
+      {action && <div className="flex flex-none items-center gap-2">{action}</div>}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Reads of a machine that is not running.
+//
+// A read under /v1/machines/{id}/… is sent for a machine that is not running
+// only when the API's description says that it never wakes the machine
+// (the console and operations: `logs`). Every other read of such a machine
+// (metrics, ports, SSH tokens, Secrets, Vault, identities, app) waits for
+// the user's click on "Read them", once for the machine's page.
+
+const Reads = createContext<{ allowed: boolean; allow: () => void }>({
+  allowed: false,
+  allow: () => {},
+})
+
+/** The route provides it: whether the plain reads of this machine may be sent. */
+export const ReadsProvider = Reads.Provider
+
+/** True when the page may read the machine's metrics, ports, tokens and attachments. */
+export const useReads = () => useContext(Reads)

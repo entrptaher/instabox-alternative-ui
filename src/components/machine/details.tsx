@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   CopyButton,
-  Empty,
   ErrorNote,
   FIELD,
   Field,
@@ -20,7 +19,7 @@ import {
   TABLE,
   Time,
 } from '#/components/kit'
-import { HEAD_CONTROL } from '#/components/machine/parts'
+import { HEAD_CONTROL, ShortRow, useReads } from '#/components/machine/parts'
 import { Button } from '#/components/ui/button'
 import {
   Dialog,
@@ -322,12 +321,15 @@ const valid = (t: SSHTokenInfo, now: number) =>
   !t.revokedAt && (!t.expiresAt || Date.parse(t.expiresAt) > now)
 
 function SSHTokens({ machine }: { machine: Machine }) {
-  const tokens = useQuery(sshTokensQuery(machine.id))
+  const { allowed } = useReads()
+  const tokens = useQuery({ ...sshTokensQuery(machine.id), enabled: allowed })
   const [open, setOpen] = useState(false)
   const count = tokens.data?.filter((t) => valid(t, renderNow())).length ?? 0
   return (
     <>
-      {tokens.isPending ? (
+      {tokens.isPending && !allowed ? (
+        <span className="text-muted-foreground">Not read</span>
+      ) : tokens.isPending ? (
         <Skeleton className="h-3 w-16" />
       ) : (
         <span className="text-muted-foreground tabular-nums">
@@ -340,7 +342,7 @@ function SSHTokens({ machine }: { machine: Machine }) {
         className="-my-1 ml-auto h-6 px-0 text-sm"
         onClick={() => setOpen(true)}
       >
-        {count === 0 ? 'Create token…' : 'Manage…'}
+        {tokens.data && count > 0 ? 'Manage…' : tokens.data ? 'Create token…' : 'Open…'}
       </Button>
       <SSHTokensDialog machine={machine} open={open} onOpenChange={setOpen} />
     </>
@@ -556,9 +558,7 @@ export function LabelsTools({ machine }: { machine: Machine }) {
 export function LabelsBody({ machine }: { machine: Machine }) {
   const labels = Object.entries(machine.metadata).sort(([a], [b]) => a.localeCompare(b))
   if (labels.length === 0)
-    return (
-      <Empty title="No labels">Labels group and filter machines on the Machines page.</Empty>
-    )
+    return <ShortRow>No labels. Labels group and filter machines on the Machines page.</ShortRow>
   return (
     <Fields className={TILE_FIELDS}>
       {labels.map(([key, value]) => (

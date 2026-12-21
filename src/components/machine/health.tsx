@@ -4,7 +4,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
-  Empty,
   ErrorNote,
   Loading,
   Meter,
@@ -16,7 +15,7 @@ import {
   useSort,
 } from '#/components/kit'
 import { LifecycleButton, wakeOf } from '#/components/machine/actions'
-import { NeedsRunning, ReadAt, RefreshButton, TileNote } from '#/components/machine/parts'
+import { ReadAt, RefreshButton, ShortRow, TileNote } from '#/components/machine/parts'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -58,8 +57,6 @@ export const opTrigger = (trigger?: string) =>
             ? 'Woken'
             : words(trigger)
 
-const SHOWN = 6
-
 /** Refresh and when it was read, in the head of the tiles that read the console and the operations. */
 export function LogsReadAt({ machine }: { machine: Machine }) {
   const logs = useQuery(logsQuery(machine.id))
@@ -76,29 +73,32 @@ export function ActivityBody({ machine, onLogs }: { machine: Machine; onLogs: ()
   if (logs.isPending) return <Loading />
   if (logs.isError) return <ErrorNote error={logs.error} onRetry={() => logs.refetch()} />
   const operations = [...logs.data.operations].reverse()
-  if (operations.length === 0) return <Empty title="No operations yet" />
+  if (operations.length === 0) return <ShortRow>No operations yet.</ShortRow>
   return (
     <>
-      <Table className={TABLE.fixed}>
-        <TableHeader>
-          <TableRow className={TABLE.headRow}>
-            <TableHead className={TABLE.head} style={share(100)}>
-              Operation
-            </TableHead>
-            <TableHead className={TABLE.head} style={share(34)}>
-              When
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {operations.slice(0, SHOWN).map((op) => (
-            <OperationRow key={op.id} op={op} />
-          ))}
-        </TableBody>
-      </Table>
-      <div className="flex h-(--head-h) items-center justify-between gap-3 border-t border-border px-(--pad) text-xs text-muted-foreground">
+      {/* Six rows, more when the tile has room; the rest scrolls. */}
+      <div className="min-h-0 flex-[1_1_calc(var(--row-h)*6+var(--head-h))] overflow-y-auto [&>[data-slot=table-container]]:overflow-x-visible">
+        <Table className={TABLE.fixed}>
+          <TableHeader>
+            <TableRow className={TABLE.headRow}>
+              <TableHead className={TABLE.head} style={share(100)}>
+                Operation
+              </TableHead>
+              <TableHead className={TABLE.head} style={share(34)}>
+                When
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {operations.map((op) => (
+              <OperationRow key={op.id} op={op} />
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex h-(--head-h) flex-none items-center justify-between gap-3 border-t border-border px-(--pad) text-xs text-muted-foreground">
         <span className="tabular-nums">
-          {Math.min(SHOWN, operations.length)} of {operations.length} operations
+          {operations.length} {operations.length === 1 ? 'operation' : 'operations'}
         </span>
         <Button variant="link" size="xs" className="h-6 px-0 text-xs" onClick={onLogs}>
           All in Logs
@@ -149,9 +149,9 @@ const PROCESS_SORT = {
 /** The head of the Processes tile: when the list was read, and Refresh. */
 export function ProcessesTools({ machine }: { machine: Machine }) {
   const live = machine.state === 'running'
-  // Off, the list kept at the stop is read when the user asks for it (in the tile's body).
-  const query = useQuery({ ...processesQuery(machine.id), enabled: live })
-  if (!processesReadable(machine)) return null
+  // The list is read only when the user asks (in the tile's body); here, the last one read.
+  const query = useQuery({ ...processesQuery(machine.id), enabled: false })
+  if (!processesReadable(machine) || !query.data) return null
   return (
     <>
       {query.data && (
@@ -177,9 +177,10 @@ export function ProcessesTools({ machine }: { machine: Machine }) {
 export function ProcessesBody({ machine }: { machine: Machine }) {
   const readable = processesReadable(machine)
   const live = machine.state === 'running'
-  // A machine that is off keeps the list read at its stop: read when the user asks.
+  // Read only when the user asks: on a running machine the read runs a
+  // command in it. The last list read stays on screen with its time.
   const [asked, setAsked] = useState(false)
-  const query = useQuery({ ...processesQuery(machine.id), enabled: live || asked })
+  const query = useQuery({ ...processesQuery(machine.id), enabled: asked })
   const { sorted, ...sortProps } = useSort(query.data?.processes, PROCESS_SORT, {
     key: 'mem',
     dir: 'desc',
@@ -188,31 +189,39 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
 
   if (!readable)
     return (
-      <NeedsRunning
-        title="The machine is paused"
-        action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}
+      <ShortRow action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}>
+        Paused: its processes are read while it runs, and a read now would resume it.
+      </ShortRow>
+    )
+  if (live && !asked && !query.data)
+    return (
+      <ShortRow
+        action={
+          <Button variant="outline" size="sm" onClick={() => setAsked(true)}>
+            Read the processes
+          </Button>
+        }
       >
-        Its processes are read while it runs: a read now would resume it.
-      </NeedsRunning>
+        Read when you ask: a read runs a command in the machine and keeps it awake.
+      </ShortRow>
     )
   if (!live && !asked && !query.data)
     return (
-      <NeedsRunning
-        title="The machine is not running"
+      <ShortRow
         action={
           <Button variant="outline" size="sm" onClick={() => setAsked(true)}>
             Show the list from its stop
           </Button>
         }
       >
-        The server keeps the processes it read just before the machine stopped.
-      </NeedsRunning>
+        Not running: the server keeps the list it read at the stop.
+      </ShortRow>
     )
   if (query.isPending) return <Loading />
   if (query.isError) {
     const none = query.error instanceof ApiError && query.error.status === 404
     return none ? (
-      <Empty title="No list yet">The list is read while the machine runs, and kept at its stop.</Empty>
+      <ShortRow>No list yet: it is read while the machine runs, and kept at its stop.</ShortRow>
     ) : (
       <ErrorNote error={query.error} onRetry={() => query.refetch()} />
     )
@@ -220,8 +229,8 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
   const list = sorted ?? []
   return (
     <>
-      {/* At most about ten rows in view; the head stays while the rest scrolls. */}
-      <div className="max-h-[calc(var(--row-h)*10+var(--head-h)*2)] overflow-y-auto [&>[data-slot=table-container]]:overflow-x-visible">
+      {/* About ten rows, more when the tile has room; the head stays while the rest scrolls. */}
+      <div className="min-h-0 flex-[1_1_calc(var(--row-h)*10+var(--head-h)*2)] overflow-y-auto [&>[data-slot=table-container]]:overflow-x-visible">
         <Table className={TABLE.fixed}>
           <TableHeader>
             <TableRow className={TABLE.headRow}>
@@ -294,8 +303,8 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
       </div>
       {query.data.live && (
         <TileNote>
-          Read when this view opens and when you press Refresh, not on a timer: each read runs a
-          command in the machine, which keeps it awake.
+          Read only when you press Refresh, never on a timer: each read runs a command in the
+          machine, which keeps it awake.
         </TileNote>
       )}
     </>
@@ -319,17 +328,14 @@ export function DiskBody({ machine, onGrow }: { machine: Machine; onGrow?: () =>
 
   if (!running)
     return (
-      <div className="divide-y divide-line-subtle">
-        <DiskRow mount="/data" size={`${machine.storage.sizeGiB} GB`} />
-        <div className="flex min-h-(--row-h) items-center justify-between gap-4 px-(--pad) py-2.5">
-          <p className="text-muted-foreground">How full it is shows while the machine runs.</p>
-          {wake && <LifecycleButton machine={machine} action={wake} size="sm" />}
-        </div>
-      </div>
+      <ShortRow action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}>
+        <span className="text-foreground">{machine.storage.sizeGiB} GB</span> at /data. How full it is
+        shows while the machine runs.
+      </ShortRow>
     )
   if (query.isPending)
     return (
-      <div aria-hidden className="divide-y divide-line-subtle">
+      <div role="status" aria-label="Loading the disks" className="divide-y divide-line-subtle">
         {[0, 1].map((i) => (
           <div key={i} className="grid gap-2 px-(--pad) py-3">
             <div className="flex justify-between">
@@ -384,16 +390,6 @@ function FilesystemRow({ fs }: { fs: MachineFilesystem }) {
         max={fs.sizeBytes}
         label={`${MOUNTS[fs.mount] ?? fs.mount}: ${fs.usedPct}% used`}
       />
-    </div>
-  )
-}
-
-function DiskRow({ mount, size }: { mount: string; size: string }) {
-  return (
-    <div className="flex min-h-(--row-h) items-baseline gap-2 px-(--pad) py-3">
-      <span className="font-medium">{MOUNTS[mount] ?? mount}</span>
-      <span className="font-mono text-xs text-muted-foreground">{mount}</span>
-      <span className="text-muted-foreground tabular-nums">· {size}</span>
     </div>
   )
 }

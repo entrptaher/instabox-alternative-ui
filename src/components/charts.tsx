@@ -95,7 +95,8 @@ export function BarChart({
   const summary = `${label}: ${series
     .map((s, i) => `${format(points.reduce((sum, p) => sum + (p.values[i] ?? 0), 0))} ${s.label.toLowerCase()}`)
     .join(', ')} in ${points.length} bars`
-  const ticks = labelled(points.length, 6)
+  // A dense chart gets fewer labels, so that they keep apart in a narrow tile.
+  const ticks = labelled(points.length, points.length > 14 ? 4 : 6)
 
   return (
     <div className="flex flex-col gap-3">

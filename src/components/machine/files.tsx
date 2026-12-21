@@ -58,12 +58,23 @@ export function FilesView({ machine, tiles }: { machine: Machine; tiles: TilesHa
   // The directory or file on screen. The answer says which it is, so a
   // symbolic link opens as whatever it points to.
   const [path, setPath] = useState('/')
+  // Read only after the user opens them: a read runs in the machine.
+  const [opened, setOpened] = useState(false)
   const running = machine.state === 'running'
   return (
     <Tiles tiles={tiles}>
       <Tile id="files" tools={running && <FilesTools machine={machine} path={path} />}>
         {running ? (
-          <FileBrowser machine={machine} path={path} onPath={setPath} />
+          <FileBrowser
+            machine={machine}
+            path={path}
+            opened={opened}
+            onOpen={() => setOpened(true)}
+            onPath={(next) => {
+              setOpened(true)
+              setPath(next)
+            }}
+          />
         ) : (
           <FilesAsleep machine={machine} />
         )}
@@ -91,7 +102,9 @@ function FilesAsleep({ machine }: { machine: Machine }) {
 }
 
 function FilesTools({ machine, path }: { machine: Machine; path: string }) {
-  const query = useQuery(filesQuery(machine.id, path))
+  // The last read of this path, from the cache; Refresh reads it again.
+  const query = useQuery({ ...filesQuery(machine.id, path), enabled: false })
+  if (!query.data) return null
   return (
     <>
       <span className="text-xs text-muted-foreground">
@@ -116,13 +129,30 @@ const ENTRY_SORT = {
 function FileBrowser({
   machine,
   path,
+  opened,
+  onOpen,
   onPath,
 }: {
   machine: Machine
   path: string
+  opened: boolean
+  onOpen: () => void
   onPath: (path: string) => void
 }) {
-  const query = useQuery(filesQuery(machine.id, path))
+  const query = useQuery({ ...filesQuery(machine.id, path), enabled: opened })
+  if (!opened && !query.data)
+    return (
+      <NeedsRunning
+        title="The files are read when you open them"
+        action={
+          <Button size="sm" onClick={onOpen}>
+            Open the files
+          </Button>
+        }
+      >
+        A read runs in the machine and keeps it awake, so nothing is read before you ask.
+      </NeedsRunning>
+    )
   return (
     <>
       <div className="flex h-(--head-h) flex-none items-center gap-2 border-b border-border px-(--pad)">
@@ -161,8 +191,8 @@ function FileBrowser({
             ? `Only the first ${query.data.entries?.length ?? 0} entries are shown. `
             : 'Only the start of the file is shown. '
           : ''}
-        Read when you open a folder or press Refresh, not on a timer: each read runs in the
-        machine, which keeps it awake.
+        Read only when you open a folder or press Refresh, never on a timer: each read runs in
+        the machine, which keeps it awake.
       </TileNote>
     </>
   )

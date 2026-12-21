@@ -122,6 +122,7 @@ function getMasterKey(): Buffer {
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const HEX = '0123456789abcdef'
 const DEC = '0123456789'
+const B36 = '0123456789abcdefghijklmnopqrstuvwxyz'
 const ROUNDS = 10
 
 function prf(key: Buffer, tweak: string, round: number, half: Array<number>): bigint {
@@ -191,6 +192,8 @@ function cipher(key: Buffer, text: string, alphabet: string, decrypt: boolean): 
 const B32_ID = /^([a-z]{1,6}[_-])([a-z2-7]{26})$/
 /** `org_` and 32 hex digits. */
 const HEX_ID = /^([a-z]{1,6}_)([0-9a-f]{32})$/
+/** Any other long lowercase body (`se_` sessions): base 36. */
+const B36_ID = /^([a-z]{1,6}_)([0-9a-z]{16,40})$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // An address, and not a systemd unit (`getty@tty1.service`), which names the system, not a person.
 const NOT_UNIT = '(?<!\\.(?:service|socket|target|mount|automount|timer|slice|scope|path|device|swap))'
@@ -199,7 +202,8 @@ const EMAIL = new RegExp(`^${EMAIL_TEXT}$`)
 const DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
 
 /** Whether a whole value is an ID of a known shape. */
-export const isIdShaped = (s: string) => B32_ID.test(s) || HEX_ID.test(s) || UUID.test(s)
+export const isIdShaped = (s: string) =>
+  B32_ID.test(s) || HEX_ID.test(s) || UUID.test(s) || B36_ID.test(s)
 
 // The real side is the same for every set: what kind of word a token is, the
 // people of the account, and the bodies of the IDs seen (to find them in text).
@@ -425,6 +429,8 @@ function createMasker(key: Buffer): Masker {
     m = HEX_ID.exec(s)
     if (m) return m[1] + body(m[2], HEX)
     if (UUID.test(s)) return uuid(s, false)
+    m = B36_ID.exec(s)
+    if (m) return m[1] + body(m[2], B36)
     return s
   }
   const idBack = (s: string): string => {
@@ -433,18 +439,24 @@ function createMasker(key: Buffer): Masker {
     m = HEX_ID.exec(s)
     if (m) return m[1] + bodyBack(m[2], HEX)
     if (UUID.test(s)) return uuid(s, true)
+    m = B36_ID.exec(s)
+    if (m) return m[1] + bodyBack(m[2], B36)
     return s
   }
 
-  /** A number of n digits (an account number) becomes another of n digits. */
-  const number = (n: number): number => {
-    if (!Number.isSafeInteger(n) || n < 10) return n
-    let s = String(n)
+  /** Digits of a number (an account, a CI job) become other digits of the same count, and back. */
+  const digits = (s: string, back: boolean): string => {
     // Walks the cycle until the first digit is not 0: still a permutation of n-digit numbers.
-    do s = cipher(key, s, DEC, false)
+    do s = cipher(key, s, DEC, back)
     while (s[0] === '0')
-    return Number(s)
+    return s
   }
+  const number = (n: number): number =>
+    Number.isSafeInteger(n) && Math.abs(n) >= 10
+      ? Math.sign(n) * Number(digits(String(Math.abs(n)), false))
+      : n
+  /** A CI job's number in an address (`/github/jobs/123456789012`) is turned back. */
+  const LONG_NUMBER = /^[1-9]\d{5,15}$/
 
   // --- Words and names
   const fakeFirst = (k: string) => pick('first', k, FIRST_NAMES)
@@ -501,9 +513,10 @@ function createMasker(key: Buffer): Masker {
 
   const chunk = (c: string, as?: Category): string => {
     if (ALPHA.test(c)) return c.split(/(?<=\p{Ll})(?=\p{Lu})/u).map((w) => word(w, as)).join('')
-    if (/^\d+$/.test(c)) return c.length <= 2 ? c : chars(c)
+    // Short numbers and years (a date in a name) say nothing about whose it is.
+    if (/^\d+$/.test(c)) return c.length <= 2 || /^(19|20)\d\d$/.test(c) ? c : chars(c)
     const k = c.toLowerCase()
-    if (KEEP.has(k) || /^[a-z]{1,2}\d{1,4}$/i.test(c)) return c
+    if (KEEP.has(k) || /^[a-z]{1,2}\d{1,4}$/i.test(c) || /^\d{1,2}[a-z]$/i.test(c)) return c
     let m = /^([\p{L}\p{M}]{3,})(\d{1,3})$/u.exec(c)
     if (m) return word(m[1], as) + m[2]
     m = /^(\d{1,3})([\p{L}\p{M}]{3,})$/u.exec(c)
@@ -595,6 +608,20 @@ function createMasker(key: Buffer): Masker {
     return m[1] + host(m[2]) + text(m[3])
   }
 
+  /** An IPv4 address keeps its first number; an IPv6 address its first group. */
+  const ip = (s: string): string => {
+    const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s)
+    if (v4) {
+      const b = stream('ip', s, 3)
+      return [v4[1], b[0] % 256, b[1] % 256, 1 + (b[2] % 254)].join('.')
+    }
+    if (s.includes(':')) {
+      const [first, ...rest] = s.split(':')
+      return [first, ...rest.map((g) => (g ? chars(g) : g))].join(':')
+    }
+    return text(s)
+  }
+
   const path = (p: string): string =>
     p
       .split('/')
@@ -660,6 +687,7 @@ function createMasker(key: Buffer): Masker {
 
   const unmaskToken = (s: string): string => {
     if (isIdShaped(s)) return idBack(s)
+    if (LONG_NUMBER.test(s)) return digits(s, true)
     const real = reverse.get(s.toLowerCase())
     return real === undefined ? s : real
   }
@@ -676,18 +704,26 @@ function createMasker(key: Buffer): Masker {
   ])
   // A Linux user (`guestUser`) reads as a person's handle too.
   const PERSON_KEYS = /^(login|username|user|guestUser|actor|publisher|redeemer|owner|author|committer)$|Login$/
-  const NAME_KEYS = /^(name|machineName|displayName|title|appTitle|appService|label|hostname|workflow|job|account|repo|repository|fullName|branch|ref|headBranch|baseBranch|identity|sandbox)$/
+  const NAME_KEYS = /^(name|machineName|displayName|title|appTitle|appService|label|hostname|workflow|job|account|repo|repository|fullName|branch|ref|headBranch|baseBranch|identity|sandbox|ranOn|subjectName)$/
   const URL_KEYS = /(url|uri|Url|Uri|website|endpoint|docs|logo)s?$/
   const HOST_KEYS = /^(host|hosts|moshHost|address|allowDomains|domain|domains)$/
   const PATH_KEYS = /^(path|cwd|mountPath|file|fileName|dst|mount|dir|directory)$/
   const HEX_KEYS = /^(commit|sha|headSha|commitSha|fingerprint|hostKeyFingerprint)$/
   const NUMBER_ID_KEYS = /^(userId|createdBy|redeemedBy|discordId|installationId|accountId)$/
+  // A person's name in the support answers (snake case there).
+  const PERSON_NAME_KEYS = /^(requester_name|author_name|requesterName|authorName|fullName|displayName)$/
+  // What a screenshot must not hand on: an invite code, a token, a secret.
+  const SECRET_KEYS = /^(token|secret|clientSecret|signingSecret|inviteCode|claimToken)$/
+  const IP_KEYS = /^(ip|clientIp|ipAddress|lastIp|remoteAddr)$/
 
   const value = (v: unknown, k: string, parent: Record<string, unknown> | null): unknown => {
-    if (typeof v === 'number') return NUMBER_ID_KEYS.test(k) ? number(v) : v
+    if (typeof v === 'number')
+      return NUMBER_ID_KEYS.test(k) || (k === 'id' && LONG_NUMBER.test(String(v))) ? number(v) : v
     if (typeof v !== 'string') return node(v, k)
     if (!v) return v
     if (k === 'avatarUrl' || k === 'logo' || k === 'logoUrl') return ''
+    // An error's code is a word of the API; an invite code is not.
+    if (k === 'code') return /^[a-z][a-z0-9_.:-]*$/.test(v) ? v : chars(v)
     if (KEEP_KEYS.has(k) || DATE.test(v)) return v
     if (isIdShaped(v)) return id(v)
     if (EMAIL.test(v)) return email(v)
@@ -696,7 +732,11 @@ function createMasker(key: Buffer): Masker {
       return personName(v)
     if (parent && k === 'name' && 'tier' in parent) return name(v, 'org')
     if (parent && k === 'name' && 'port' in parent) return name(v, undefined, true)
-    if (PERSON_KEYS.test(k)) return name(v, 'handle')
+    if (SECRET_KEYS.test(k) || (NUMBER_ID_KEYS.test(k) && /^\d+$/.test(v))) return chars(v)
+    if (IP_KEYS.test(k)) return ip(v)
+    if (PERSON_NAME_KEYS.test(k)) return personName(v)
+    // A process's user as a number (a uid) says nothing about whose it is.
+    if (PERSON_KEYS.test(k)) return /^\d+$/.test(v) ? v : name(v, 'handle')
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return url(v)
     if (URL_KEYS.test(k)) return text(v)
     if (HOST_KEYS.test(k)) return host(v)

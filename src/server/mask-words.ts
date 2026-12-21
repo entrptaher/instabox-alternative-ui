@@ -9,7 +9,7 @@ const list = (s: string) => s.trim().split(/\s+/)
 export const KEEP = new Set(
   list(`
   machine machines vm vms instance instances group groups cpu memory disk disks storage
-  vault vaults
+  vault vaults support staff system
   a an and the of for with to in on at by my our new old next last first api apis app
   apps web www site core build builds builder test tests testing e2e preview previews
   agent agents main master dev devs develop development prod production staging stage

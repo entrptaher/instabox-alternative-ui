@@ -161,38 +161,38 @@ function SupportPage() {
             <Table className={TABLE.fixed}>
               <TableHeader>
                 <TableRow className={TABLE.headRow}>
-                  <SortHead label="Subject" column="subject" style={share(140)} {...sortProps} />
-                  <SortHead label="State" column="state" style={share(35)} {...sortProps} />
+                  <SortHead label="Subject" column="subject" style={share(110)} {...sortProps} />
+                  <SortHead label="State" column="state" style={share(45)} {...sortProps} />
                   <SortHead
                     label="Answers next"
                     column="next"
                     className="hidden sm:table-cell"
-                    style={share(35)}
+                    style={share(50)}
                     {...sortProps}
                   />
                   <SortHead
                     label="Messages"
                     column="messages"
                     numeric
-                    className="hidden md:table-cell"
-                    style={share(28)}
+                    className="hidden xl:table-cell"
+                    style={share(40)}
                     {...sortProps}
                   />
                   <SortHead
                     label="From"
                     column="source"
-                    className="hidden lg:table-cell"
-                    style={share(28)}
+                    className="hidden xl:table-cell"
+                    style={share(40)}
                     {...sortProps}
                   />
                   <SortHead
                     label="Opened"
                     column="opened"
-                    className="hidden md:table-cell"
-                    style={share(30)}
+                    className="hidden xl:table-cell"
+                    style={share(40)}
                     {...sortProps}
                   />
-                  <SortHead label="Last message" column="last" style={share(46)} {...sortProps} />
+                  <SortHead label="Last message" column="last" className="hidden sm:table-cell" style={share(56)} {...sortProps} />
                   <TableHead className={cn(TABLE.head, TABLE.actions)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -224,10 +224,10 @@ function SupportPage() {
                     </span>
                   </TableCell>
                   <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                  <TableCell className={TABLE.foot} />
+                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
+                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
+                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
+                  <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
                   <TableCell className={TABLE.foot} />
                 </TableRow>
               </TableFooter>
@@ -275,16 +275,16 @@ function TicketRow({ ticket: t, onClose }: { ticket: Ticket; onClose: () => void
       >
         {next ?? <span className="text-subtle-foreground">–</span>}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden md:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden xl:table-cell')}>
         {t.message_count}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground lg:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground xl:table-cell')}>
         {sourceLabel(t.source)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground xl:table-cell')}>
         <Time iso={t.created_at} />
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
         <Time iso={t.last_message_at ?? t.created_at} />
       </TableCell>
       <TableCell className={TABLE.cell}>

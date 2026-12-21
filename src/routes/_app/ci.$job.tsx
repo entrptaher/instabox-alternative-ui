@@ -81,13 +81,20 @@ function JobPage() {
     </Button>
   )
 
-  if (!valid || (detail.isError && detail.error instanceof ApiError && detail.error.status === 404))
+  const missing =
+    !valid || (detail.isError && detail.error instanceof ApiError && detail.error.status === 404)
+  // A job that did not load is one message, not one in each tile.
+  if (missing || detail.isError)
     return (
       <Page>
         <PageHeader title="CI job" />
         <Toolbar>{back}</Toolbar>
         <Panel>
-          <Empty title="No such job">This workspace has no job with this ID.</Empty>
+          {missing ? (
+            <Empty title="No such job">This workspace has no job with this ID.</Empty>
+          ) : (
+            <ErrorNote error={detail.error} onRetry={() => detail.refetch()} />
+          )}
         </Panel>
       </Page>
     )
@@ -112,13 +119,7 @@ function JobPage() {
       </Toolbar>
       <Tiles tiles={tiles}>
         <Tile id="timeline">
-          {detail.isPending ? (
-            <Loading />
-          ) : detail.isError ? (
-            <ErrorNote error={detail.error} onRetry={() => detail.refetch()} />
-          ) : (
-            <Timeline detail={detail.data} />
-          )}
+          {detail.data ? <Timeline detail={detail.data} /> : <Loading />}
         </Tile>
         <Tile id="result">
           {detail.data ? <ResultFields detail={detail.data} /> : <SkeletonFields rows={5} />}

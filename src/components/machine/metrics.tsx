@@ -1,7 +1,7 @@
 // The Metrics tile: CPU, memory, network and disk I/O over 1 hour or 24.
 import { useQuery } from '@tanstack/react-query'
 import { ErrorNote, Skeleton } from '#/components/kit'
-import { HEAD_CONTROL } from '#/components/machine/parts'
+import { HEAD_CONTROL, ShortRow, useReads } from '#/components/machine/parts'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { RANGE_MS, metricsQuery } from '#/instabox/machine-data-queries'
 import { bytes } from '#/lib/format'
@@ -76,8 +76,11 @@ const RANGE_WORDS: Record<MetricsRange, string> = { '1h': 'last hour', '24h': 'l
 
 /** CPU, memory, network and disk I/O over the range, each with its present value. */
 export function MetricsBody({ machine, range }: { machine: Machine; range: MetricsRange }) {
-  const query = useQuery(metricsQuery(machine.id, range))
+  const { allowed } = useReads()
+  const query = useQuery({ ...metricsQuery(machine.id, range), enabled: allowed })
 
+  if (query.isPending && !query.isFetching && !allowed)
+    return <ShortRow>Not read: the machine is not running.</ShortRow>
   if (query.isPending)
     return (
       <div role="status" aria-label="Loading metrics" className={GRID}>

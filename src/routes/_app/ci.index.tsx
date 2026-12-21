@@ -66,13 +66,6 @@ import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '#/components/ui/popover'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
-import {
   Table,
   TableBody,
   TableCell,
@@ -219,12 +212,6 @@ function CiPage() {
 
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<GroupKey>('none')
-  const [repo, setRepo] = useState('all')
-  const repos = useMemo(
-    () => [...new Set((jobs.data?.jobs ?? []).map((j) => j.repo))].sort(),
-    [jobs.data],
-  )
-  const repoShown = repos.includes(repo) ? repo : 'all'
   const counts = jobs.data?.counts
 
   return (
@@ -271,21 +258,6 @@ function CiPage() {
           onChange={(v) => setGroup(v as GroupKey)}
           fixed={GROUPS.length}
         />
-        {repos.length > 1 && (
-          <Select value={repoShown} onValueChange={setRepo}>
-            <SelectTrigger aria-label="Repository" className="w-full sm:w-auto sm:max-w-64">
-              <SelectValue>{repoShown === 'all' ? 'All repositories' : repoShown}</SelectValue>
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectItem value="all">All repositories</SelectItem>
-              {repos.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {r}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
         <ToolbarEnd>
           <TilesMenu tiles={tiles} />
         </ToolbarEnd>
@@ -345,11 +317,9 @@ function CiPage() {
             search={search}
             window={w}
             query={query}
-            repo={repoShown}
             group={group}
             onClear={() => {
               setQuery('')
-              setRepo('all')
               setSearch({ state: undefined, page: undefined })
             }}
             onWider={() => setSearch({ range: '30d', from: undefined, to: undefined, page: undefined })}
@@ -707,13 +677,13 @@ const median = (values: Array<number | undefined>) => {
 
 // The columns that hide on a narrow window, the widest first to go.
 const COL = {
-  repo: 'hidden xl:table-cell',
+  repo: 'hidden 2xl:table-cell',
   branch: 'hidden lg:table-cell',
-  commit: 'hidden 2xl:table-cell',
-  actor: 'hidden 2xl:table-cell',
+  commit: 'hidden min-[1800px]:table-cell',
+  actor: 'hidden min-[1800px]:table-cell',
   size: 'hidden md:table-cell',
-  ready: 'hidden lg:table-cell',
-  pickup: 'hidden lg:table-cell',
+  ready: 'hidden xl:table-cell',
+  pickup: 'hidden xl:table-cell',
   queued: 'hidden sm:table-cell',
 }
 
@@ -722,7 +692,6 @@ function History({
   search,
   window: w,
   query,
-  repo,
   group,
   onClear,
   onWider,
@@ -733,7 +702,6 @@ function History({
   search: CiSearch
   window: CiWindow
   query: string
-  repo: string
   group: GroupKey
   onClear: () => void
   onWider: () => void
@@ -757,11 +725,10 @@ function History({
   const q = query.trim().toLowerCase()
   const filtered = jobs.data?.jobs.filter(
     (j) =>
-      (repo === 'all' || j.repo === repo) &&
-      (!q ||
-        [j.repo, j.workflow, j.job, j.branch, j.commit, j.actor, j.size, String(j.id)]
-          .filter(Boolean)
-          .some((v) => v!.toLowerCase().includes(q))),
+      !q ||
+      [j.repo, j.workflow, j.job, j.branch, j.commit, j.actor, j.size, String(j.id)]
+        .filter(Boolean)
+        .some((v) => v!.toLowerCase().includes(q)),
   )
   const { sorted, ...sortProps } = useSort(filtered, JOB_SORT, { key: 'queued', dir: 'desc' })
 
@@ -831,15 +798,15 @@ function History({
       <TableHeader>
         <TableRow className={TABLE.headRow}>
           <SortHead label="Job" column="name" style={share(90)} {...sortProps} />
-          <SortHead label="State" column="state" style={share(45)} {...sortProps} />
+          <SortHead label="State" column="state" style={share(54)} {...sortProps} />
           <SortHead label="Repository" column="repo" className={cols.repo} style={share(64)} {...sortProps} />
           <SortHead label="Branch" column="branch" className={cols.branch} style={share(60)} {...sortProps} />
           <SortHead label="Commit" column="commit" className={cols.commit} style={share(40)} {...sortProps} />
           <SortHead label="Actor" column="actor" className={cols.actor} style={share(40)} {...sortProps} />
-          <SortHead label="Size" column="size" className={cols.size} style={share(32)} {...sortProps} />
+          <SortHead label="Size" column="size" className={cols.size} style={share(42)} {...sortProps} />
           <SortHead label="Ready" column="ready" numeric className={cols.ready} title="Queued until a runner was ready: instabox’s part of the wait" style={share(36)} {...sortProps} />
           <SortHead label="Pickup" column="pickup" numeric className={cols.pickup} title="Runner ready until GitHub gave it the job: GitHub’s part of the wait" style={share(36)} {...sortProps} />
-          <SortHead label="Run" column="run" numeric style={share(34)} {...sortProps} />
+          <SortHead label="Run" column="run" numeric style={share(44)} {...sortProps} />
           <SortHead label="Queued" column="queued" className={cols.queued} style={share(48)} {...sortProps} />
           <TableHead className={cn(TABLE.head, TABLE.actions)}>
             <span className="sr-only">Actions</span>
@@ -880,7 +847,7 @@ function History({
             <span className="flex items-center gap-3 whitespace-nowrap">
               <span className="truncate tabular-nums">
                 {shownNote}
-                {count(first)}–{count(last)} of {countOf(total, total, 'job')}
+                {count(first)}–{count(last)} of {count(total)} {total === 1 ? 'job' : 'jobs'}
               </span>
               {/* On a phone the count takes the row. */}
               <span className="hidden sm:inline-flex">

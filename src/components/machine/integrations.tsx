@@ -4,6 +4,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Field, Fields, Skeleton } from '#/components/kit'
+import { ShortRow, useReads } from '#/components/machine/parts'
 import { ApiError } from '#/instabox/client'
 import {
   machineAppQuery,
@@ -49,11 +50,35 @@ function Value({
 const MANAGE = 'ml-auto flex-none rounded-sm text-brand hover:underline'
 
 export function IntegrationsBody({ machine }: { machine: Machine }) {
-  const secrets = useQuery(machineSecretsQuery(machine.id))
+  const { allowed } = useReads()
+  const secrets = useQuery({ ...machineSecretsQuery(machine.id), enabled: allowed })
   // A machine without Vault delivery has nothing written by it: nothing to read.
-  const vault = useQuery({ ...machineVaultQuery(machine.id), enabled: machine.vault })
-  const identities = useQuery(machineIdentitiesQuery(machine.id))
-  const app = useQuery(machineAppQuery(machine.id))
+  const vault = useQuery({ ...machineVaultQuery(machine.id), enabled: allowed && machine.vault })
+  const identities = useQuery({ ...machineIdentitiesQuery(machine.id), enabled: allowed })
+  const app = useQuery({ ...machineAppQuery(machine.id), enabled: allowed })
+  if (!allowed && !secrets.data && !identities.data)
+    return <ShortRow>Not read: the machine is not running.</ShortRow>
+
+  // Nothing attached: one row, with the page where Secrets are chosen.
+  const nothing =
+    secrets.data &&
+    secrets.data.secrets !== 'all' &&
+    secrets.data.items.length === 0 &&
+    (!machine.vault || status(vault.error) === 404 || (vault.data && !vault.data.enabled)) &&
+    identities.data?.identities.length === 0 &&
+    (app.data === null || status(app.error) === 404)
+  if (nothing)
+    return (
+      <ShortRow
+        action={
+          <Link to="/secrets" className="rounded-sm text-brand hover:underline">
+            Secrets
+          </Link>
+        }
+      >
+        Nothing is attached: no Secrets, Vault items, identities or app.
+      </ShortRow>
+    )
 
   return (
     <Fields className={TILE_FIELDS}>

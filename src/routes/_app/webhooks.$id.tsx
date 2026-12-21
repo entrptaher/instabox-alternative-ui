@@ -196,7 +196,8 @@ function EndpointPage() {
 
   return (
     <Page>
-      <PageHeader title={name}>{main}</PageHeader>
+      {/* An address has no spaces: it may break after a "/" or a "." on a narrow window. */}
+      <PageHeader title={name.replace(/([/.])/g, '$1\u200b')}>{main}</PageHeader>
       <Toolbar>
         {back}
         <FilterInput
@@ -296,6 +297,8 @@ function EndpointPage() {
         <Tile id="delivery" action={selected && <Time iso={selected.createdAt} />}>
           {deliveries.isPending ? (
             <SkeletonFields rows={6} />
+          ) : deliveries.isError ? (
+            <Empty title="No delivery to show" />
           ) : selected ? (
             <DeliveryDetail orgId={org.id} webhookId={id} delivery={selected} />
           ) : (
@@ -469,10 +472,10 @@ function DeliveriesTable({
         <TableRow className={TABLE.headRow}>
           <SortHead label="Event" column="event" style={share(80)} {...sortProps} />
           <SortHead label="State" column="state" style={share(50)} {...sortProps} />
-          <SortHead label="Attempts" column="attempts" numeric className="hidden sm:table-cell" style={share(45)} {...sortProps} />
+          <SortHead label="Attempts" column="attempts" numeric className="hidden xl:table-cell" style={share(45)} {...sortProps} />
           <SortHead label="HTTP" column="status" numeric className="hidden md:table-cell" style={share(36)} {...sortProps} />
-          <SortHead label="Last attempt" column="attempted" className="hidden lg:table-cell" style={share(55)} {...sortProps} />
-          <SortHead label="Created" column="created" style={share(50)} {...sortProps} />
+          <SortHead label="Last attempt" column="attempted" className="hidden 2xl:table-cell" style={share(55)} {...sortProps} />
+          <SortHead label="Created" column="created" className="hidden sm:table-cell" style={share(50)} {...sortProps} />
           <TableHead className={cn(TABLE.head, TABLE.actions)}>
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -510,10 +513,10 @@ function DeliveriesTable({
               )}
             </span>
           </TableCell>
-          <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
+          <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
           <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-          <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
-          <TableCell className={TABLE.foot} />
+          <TableCell className={cn(TABLE.foot, 'hidden 2xl:table-cell')} />
+          <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
           <TableCell className={TABLE.foot} />
         </TableRow>
       </TableFooter>
@@ -591,14 +594,14 @@ function DeliveryRow({
           />
         </span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden sm:table-cell')}>{d.attempts}</TableCell>
+      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden xl:table-cell')}>{d.attempts}</TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden md:table-cell')}>
         {d.lastStatus ?? <span className="text-subtle-foreground">–</span>}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground lg:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground 2xl:table-cell')}>
         {d.lastAttemptAt ? <Time iso={d.lastAttemptAt} /> : <span className="text-subtle-foreground">–</span>}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
         <Time iso={d.createdAt} />
       </TableCell>
       <TableCell className={TABLE.cell}>

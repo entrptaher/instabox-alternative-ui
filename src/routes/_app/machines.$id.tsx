@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ChevronLeft, Ellipsis, Play, Save } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Empty, ErrorNote, Loading, Spinner, StateDot, TITLE } from '#/components/kit'
 import {
   DeleteMachineAlert,
@@ -16,7 +16,9 @@ import {
 } from '#/components/machine/actions'
 import { FILES_TILES, FilesView } from '#/components/machine/files'
 import { LOGS_TILES, LogsView } from '#/components/machine/logs'
-import { Overview, THREE_COLUMNS_PX, useOverviewTiles } from '#/components/machine/overview'
+import { Overview, useOverviewTiles } from '#/components/machine/overview'
+import { columnsFor } from '#/components/machine/overview-layout'
+import { ReadsProvider } from '#/components/machine/parts'
 import { MachineSwitcher } from '#/components/machine/switcher'
 import { DesktopView } from '#/components/machine/desktop-view'
 import { TerminalDock } from '#/components/machine/terminal-dock-client'
@@ -43,7 +45,7 @@ import { noteRecent } from '#/lib/recent'
 import { cn } from '#/lib/utils'
 import { selectWorkspace } from '#/lib/workspace'
 import type { ReactNode, RefObject } from 'react'
-import type { PaneColumns } from '#/components/machine/overview'
+import type { PaneColumns } from '#/components/machine/overview-layout'
 import type { Machine } from '#/instabox/client'
 import type { MachineAction } from '#/instabox/queries'
 
@@ -198,11 +200,11 @@ function useWidth(ref: RefObject<HTMLElement | null>) {
  */
 function usePaneColumns(width: number): PaneColumns {
   const stored = useStoredValue('machinepane')
-  const measured: PaneColumns | null = width ? (width >= THREE_COLUMNS_PX ? 3 : 2) : null
+  const measured: PaneColumns | null = width ? columnsFor(width) : null
   useEffect(() => {
     if (measured) storeValue('machinepane', String(measured))
   }, [measured])
-  return measured ?? (stored === '2' ? 2 : 3)
+  return measured ?? (stored === '1' ? 1 : stored === '2' ? 2 : 3)
 }
 
 // The header's buttons that go into "More" when the header is narrow.
@@ -249,6 +251,16 @@ function MachineWorkspace({
     navigate({ search: next === 'overview' ? {} : { tab: next }, replace: true })
   }
 
+  // A machine that is not running: its plain reads wait for the user (see `useReads`).
+  const [readsFor, setReadsFor] = useState<string | null>(null)
+  const reads = useMemo(
+    () => ({
+      allowed: machine.state === 'running' || readsFor === machine.id,
+      allow: () => setReadsFor(machine.id),
+    }),
+    [machine.state, machine.id, readsFor],
+  )
+
   const content = useRef<HTMLDivElement>(null)
   const columns = usePaneColumns(useWidth(content))
   const overview = useOverviewTiles(machine, columns)
@@ -262,6 +274,7 @@ function MachineWorkspace({
 
       {/* The views and the terminal: a column, or a row when the terminal sits at the right (see TerminalDock). */}
       <div className="flex min-h-0 flex-1 flex-col has-[>[data-side=left]]:flex-row has-[>[data-side=right]]:flex-row">
+        <ReadsProvider value={reads}>
         <Tabs
           value={view}
           onValueChange={(next) => isView(next) && show(next)}
@@ -314,6 +327,7 @@ function MachineWorkspace({
             </div>
           </div>
         </Tabs>
+        </ReadsProvider>
 
         <TerminalDock machine={machine} openOnMount={openTerminal} />
       </div>

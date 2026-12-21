@@ -171,7 +171,7 @@ function WebhooksPage() {
                   <SortHead
                     label="Description"
                     column="description"
-                    className="hidden lg:table-cell"
+                    className="hidden xl:table-cell"
                     style={share(70)}
                     {...sortProps}
                   />
@@ -179,7 +179,7 @@ function WebhooksPage() {
                     label="Changed"
                     column="updated"
                     className="hidden sm:table-cell"
-                    style={share(35)}
+                    style={share(44)}
                     {...sortProps}
                   />
                   <TableHead className={cn(TABLE.head, TABLE.actions)}>
@@ -208,7 +208,7 @@ function WebhooksPage() {
                       : `${list.data.items.length} of ${list.data.maxEndpoints} endpoints`}
                   </TableCell>
                   <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
+                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
                   <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
                   <TableCell className={TABLE.foot} />
                 </TableRow>
@@ -310,7 +310,7 @@ function EndpointRow({
       <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden md:table-cell')}>
         <span title={w.events.join(', ')}>{eventsSummary(w.events, allEvents)}</span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground lg:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground xl:table-cell')}>
         {w.description ? <span title={w.description}>{w.description}</span> : <span className="text-subtle-foreground">–</span>}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>

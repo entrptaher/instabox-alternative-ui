@@ -7,11 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { ApiError, api, idempotencyKey, retryRead, unwrap } from './client'
-import {
-  filesQuery,
-  machinePortsQuery,
-  metricsQuery,
-} from './machine-data-queries'
+import { machinePortsQuery, metricsQuery } from './machine-data-queries'
 import { logsQuery, machineQuery } from './machine-queries'
 import { within } from './preload'
 import { machineCostsQuery, machinesQuery } from './queries'
@@ -217,31 +213,30 @@ interface Context {
 }
 
 /**
- * The machine page: waits for the machine (within the budget) and starts
- * what the open view reads. Reads that run in the machine or may count as
- * its activity (files, the console) start only when the user opened the
- * page, never for a preload on pointer intent; the processes are read by
- * the Overview itself when it shows them.
+ * The machine page: waits for the machine (within the budget). Nothing
+ * under /v1/machines/{id}/ is read for a preload on pointer intent. When the
+ * user opened the page, the plain reads of the open view start for a
+ * running machine only, and the console and operations (which never wake a
+ * machine) for any. Files and processes are never read here: only on the
+ * user's click in their tile.
  */
 export function loadMachinePage({ context, params, location, preload }: Context) {
   const { queryClient } = context
   const id = params.id
   const view = (location.search as { tab?: string } | undefined)?.tab
-  void queryClient.prefetchQuery(machinesQuery)
-  // The Overview: no view in the address (`terminal` is an old link to it).
   const overview = !view || view === 'terminal'
-  if (overview) {
-    void queryClient.prefetchQuery(metricsQuery(id, '1h'))
-    void queryClient.prefetchQuery(machinePortsQuery(id))
-    void queryClient.prefetchQuery(snapshotsQuery)
-    void queryClient.prefetchQuery(sshTokensQuery(id))
-  }
-  if (!preload && (overview || view === 'logs')) void queryClient.prefetchQuery(logsQuery(id))
+  void queryClient.prefetchQuery(machinesQuery)
   const machine = queryClient.fetchQuery(machineQuery(id)).then(
     (m) => {
       if (!m.free) void queryClient.prefetchQuery(machineCostsQuery(m.orgId))
-      if (!preload && view === 'files' && m.state === 'running')
-        void queryClient.prefetchQuery(filesQuery(id, '/'))
+      if (preload) return
+      if (overview || view === 'logs') void queryClient.prefetchQuery(logsQuery(id))
+      if (overview) void queryClient.prefetchQuery(snapshotsQuery)
+      if (overview && m.state === 'running') {
+        void queryClient.prefetchQuery(metricsQuery(id, '1h'))
+        void queryClient.prefetchQuery(machinePortsQuery(id))
+        void queryClient.prefetchQuery(sshTokensQuery(id))
+      }
     },
     () => {
       // The page shows the error, from the query.
