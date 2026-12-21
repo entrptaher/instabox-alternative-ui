@@ -215,7 +215,9 @@ function Timeline({ detail }: { detail: CiJobDetail }) {
               <TableCell className={cn(TABLE.cell, 'hidden lg:table-cell')}>
                 {s.at && (
                   <div aria-hidden className="relative h-1.5 rounded-full bg-accent">
+                    {/* While the job runs, the time line ends now: it may move between the server and the browser. */}
                     <div
+                      suppressHydrationWarning
                       className={cn(
                         'absolute inset-y-0 rounded-full',
                         s.label === 'Job ended' && job.conclusion && job.conclusion !== 'success'

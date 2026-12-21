@@ -111,7 +111,7 @@ export function PortsBody({ machine }: { machine: Machine }) {
       <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <SortHead label="Port" column="port" style={share(26)} {...sortProps} />
+            <SortHead label="Port" column="port" style={share(40)} {...sortProps} />
             <SortHead label="Name" column="name" style={share(50)} {...sortProps} />
             <SortHead
               label="URL"

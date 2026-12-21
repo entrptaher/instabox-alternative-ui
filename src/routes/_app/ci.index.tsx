@@ -1023,7 +1023,10 @@ function JobRow({ job, live }: { job: CiJob; live: Set<string> }) {
       <TableCell className={cn(TABLE.cell, TABLE.num, COL.pickup)}>
         {t.pickup === undefined ? dash : seconds(t.pickup)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num)}>{t.run === undefined ? dash : seconds(t.run)}</TableCell>
+      <TableCell className={cn(TABLE.cell, TABLE.num)}>
+        {/* A running job's time grows each second: the browser may hydrate a second later than the server rendered. */}
+        {t.run === undefined ? dash : <span suppressHydrationWarning>{seconds(t.run)}</span>}
+      </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, COL.queued, 'text-muted-foreground')}>
         <Time iso={job.createdAt} />
       </TableCell>

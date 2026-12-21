@@ -329,9 +329,11 @@ function MonthTile({ org }: { org: Org }) {
             {usd(u.costUSD)}
           </Field>
         )}
-        <Field label="Included, left" numeric>
-          {usd(u.creditRemainingUSD)}
-        </Field>
+        {u.allowanceUSD > 0 && (
+          <Field label="Included, left" numeric>
+            {usd(u.creditRemainingUSD)}
+          </Field>
+        )}
         {(over || u.overageUSD > 0) && (
           <Field label="Beyond the allowance" numeric>
             {usd(u.overageUSD)}

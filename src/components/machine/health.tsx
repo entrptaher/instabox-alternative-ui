@@ -2,6 +2,7 @@
 // how full its disks are. Processes are read on request only: a read runs a
 // command in the machine, which keeps it awake.
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
   Empty,
   ErrorNote,
@@ -81,13 +82,10 @@ export function ActivityBody({ machine, onLogs }: { machine: Machine; onLogs: ()
       <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <TableHead className={TABLE.head} style={share(60)}>
+            <TableHead className={TABLE.head} style={share(100)}>
               Operation
             </TableHead>
-            <TableHead className={cn(TABLE.head, 'hidden @sm/tile:table-cell')} style={share(55)}>
-              Why
-            </TableHead>
-            <TableHead className={TABLE.head} style={share(40)}>
+            <TableHead className={TABLE.head} style={share(34)}>
               When
             </TableHead>
           </TableRow>
@@ -113,6 +111,8 @@ export function ActivityBody({ machine, onLogs }: { machine: Machine; onLogs: ()
 function OperationRow({ op }: { op: Operation }) {
   const failed = op.state === 'failed'
   const running = op.state === 'running' || op.state === 'queued'
+  // Why it ran, when instabox started it, or why it failed: after the operation, in grey.
+  const why = opTrigger(op.trigger) || (failed ? op.error?.code : '')
   return (
     <TableRow className={TABLE.row}>
       <TableCell className={cn(TABLE.cell, TABLE.clip)}>
@@ -120,10 +120,8 @@ function OperationRow({ op }: { op: Operation }) {
           {opType(op.type)}
           {failed && <span className="text-destructive-text"> failed</span>}
           {running && <span className="text-muted-foreground"> · {capitalize(op.state)}</span>}
+          {why && <span className="text-muted-foreground"> · {why}</span>}
         </span>
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @sm/tile:table-cell')}>
-        {opTrigger(op.trigger) || (failed ? op.error?.code : '')}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
         <Time iso={op.createdAt} />
@@ -151,7 +149,8 @@ const PROCESS_SORT = {
 /** The head of the Processes tile: when the list was read, and Refresh. */
 export function ProcessesTools({ machine }: { machine: Machine }) {
   const live = machine.state === 'running'
-  const query = useQuery({ ...processesQuery(machine.id), enabled: processesReadable(machine) })
+  // Off, the list kept at the stop is read when the user asks for it (in the tile's body).
+  const query = useQuery({ ...processesQuery(machine.id), enabled: live })
   if (!processesReadable(machine)) return null
   return (
     <>
@@ -177,7 +176,10 @@ export function ProcessesTools({ machine }: { machine: Machine }) {
 
 export function ProcessesBody({ machine }: { machine: Machine }) {
   const readable = processesReadable(machine)
-  const query = useQuery({ ...processesQuery(machine.id), enabled: readable })
+  const live = machine.state === 'running'
+  // A machine that is off keeps the list read at its stop: read when the user asks.
+  const [asked, setAsked] = useState(false)
+  const query = useQuery({ ...processesQuery(machine.id), enabled: live || asked })
   const { sorted, ...sortProps } = useSort(query.data?.processes, PROCESS_SORT, {
     key: 'mem',
     dir: 'desc',
@@ -191,6 +193,19 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
         action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}
       >
         Its processes are read while it runs: a read now would resume it.
+      </NeedsRunning>
+    )
+  if (!live && !asked && !query.data)
+    return (
+      <NeedsRunning
+        title="The machine is not running"
+        action={
+          <Button variant="outline" size="sm" onClick={() => setAsked(true)}>
+            Show the list from its stop
+          </Button>
+        }
+      >
+        The server keeps the processes it read just before the machine stopped.
       </NeedsRunning>
     )
   if (query.isPending) return <Loading />
@@ -305,7 +320,7 @@ export function DiskBody({ machine, onGrow }: { machine: Machine; onGrow?: () =>
   if (!running)
     return (
       <div className="divide-y divide-line-subtle">
-        <DiskRow label="Disk" mount="/data" detail={`${machine.storage.sizeGiB} GB`} />
+        <DiskRow mount="/data" size={`${machine.storage.sizeGiB} GB`} />
         <div className="flex min-h-(--row-h) items-center justify-between gap-4 px-(--pad) py-2.5">
           <p className="text-muted-foreground">How full it is shows while the machine runs.</p>
           {wake && <LifecycleButton machine={machine} action={wake} size="sm" />}
@@ -373,14 +388,12 @@ function FilesystemRow({ fs }: { fs: MachineFilesystem }) {
   )
 }
 
-function DiskRow({ label, mount, detail }: { label: string; mount: string; detail: string }) {
+function DiskRow({ mount, size }: { mount: string; size: string }) {
   return (
-    <div className="flex min-h-(--row-h) items-baseline justify-between gap-3 px-(--pad) py-3">
-      <span className="flex items-baseline gap-2">
-        <span className="font-medium">{label}</span>
-        <span className="font-mono text-xs text-muted-foreground">{mount}</span>
-      </span>
-      <span className="text-muted-foreground tabular-nums">{detail}</span>
+    <div className="flex min-h-(--row-h) items-baseline gap-2 px-(--pad) py-3">
+      <span className="font-medium">{MOUNTS[mount] ?? mount}</span>
+      <span className="font-mono text-xs text-muted-foreground">{mount}</span>
+      <span className="text-muted-foreground tabular-nums">· {size}</span>
     </div>
   )
 }

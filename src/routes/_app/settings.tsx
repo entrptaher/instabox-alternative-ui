@@ -341,7 +341,7 @@ function InviteCodeTile({ org }: { org: Org }) {
   if (!can)
     return (
       <SettingRows>
-        <SettingRow label="Invite code" hint="Only the owner and admins see the invite code.">
+        <SettingRow label="Code" hint="Only the owner and admins see the invite code.">
           <span className="text-muted-foreground">Hidden</span>
         </SettingRow>
       </SettingRows>

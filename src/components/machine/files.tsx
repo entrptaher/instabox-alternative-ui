@@ -176,20 +176,20 @@ function Directory({ files, onOpen }: { files: Files; onOpen: (entry: FileEntry)
     <Table className={TABLE.fixed}>
       <TableHeader>
         <TableRow className={TABLE.headRow}>
-          <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+          <SortHead label="Name" column="name" style={share(70)} {...sortProps} />
           <SortHead
             label="Size"
             column="size"
             numeric
             className="hidden @md/tile:table-cell"
-            style={share(22)}
+            style={share(30)}
             {...sortProps}
           />
           <SortHead
             label="Modified"
             column="modified"
             className="hidden @md/tile:table-cell"
-            style={share(26)}
+            style={share(34)}
             {...sortProps}
           />
         </TableRow>

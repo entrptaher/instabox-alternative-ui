@@ -90,7 +90,7 @@ function spec(id: TileId, band: number, column = 0, span = 12): TileSpec {
 
 /**
  * The designed arrangements. On top the problems (when there are any) and
- * the metrics over the whole width. Then, in three columns: what the machine
+ * the metrics: side by side in three columns, one under the other in two. Then, in three columns: what the machine
  * is and its disks; how it runs; how it is reached and what it keeps; and its settings
  * under them, Delete last. In two columns: what it is and how it is doing;
  * how it is reached and its settings. The reading order of the two-column
@@ -100,7 +100,8 @@ function specsFor(columns: PaneColumns, { problems, network }: Flags): Array<Til
   const top = [...(problems ? [spec('problems', 0)] : []), spec('metrics', 1)]
   if (columns === 3)
     return [
-      ...top,
+      // Wide, the problems take a third beside the metrics, not a whole row of short lines.
+      ...(problems ? [spec('problems', 0, 0, 4), spec('metrics', 0, 1, 8)] : [spec('metrics', 0)]),
       spec('details', 2, 0, 4),
       spec('labels', 2, 0, 4),
       spec('disk', 2, 0, 4),
