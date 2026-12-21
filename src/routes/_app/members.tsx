@@ -1,27 +1,25 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { loadMembers } from '#/instabox/loaders'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
-  Block,
-  Blocks,
-  Card,
   Empty,
   ErrorNote,
   FilterInput,
   Loading,
   Page,
   PageHeader,
-  Panel,
   TABLE,
   Time,
   Toolbar,
+  ToolbarEnd,
   SortHead,
   countOf,
   share,
   timeValue,
   useSort,
 } from '#/components/kit'
+import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -32,8 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { membersQuery } from '#/instabox/account-queries'
-import { api, unwrap } from '#/instabox/client'
+import { invitesQuery, membersQuery } from '#/instabox/account-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { renderNow } from '#/lib/now'
 import { capitalize } from '#/lib/format'
@@ -41,6 +38,7 @@ import { cn } from '#/lib/utils'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { OrgMember } from '#/instabox/account-queries'
 import type { Schemas } from '#/instabox/client'
+import type { TileSpec } from '#/components/tiles'
 
 export const Route = createFileRoute('/_app/members')({
   loader: loadMembers,
@@ -56,16 +54,11 @@ const MEMBER_SORT = {
   joined: (m: OrgMember) => timeValue(m.createdAt),
 }
 
-// The workspace's invitations (owner and admins only). Read only on this page.
-const invitesQuery = (orgId: string) =>
-  queryOptions({
-    queryKey: ['invites', orgId],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/orgs/{id}/invites', { params: { path: { id: orgId } } }),
-      ).then((r) => r.invites),
-    retry: false,
-  })
+// The members over 8 columns, beside the open invitations over 4.
+const TILES = [
+  { id: 'members', title: 'Members', size: 'fill', span: 8 },
+  { id: 'invitations', title: 'Invitations', size: 'fit', column: 1, span: 4 },
+] as const satisfies ReadonlyArray<TileSpec>
 
 // Not taken, not revoked, not expired.
 const pending = (invites: Array<Invite>, now: number) =>
@@ -82,6 +75,9 @@ function MembersPage() {
   // The invitations are the related block beside the members while the API
   // gives them to this account; without them the members span the frame.
   const withInvites = !org.personal && !invites.isError
+  const specs = useMemo(() => (withInvites ? TILES : TILES.slice(0, 1)), [withInvites])
+  const tiles = useTiles('members', specs)
+  const open = invites.data ? pending(invites.data, renderNow()) : []
 
   const q = query.trim().toLowerCase()
   const filtered = members.data?.filter((m) => m.login.toLowerCase().includes(q))
@@ -99,88 +95,90 @@ function MembersPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <ToolbarEnd>
+          <TilesMenu tiles={tiles} />
+        </ToolbarEnd>
       </Toolbar>
-      <Blocks fill>
-        <Block span={withInvites ? 8 : 12}>
-          <Panel>
-            {members.isPending ? (
-              <Loading />
-            ) : members.isError ? (
-              <ErrorNote error={members.error} onRetry={() => members.refetch()} />
-            ) : !shown || shown.length === 0 ? (
-              <Empty title="No member matches">
-                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                  Clear filter
-                </Button>
-              </Empty>
-            ) : (
-              <Table className={TABLE.fixed}>
-                <TableHeader>
-                  <TableRow className={TABLE.headRow}>
-                    <SortHead label="Member" column="member" style={share(100)} {...sortProps} />
-                    <SortHead label="Role" column="role" style={share(40)} {...sortProps} />
-                    <SortHead
-                      label="Joined"
-                      column="joined"
-                      className="hidden md:table-cell"
-                      style={share(40)}
-                      {...sortProps}
-                    />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((m) => (
-                    <TableRow key={m.userId} className={TABLE.row}>
-                      <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                        <span title={m.login}>{m.login}</span>
-                      </TableCell>
-                      <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
-                        {capitalize(m.role)}
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE.cell,
-                          TABLE.clip,
-                          'hidden text-muted-foreground md:table-cell',
-                        )}
-                      >
-                        <Time iso={m.createdAt} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow className={TABLE.headRow}>
-                    <TableCell className={TABLE.foot}>
-                      {countOf(shown.length, members.data.length, 'member')}
+      <Tiles tiles={tiles}>
+        <Tile id="members">
+          {members.isPending ? (
+            <Loading />
+          ) : members.isError ? (
+            <ErrorNote error={members.error} onRetry={() => members.refetch()} />
+          ) : !shown || shown.length === 0 ? (
+            <Empty title="No member matches">
+              <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
+                Clear filter
+              </Button>
+            </Empty>
+          ) : (
+            <Table className={TABLE.fixed}>
+              <TableHeader>
+                <TableRow className={TABLE.headRow}>
+                  <SortHead label="Member" column="member" style={share(100)} {...sortProps} />
+                  <SortHead label="Role" column="role" style={share(40)} {...sortProps} />
+                  <SortHead
+                    label="Joined"
+                    column="joined"
+                    className="hidden md:table-cell"
+                    style={share(40)}
+                    {...sortProps}
+                  />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((m) => (
+                  <TableRow key={m.userId} className={TABLE.row}>
+                    <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
+                      <span title={m.login}>{m.login}</span>
                     </TableCell>
-                    <TableCell className={TABLE.foot} />
-                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                    <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
+                      {capitalize(m.role)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        TABLE.cell,
+                        TABLE.clip,
+                        'hidden text-muted-foreground md:table-cell',
+                      )}
+                    >
+                      <Time iso={m.createdAt} />
+                    </TableCell>
                   </TableRow>
-                </TableFooter>
-              </Table>
-            )}
-          </Panel>
-        </Block>
-        {withInvites && (
-          <Block span={4}>
-            <Invitations invites={invites} />
-          </Block>
-        )}
-      </Blocks>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow className={TABLE.headRow}>
+                  <TableCell className={TABLE.foot}>
+                    {countOf(shown.length, members.data.length, 'member')}
+                  </TableCell>
+                  <TableCell className={TABLE.foot} />
+                  <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                </TableRow>
+              </TableFooter>
+            </Table>
+          )}
+        </Tile>
+        <Tile
+          id="invitations"
+          action={invites.data && <span className="tabular-nums">{open.length}</span>}
+        >
+          <Invitations invites={invites} open={open} />
+        </Tile>
+      </Tiles>
     </Page>
   )
 }
 
-function Invitations({ invites }: { invites: UseQueryResult<Array<Invite>> }) {
-  const open = invites.data ? pending(invites.data, renderNow()) : []
+function Invitations({
+  invites,
+  open,
+}: {
+  invites: UseQueryResult<Array<Invite>>
+  open: Array<Invite>
+}) {
   return (
-    <Card
-      title="Invitations"
-      action={
-        invites.data && <span className="tabular-nums">{open.length}</span>
-      }
-    >
+    <>
       {invites.isPending ? (
         <Loading />
       ) : open.length === 0 ? (
@@ -221,6 +219,6 @@ function Invitations({ invites }: { invites: UseQueryResult<Array<Invite>> }) {
           </TableBody>
         </Table>
       )}
-    </Card>
+    </>
   )
 }

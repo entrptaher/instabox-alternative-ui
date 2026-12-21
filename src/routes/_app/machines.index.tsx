@@ -20,8 +20,6 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import {
-  Block,
-  Blocks,
   Empty,
   ErrorNote,
   FilterInput,
@@ -30,7 +28,6 @@ import {
   Loading,
   Page,
   PageHeader,
-  Panel,
   ProblemText,
   RowActions,
   RowButton,
@@ -42,6 +39,8 @@ import {
   ToolbarEnd,
   share,
 } from '#/components/kit'
+import { Tile, Tiles, useTiles } from '#/components/tiles'
+import type { TileSpec } from '#/components/tiles'
 import {
   CreateMachineDialog,
   DeleteMachinesDialog,
@@ -169,10 +168,16 @@ const FILTERS: Array<{ value: StateFilter | 'all'; label: string }> = [
 
 const REFRESH_TOAST = 'machines-refresh'
 
+// One tile: the machines over the frame's width.
+const TILES = [
+  { id: 'machines', title: 'Machines', size: 'fill' },
+] as const satisfies ReadonlyArray<TileSpec>
+
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
 function MachinesPage() {
   const { org } = useDashboard()
+  const tiles = useTiles('machines', TILES)
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = useCallback(
@@ -661,11 +666,9 @@ function MachinesPage() {
         )}
       </Toolbar>
 
-      <Blocks fill>
-        <Block>
-          <Panel>{content}</Panel>
-        </Block>
-      </Blocks>
+      <Tiles tiles={tiles}>
+        <Tile id="machines">{content}</Tile>
+      </Tiles>
 
       <CreateMachineDialog
         org={org}

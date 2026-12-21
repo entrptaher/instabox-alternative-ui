@@ -9,11 +9,14 @@
 //       <Button>New key</Button>             the page's one main action at the right edge
 //     </PageHeader>
 //     <Toolbar> <FilterInput /> … </Toolbar> row 2: the filter first, then the view controls
-//     <Blocks>                               a grid of 12 columns, one 24px gap
-//       <Block span={8}> <Panel> a table </Panel> </Block>
-//       <Block span={4}> <Card title="Invitations"> … </Card> </Block>
-//     </Blocks>
+//     <Tiles tiles={useTiles(…)}>            the blocks: tiles on a grid of 12 columns, one
+//       <Tile id="members"> a table </Tile>  24px gap, that the user moves, sizes, folds
+//       <Tile id="invitations"> … </Tile>    and hides (`#/components/tiles`)
+//     </Tiles>
 //   </Page>
+//
+// The top-level pages are made of tiles. `Blocks` and `Block` stay for a grid
+// that the user does not arrange.
 //
 // Every page is one of five types, made only of these parts:
 //   1. List: header, toolbar, `<Blocks fill>` with one `<Block>` of 12.
@@ -328,6 +331,13 @@ export function Block({
   )
 }
 
+/** The surface of every card, panel and tile: one corner, one ring and shadow. */
+export const CARD = 'overflow-hidden rounded-lg bg-card shadow-card'
+
+/** The head row of a card or a tile: the title at the left, a value or a control at the right. */
+export const CARD_HEAD =
+  'flex h-(--row-h) flex-none items-center justify-between gap-3 border-b border-border px-(--pad)'
+
 /** The one container of a page's content: a table, a list of fields, a message. */
 export function Panel({
   className,
@@ -339,10 +349,7 @@ export function Panel({
   return (
     <div
       data-slot="panel"
-      className={cn(
-        'mt-3 overflow-hidden rounded-lg bg-card shadow-card',
-        className,
-      )}
+      className={cn('mt-3', CARD, className)}
     >
       {children}
     </div>
@@ -366,11 +373,8 @@ export function Card({
   children: ReactNode
 }) {
   return (
-    <section
-      data-slot="panel"
-      className={cn('overflow-hidden rounded-lg bg-card shadow-card', className)}
-    >
-      <header className="flex h-(--row-h) flex-none items-center justify-between gap-3 border-b border-border px-(--pad)">
+    <section data-slot="panel" className={cn(CARD, className)}>
+      <header className={CARD_HEAD}>
         <h2 className="truncate font-medium">{title}</h2>
         {action && (
           <div className="flex flex-none items-center gap-2 text-muted-foreground">
@@ -1110,11 +1114,8 @@ export function SettingsCard({
   children: ReactNode
 }) {
   return (
-    <section
-      data-slot="panel"
-      className="overflow-hidden rounded-lg bg-card shadow-card"
-    >
-      <header className="flex h-(--row-h) items-center justify-between gap-3 border-b border-border px-(--pad)">
+    <section data-slot="panel" className={CARD}>
+      <header className={CARD_HEAD}>
         <h2 className={cn('truncate font-medium', destructive && 'text-destructive-text')}>
           {title}
         </h2>

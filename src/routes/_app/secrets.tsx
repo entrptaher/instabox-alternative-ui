@@ -5,15 +5,12 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
-  Block,
-  Blocks,
   Empty,
   ErrorNote,
   FilterInput,
   Loading,
   Page,
   PageHeader,
-  Panel,
   RowActions,
   Spinner,
   TABLE,
@@ -25,6 +22,8 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
+import { Tile, Tiles, useTiles } from '#/components/tiles'
+import type { TileSpec } from '#/components/tiles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,7 +72,13 @@ export const Route = createFileRoute('/_app/secrets')({
   component: SecretsPage,
 })
 
+// One tile: the secrets over the frame's width.
+const TILES = [
+  { id: 'secrets', title: 'Secrets', size: 'fill' },
+] as const satisfies ReadonlyArray<TileSpec>
+
 function SecretsPage() {
+  const tiles = useTiles('secrets', TILES)
   const { org } = useDashboard()
   const secrets = useQuery(secretsQuery(org.id))
   const [creating, setCreating] = useState(false)
@@ -102,97 +107,95 @@ function SecretsPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Blocks fill>
-        <Block>
-          <Panel>
-            {secrets.isPending ? (
-              <Loading />
-            ) : secrets.isError ? (
-              <ErrorNote error={secrets.error} onRetry={() => secrets.refetch()} />
-            ) : secrets.data.length === 0 ? (
-              <Empty title="No secrets">
-                A secret's value goes only to the hosts you name, never onto a
-                machine's disk.
-              </Empty>
-            ) : !shown || shown.length === 0 ? (
-              <Empty title="No secret matches">
-                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                  Clear filter
-                </Button>
-              </Empty>
-            ) : (
-              <Table className={TABLE.fixed}>
-                <TableHeader>
-                  <TableRow className={TABLE.headRow}>
-                    <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
-                    <SortHead
-                      label="Delivered to"
-                      column="delivery"
-                      style={share(110)}
-                      {...sortProps}
-                    />
-                    <SortHead
-                      label="Updated"
-                      column="updated"
-                      className="hidden md:table-cell"
-                      style={share(45)}
-                      {...sortProps}
-                    />
-                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((s) => (
-                    <TableRow key={s.id} className={TABLE.row}>
-                      <TableCell
-                        className={cn(TABLE.cell, TABLE.clip, 'font-mono font-medium')}
+      <Tiles tiles={tiles}>
+        <Tile id="secrets">
+        {secrets.isPending ? (
+          <Loading />
+        ) : secrets.isError ? (
+          <ErrorNote error={secrets.error} onRetry={() => secrets.refetch()} />
+        ) : secrets.data.length === 0 ? (
+          <Empty title="No secrets">
+            A secret's value goes only to the hosts you name, never onto a
+            machine's disk.
+          </Empty>
+        ) : !shown || shown.length === 0 ? (
+          <Empty title="No secret matches">
+            <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
+              Clear filter
+            </Button>
+          </Empty>
+        ) : (
+          <Table className={TABLE.fixed}>
+            <TableHeader>
+              <TableRow className={TABLE.headRow}>
+                <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+                <SortHead
+                  label="Delivered to"
+                  column="delivery"
+                  style={share(110)}
+                  {...sortProps}
+                />
+                <SortHead
+                  label="Updated"
+                  column="updated"
+                  className="hidden md:table-cell"
+                  style={share(45)}
+                  {...sortProps}
+                />
+                <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((s) => (
+                <TableRow key={s.id} className={TABLE.row}>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'font-mono font-medium')}
+                  >
+                    <span title={s.name}>{s.name}</span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}
+                  >
+                    <span title={deliveredTo(s)}>{deliveredTo(s)}</span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      TABLE.cell,
+                      TABLE.clip,
+                      'hidden text-muted-foreground md:table-cell',
+                    )}
+                  >
+                    <Time iso={s.updatedAt} />
+                  </TableCell>
+                  <TableCell className={TABLE.cell}>
+                    <RowActions name={s.name}>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => setDeleting(s)}
                       >
-                        <span title={s.name}>{s.name}</span>
-                      </TableCell>
-                      <TableCell
-                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}
-                      >
-                        <span title={deliveredTo(s)}>{deliveredTo(s)}</span>
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE.cell,
-                          TABLE.clip,
-                          'hidden text-muted-foreground md:table-cell',
-                        )}
-                      >
-                        <Time iso={s.updatedAt} />
-                      </TableCell>
-                      <TableCell className={TABLE.cell}>
-                        <RowActions name={s.name}>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setDeleting(s)}
-                          >
-                            Delete…
-                          </DropdownMenuItem>
-                        </RowActions>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow className={TABLE.headRow}>
-                    <TableCell className={TABLE.foot}>
-                      {countOf(shown.length, secrets.data.length, 'secret')}
-                    </TableCell>
-                    <TableCell className={TABLE.foot} />
-                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                    <TableCell className={TABLE.foot} />
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            )}
-          </Panel>
-        </Block>
-      </Blocks>
+                        Delete…
+                      </DropdownMenuItem>
+                    </RowActions>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow className={TABLE.headRow}>
+                <TableCell className={TABLE.foot}>
+                  {countOf(shown.length, secrets.data.length, 'secret')}
+                </TableCell>
+                <TableCell className={TABLE.foot} />
+                <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                <TableCell className={TABLE.foot} />
+              </TableRow>
+            </TableFooter>
+          </Table>
+        )}
+        </Tile>
+      </Tiles>
 
       <CreateSecretDialog
         org={org}

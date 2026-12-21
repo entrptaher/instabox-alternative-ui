@@ -4,15 +4,12 @@ import { ArrowUpRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
-  Block,
-  Blocks,
   Empty,
   ErrorNote,
   FilterInput,
   Loading,
   Page,
   PageHeader,
-  Panel,
   Resources,
   RowActions,
   RowButton,
@@ -26,6 +23,8 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
+import { Tile, Tiles, useTiles } from '#/components/tiles'
+import type { TileSpec } from '#/components/tiles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -72,8 +71,14 @@ export const Route = createFileRoute('/_app/snapshots')({
   component: SnapshotsPage,
 })
 
+// One tile: the user's snapshots, or the templates, over the frame's width.
+const TILES = [
+  { id: 'snapshots', title: 'Snapshots', size: 'fill' },
+] as const satisfies ReadonlyArray<TileSpec>
+
 function SnapshotsPage() {
   const { view = 'yours' } = Route.useSearch()
+  const tiles = useTiles('snapshots', TILES)
   const navigate = Route.useNavigate()
   const [query, setQuery] = useState('')
 
@@ -103,15 +108,15 @@ function SnapshotsPage() {
           <ToggleGroupItem value="templates">Templates</ToggleGroupItem>
         </ToggleGroup>
       </Toolbar>
-      <Blocks fill>
-        <Block>
+      <Tiles tiles={tiles}>
+        <Tile id="snapshots">
           {view === 'templates' ? (
             <TemplatesPanel query={query} onClear={() => setQuery('')} />
           ) : (
             <SnapshotsPanel query={query} onClear={() => setQuery('')} />
           )}
-        </Block>
-      </Blocks>
+        </Tile>
+      </Tiles>
     </Page>
   )
 }
@@ -153,7 +158,7 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
   })
 
   return (
-    <Panel>
+    <>
       {snapshots.isPending ? (
         <Loading />
       ) : snapshots.isError ? (
@@ -217,7 +222,7 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
         </Table>
       )}
       <DeleteSnapshot snapshot={deleting} onClose={() => setDeleting(null)} />
-    </Panel>
+    </>
   )
 }
 
@@ -380,7 +385,7 @@ function TemplatesPanel({ query, onClear }: { query: string; onClear: () => void
   })
 
   return (
-    <Panel>
+    <>
       {templates.isPending ? (
         <Loading />
       ) : templates.isError ? (
@@ -486,6 +491,6 @@ function TemplatesPanel({ query, onClear }: { query: string; onClear: () => void
           </TableFooter>
         </Table>
       )}
-    </Panel>
+    </>
   )
 }

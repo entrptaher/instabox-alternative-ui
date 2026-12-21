@@ -3,9 +3,6 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { loadUsage } from '#/instabox/loaders'
 import { Fragment, useMemo, useState } from 'react'
 import {
-  Block,
-  Blocks,
-  Card,
   Empty,
   ErrorNote,
   Field,
@@ -16,14 +13,15 @@ import {
   Loading,
   Page,
   PageHeader,
-  Panel,
   SkeletonFields,
   SortHead,
   TABLE,
   Toolbar,
+  ToolbarEnd,
   share,
   useSort,
 } from '#/components/kit'
+import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -46,6 +44,7 @@ import { cn } from '#/lib/utils'
 import type { Schemas } from '#/instabox/client'
 import type { MachineUsage } from '#/instabox/queries'
 import type { FleetMachine } from '#/lib/fleet'
+import type { TileSpec } from '#/components/tiles'
 
 export const Route = createFileRoute('/_app/usage')({
   loader: loadUsage,
@@ -63,6 +62,13 @@ const monthOf = (iso: string) =>
     year: 'numeric',
     timeZone: 'UTC',
   })
+
+// The machines over 8 columns, beside the month's cost and the limits over 4.
+const TILES = [
+  { id: 'machines', title: 'Machines', size: 'fill', span: 8 },
+  { id: 'cost', title: 'Cost', size: 'fit', column: 1, span: 4 },
+  { id: 'limits', title: 'Limits', size: 'fit', column: 1, span: 4 },
+] as const satisfies ReadonlyArray<TileSpec>
 
 // Amounts under half a cent read as $0.00: they are left out.
 const shows = (amount: number) => amount >= 0.005
@@ -89,6 +95,7 @@ function UsagePage() {
   const options = useMemo(() => groupOptions(fleet), [fleet])
   // A grouping by a label no machine has any more falls back to none.
   const groupBy = options.some((o) => o.value === group) ? group : 'none'
+  const tiles = useTiles('usage', TILES)
 
   return (
     <Page>
@@ -100,9 +107,12 @@ function UsagePage() {
           onChange={(e) => setQuery(e.target.value)}
         />
         <GroupSelect options={options} value={groupBy} onChange={setGroup} />
+        <ToolbarEnd>
+          <TilesMenu tiles={tiles} />
+        </ToolbarEnd>
       </Toolbar>
-      <Blocks fill>
-        <Block span={8}>
+      <Tiles tiles={tiles}>
+        <Tile id="machines">
           <MachinesPanel
             orgId={org.id}
             query={query}
@@ -110,39 +120,29 @@ function UsagePage() {
             fleet={fleet}
             groupBy={groupBy}
           />
-        </Block>
-        {/* Where the blocks stack, the month comes first. */}
-        <Block span={4} className="@max-3xl/page:order-first">
+        </Tile>
+        <Tile
+          id="cost"
+          action={usage.data && !free && usage.data.cost && monthOf(usage.data.cost.periodStart)}
+        >
           {usage.isPending ? (
-            <>
-              <Card title="Cost">
-                <SkeletonFields rows={4} />
-              </Card>
-              <Card title="Limits">
-                <SkeletonFields rows={3} />
-              </Card>
-            </>
+            <SkeletonFields rows={4} />
           ) : usage.isError ? (
-            <Card title="Cost">
-              <ErrorNote error={usage.error} onRetry={() => usage.refetch()} />
-            </Card>
+            <ErrorNote error={usage.error} onRetry={() => usage.refetch()} />
           ) : (
-            <>
-              <Card
-                title="Cost"
-                action={
-                  !free && usage.data.cost && monthOf(usage.data.cost.periodStart)
-                }
-              >
-                <MonthFields usage={usage.data} free={free} />
-              </Card>
-              <Card title="Limits">
-                <LimitFields usage={usage.data} />
-              </Card>
-            </>
+            <MonthFields usage={usage.data} free={free} />
           )}
-        </Block>
-      </Blocks>
+        </Tile>
+        <Tile id="limits">
+          {usage.isPending ? (
+            <SkeletonFields rows={3} />
+          ) : usage.isError ? (
+            <ErrorNote error={usage.error} onRetry={() => usage.refetch()} />
+          ) : (
+            <LimitFields usage={usage.data} />
+          )}
+        </Tile>
+      </Tiles>
     </Page>
   )
 }
@@ -310,34 +310,20 @@ function MachinesPanel({
   }, [sorted, fleet, groupBy])
 
   if (usage.isPending)
-    return (
-      <Panel>
-        <Loading />
-      </Panel>
-    )
+    return <Loading />
   if (usage.isError)
-    return (
-      <Panel>
-        <ErrorNote error={usage.error} onRetry={() => usage.refetch()} />
-      </Panel>
-    )
+    return <ErrorNote error={usage.error} onRetry={() => usage.refetch()} />
 
   const { machines, total } = usage.data
   if (machines.length === 0)
-    return (
-      <Panel>
-        <Empty title="No machines">No machine has run this month.</Empty>
-      </Panel>
-    )
+    return <Empty title="No machines">No machine has run this month.</Empty>
   if (!sorted || sorted.length === 0)
     return (
-      <Panel>
-        <Empty title="No machine matches">
-          <Button variant="outline" className="mt-3" onClick={onClear}>
-            Clear filters
-          </Button>
-        </Empty>
-      </Panel>
+      <Empty title="No machine matches">
+        <Button variant="outline" className="mt-3" onClick={onClear}>
+          Clear filters
+        </Button>
+      </Empty>
     )
 
   const sum = (rows: Array<MachineUsage>, key: keyof typeof USAGE_SORT) =>
@@ -351,98 +337,96 @@ function MachinesPanel({
         : `${machines.length} machines`
 
   return (
-    <Panel>
-      <Table className={TABLE.fixed}>
-        <TableHeader>
-          <TableRow className={TABLE.headRow}>
-            <SortHead label="Machine" column="name" style={share(70)} {...sortProps} />
-            <SortHead
-              label="Run time"
-              column="runtime"
-              numeric
-              className={SECONDARY}
-              style={share(40)}
-              {...sortProps}
-            />
-            <SortHead
-              label="Compute"
-              column="compute"
-              numeric
-              className={SECONDARY}
-              style={share(40)}
-              {...sortProps}
-            />
-            <SortHead
-              label="Disk"
-              column="disk"
-              numeric
-              className={SECONDARY}
-              style={share(40)}
-              {...sortProps}
-            />
-            <SortHead
-              label="Egress"
-              column="egress"
-              numeric
-              className={SECONDARY}
-              style={share(40)}
-              {...sortProps}
-            />
-            <SortHead label="Cost" column="cost" numeric style={share(40)} {...sortProps} />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {groups.map((g) => {
-            const open = !folded.has(g.key)
-            // Without a grouping the live machines need no group row.
-            const headed = g.key !== 'all'
-            return (
-              <Fragment key={g.key}>
-                {headed && (
-                  <TableRow className={TABLE.groupRow}>
-                    <TableCell className={TABLE.groupCell}>
-                      <GroupToggle
-                        open={open}
-                        onToggle={() => toggle(g.key)}
-                        label={g.label}
-                        count={g.rows.length}
-                      />
+    <Table className={TABLE.fixed}>
+      <TableHeader>
+        <TableRow className={TABLE.headRow}>
+          <SortHead label="Machine" column="name" style={share(70)} {...sortProps} />
+          <SortHead
+            label="Run time"
+            column="runtime"
+            numeric
+            className={SECONDARY}
+            style={share(40)}
+            {...sortProps}
+          />
+          <SortHead
+            label="Compute"
+            column="compute"
+            numeric
+            className={SECONDARY}
+            style={share(40)}
+            {...sortProps}
+          />
+          <SortHead
+            label="Disk"
+            column="disk"
+            numeric
+            className={SECONDARY}
+            style={share(40)}
+            {...sortProps}
+          />
+          <SortHead
+            label="Egress"
+            column="egress"
+            numeric
+            className={SECONDARY}
+            style={share(40)}
+            {...sortProps}
+          />
+          <SortHead label="Cost" column="cost" numeric style={share(40)} {...sortProps} />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {groups.map((g) => {
+          const open = !folded.has(g.key)
+          // Without a grouping the live machines need no group row.
+          const headed = g.key !== 'all'
+          return (
+            <Fragment key={g.key}>
+              {headed && (
+                <TableRow className={TABLE.groupRow}>
+                  <TableCell className={TABLE.groupCell}>
+                    <GroupToggle
+                      open={open}
+                      onToggle={() => toggle(g.key)}
+                      label={g.label}
+                      count={g.rows.length}
+                    />
+                  </TableCell>
+                  {SUMS.map(([key, format]) => (
+                    <TableCell
+                      key={key}
+                      className={cn(
+                        TABLE.groupCell,
+                        TABLE.num,
+                        'text-muted-foreground',
+                        key !== 'cost' && SECONDARY,
+                      )}
+                    >
+                      {format(sum(g.rows, key))}
                     </TableCell>
-                    {SUMS.map(([key, format]) => (
-                      <TableCell
-                        key={key}
-                        className={cn(
-                          TABLE.groupCell,
-                          TABLE.num,
-                          'text-muted-foreground',
-                          key !== 'cost' && SECONDARY,
-                        )}
-                      >
-                        {format(sum(g.rows, key))}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                )}
-                {open && g.rows.map((m) => <MachineRow key={m.id} usage={m} />)}
-              </Fragment>
-            )
-          })}
-        </TableBody>
-        <TableFooter>
-          <TableRow className={TABLE.headRow}>
-            <TableCell className={cn(TABLE.foot, TABLE.clip)}>{count}</TableCell>
-            {SUMS.map(([key, format]) => (
-              <TableCell
-                key={key}
-                className={cn(TABLE.foot, TABLE.num, key !== 'cost' && SECONDARY)}
-              >
-                {format(sum(sorted, key))}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableFooter>
-      </Table>
-    </Panel>
+                  ))}
+                </TableRow>
+              )}
+              {open && g.rows.map((m) => <MachineRow key={m.id} usage={m} />)}
+            </Fragment>
+          )
+        })}
+      </TableBody>
+      <TableFooter>
+        <TableRow className={TABLE.headRow}>
+          <TableCell className={cn(TABLE.foot, TABLE.clip)}>{count}</TableCell>
+          {SUMS.map(([key, format]) => (
+            <TableCell
+              key={key}
+              className={cn(TABLE.foot, TABLE.num, key !== 'cost' && SECONDARY)}
+            >
+              {format(sum(sorted, key))}
+            </TableCell>
+          ))}
+        </TableRow>
+      </TableFooter>
+    </Table>
   )
 }
 

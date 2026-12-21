@@ -14,6 +14,7 @@ import {
   usePrefs,
 } from '#/lib/prefs'
 import { markHydrated } from '#/lib/hydration'
+import { LayoutsProvider, loadLayouts } from '#/lib/layouts'
 import type { QueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import appCss from '../styles.css?url'
@@ -21,7 +22,11 @@ import appCss from '../styles.css?url'
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // The preferences of the request's cookie on the server, the current ones
   // in the browser: every loader and the <html> element render with them.
-  beforeLoad: async () => ({ prefs: await loadPrefs() }),
+  // The same for the arrangements of the pages' tiles.
+  beforeLoad: async () => {
+    const [prefs, layouts] = await Promise.all([loadPrefs(), loadLayouts()])
+    return { prefs, layouts }
+  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -41,7 +46,9 @@ function RootDocument({ children }: { children: ReactNode }) {
   const context = Route.useRouteContext()
   return (
     <PrefsProvider value={context.prefs ?? DEFAULT_PREFS}>
-      <Html>{children}</Html>
+      <LayoutsProvider value={context.layouts ?? {}}>
+        <Html>{children}</Html>
+      </LayoutsProvider>
     </PrefsProvider>
   )
 }
@@ -51,12 +58,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 function Html({ children }: { children: ReactNode }) {
   const prefs = usePrefs()
   return (
-    <html
-      lang="en"
-      // The current CSS's `dark:` variant reads this class.
-      className={prefs.theme === 'dark' ? 'dark' : undefined}
-      {...htmlAttrs(prefs)}
-    >
+    <html lang="en" {...htmlAttrs(prefs)}>
       <head>
         <HeadContent />
       </head>

@@ -5,8 +5,6 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
-  Block,
-  Blocks,
   CopyButton,
   Empty,
   ErrorNote,
@@ -14,7 +12,6 @@ import {
   Loading,
   Page,
   PageHeader,
-  Panel,
   RowActions,
   Spinner,
   TABLE,
@@ -26,6 +23,8 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
+import { Tile, Tiles, useTiles } from '#/components/tiles'
+import type { TileSpec } from '#/components/tiles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -87,7 +86,13 @@ const ALL_SCOPES: Array<Schemas['APIKeyScope']> = [
   'images:delete',
 ]
 
+// One tile: the keys over the frame's width.
+const TILES = [
+  { id: 'keys', title: 'API keys', size: 'fill' },
+] as const satisfies ReadonlyArray<TileSpec>
+
 function KeysPage() {
+  const tiles = useTiles('keys', TILES)
   const { org } = useDashboard()
   const keys = useQuery(keysQuery(org.id))
   const [creating, setCreating] = useState(false)
@@ -116,131 +121,129 @@ function KeysPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Blocks fill>
-        <Block>
-          <Panel>
-            {keys.isPending ? (
-              <Loading />
-            ) : keys.isError ? (
-              <ErrorNote error={keys.error} onRetry={() => keys.refetch()} />
-            ) : keys.data.length === 0 ? (
-              <Empty title="No API keys">
-                A key lets a program use this workspace through the API.
-              </Empty>
-            ) : !shown || shown.length === 0 ? (
-              <Empty title="No key matches">
-                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                  Clear filter
-                </Button>
-              </Empty>
-            ) : (
-              <Table className={TABLE.fixed}>
-                <TableHeader>
-                  <TableRow className={TABLE.headRow}>
-                    <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
-                    <SortHead label="Key" column="key" style={share(45)} {...sortProps} />
-                    <SortHead
-                      label="Scopes"
-                      column="scopes"
-                      className="hidden lg:table-cell"
-                      style={share(110)}
-                      {...sortProps}
-                    />
-                    <SortHead
-                      label="Last used"
-                      column="used"
-                      className="hidden md:table-cell"
-                      style={share(45)}
-                      {...sortProps}
-                    />
-                    <SortHead
-                      label="Expires"
-                      column="expires"
-                      className="hidden md:table-cell"
-                      style={share(45)}
-                      {...sortProps}
-                    />
-                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((k) => (
-                    <TableRow key={k.id} className={TABLE.row}>
-                      <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                        <span title={k.name}>{k.name}</span>
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE.cell,
-                          TABLE.clip,
-                          'font-mono text-muted-foreground',
-                        )}
+      <Tiles tiles={tiles}>
+        <Tile id="keys">
+        {keys.isPending ? (
+          <Loading />
+        ) : keys.isError ? (
+          <ErrorNote error={keys.error} onRetry={() => keys.refetch()} />
+        ) : keys.data.length === 0 ? (
+          <Empty title="No API keys">
+            A key lets a program use this workspace through the API.
+          </Empty>
+        ) : !shown || shown.length === 0 ? (
+          <Empty title="No key matches">
+            <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
+              Clear filter
+            </Button>
+          </Empty>
+        ) : (
+          <Table className={TABLE.fixed}>
+            <TableHeader>
+              <TableRow className={TABLE.headRow}>
+                <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+                <SortHead label="Key" column="key" style={share(45)} {...sortProps} />
+                <SortHead
+                  label="Scopes"
+                  column="scopes"
+                  className="hidden lg:table-cell"
+                  style={share(110)}
+                  {...sortProps}
+                />
+                <SortHead
+                  label="Last used"
+                  column="used"
+                  className="hidden md:table-cell"
+                  style={share(45)}
+                  {...sortProps}
+                />
+                <SortHead
+                  label="Expires"
+                  column="expires"
+                  className="hidden md:table-cell"
+                  style={share(45)}
+                  {...sortProps}
+                />
+                <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((k) => (
+                <TableRow key={k.id} className={TABLE.row}>
+                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
+                    <span title={k.name}>{k.name}</span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      TABLE.cell,
+                      TABLE.clip,
+                      'font-mono text-muted-foreground',
+                    )}
+                  >
+                    {k.prefix}…
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      TABLE.cell,
+                      TABLE.clip,
+                      'hidden text-muted-foreground lg:table-cell',
+                    )}
+                  >
+                    <span title={k.scopes.join(', ')}>{k.scopes.join(', ')}</span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      TABLE.cell,
+                      TABLE.clip,
+                      'hidden text-muted-foreground md:table-cell',
+                    )}
+                  >
+                    <TimeOrNever iso={k.lastUsedAt} />
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      TABLE.cell,
+                      TABLE.clip,
+                      'hidden text-muted-foreground md:table-cell',
+                    )}
+                  >
+                    {k.expiresAt && Date.parse(k.expiresAt) < renderNow() ? (
+                      'Expired'
+                    ) : (
+                      <TimeOrNever iso={k.expiresAt} />
+                    )}
+                  </TableCell>
+                  <TableCell className={TABLE.cell}>
+                    <RowActions name={k.name}>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => setRevoking(k)}
                       >
-                        {k.prefix}…
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE.cell,
-                          TABLE.clip,
-                          'hidden text-muted-foreground lg:table-cell',
-                        )}
-                      >
-                        <span title={k.scopes.join(', ')}>{k.scopes.join(', ')}</span>
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE.cell,
-                          TABLE.clip,
-                          'hidden text-muted-foreground md:table-cell',
-                        )}
-                      >
-                        <TimeOrNever iso={k.lastUsedAt} />
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          TABLE.cell,
-                          TABLE.clip,
-                          'hidden text-muted-foreground md:table-cell',
-                        )}
-                      >
-                        {k.expiresAt && Date.parse(k.expiresAt) < renderNow() ? (
-                          'Expired'
-                        ) : (
-                          <TimeOrNever iso={k.expiresAt} />
-                        )}
-                      </TableCell>
-                      <TableCell className={TABLE.cell}>
-                        <RowActions name={k.name}>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setRevoking(k)}
-                          >
-                            Revoke…
-                          </DropdownMenuItem>
-                        </RowActions>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow className={TABLE.headRow}>
-                    <TableCell className={TABLE.foot}>
-                      {countOf(shown.length, keys.data.length, 'key')}
-                    </TableCell>
-                    <TableCell className={TABLE.foot} />
-                    <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
-                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                    <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                    <TableCell className={TABLE.foot} />
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            )}
-          </Panel>
-        </Block>
-      </Blocks>
+                        Revoke…
+                      </DropdownMenuItem>
+                    </RowActions>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow className={TABLE.headRow}>
+                <TableCell className={TABLE.foot}>
+                  {countOf(shown.length, keys.data.length, 'key')}
+                </TableCell>
+                <TableCell className={TABLE.foot} />
+                <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
+                <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                <TableCell className={TABLE.foot} />
+              </TableRow>
+            </TableFooter>
+          </Table>
+        )}
+        </Tile>
+      </Tiles>
 
       <CreateKeyDialog org={org} open={creating} onOpenChange={setCreating} />
       <RevokeKeyDialog
