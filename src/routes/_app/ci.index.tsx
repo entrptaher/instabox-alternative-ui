@@ -154,7 +154,7 @@ const TILES = [
   { id: 'volume', title: 'Jobs over time', size: 'fit', band: 1, column: 0, span: 4 },
   { id: 'failures', title: 'Failure rate', size: 'fit', band: 1, column: 1, span: 4 },
   { id: 'waits', title: 'Where the wait goes', size: 'fit', band: 1, column: 2, span: 4 },
-  { id: 'history', title: 'Job history', size: 'fill', band: 2 },
+  { id: 'history', title: 'Job history', size: 'fill', band: 2, main: true },
   { id: 'sizes', title: 'Sizes', size: 'fit', band: 3, column: 0, span: 6 },
   { id: 'github', title: 'GitHub', size: 'fit', band: 3, column: 1, span: 6 },
 ] as const satisfies ReadonlyArray<TileSpec>

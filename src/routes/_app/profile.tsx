@@ -66,7 +66,7 @@ export const Route = createFileRoute('/_app/profile')({
 const TILES = [
   { id: 'account', title: 'Account', size: 'fit', span: 6 },
   { id: 'discord', title: 'Discord', size: 'fit', span: 6 },
-  { id: 'sessions', title: 'Sign-in sessions', size: 'fit', column: 1, span: 6 },
+  { id: 'sessions', title: 'Sign-in sessions', size: 'fit', column: 1, span: 6, grow: true },
 ] as const satisfies ReadonlyArray<TileSpec>
 
 function ProfilePage() {

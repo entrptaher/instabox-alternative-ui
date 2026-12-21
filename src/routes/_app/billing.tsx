@@ -59,7 +59,7 @@ const TILES = [
   { id: 'plan', title: 'Plan', size: 'fit', span: 6 },
   { id: 'credits', title: 'Credits and card', size: 'fit', span: 6 },
   { id: 'starts', title: 'Starts', size: 'fit', span: 6 },
-  { id: 'month', title: 'This month', size: 'fit', column: 1, span: 6 },
+  { id: 'month', title: 'This month', size: 'fit', column: 1, span: 6, main: true },
   { id: 'spending', title: 'Spending', size: 'fit', column: 1, span: 6 },
   { id: 'alerts', title: 'Alerts', size: 'fit', column: 1, span: 6 },
 ] as const satisfies ReadonlyArray<TileSpec>

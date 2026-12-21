@@ -260,8 +260,8 @@ const TOPICS: Record<PaneColumns, Array<Array<TileId>>> = {
     ['ports', 'autopause', 'network', 'resources', 'delete'],
   ],
   2: [
-    ['problems', 'details', 'labels', 'integrations', 'disk', 'snapshots'],
-    ['activity', 'processes', 'ports', 'autopause', 'network', 'resources', 'delete'],
+    ['problems', 'details', 'labels', 'integrations', 'disk', 'resources', 'snapshots'],
+    ['activity', 'processes', 'ports', 'autopause', 'network', 'delete'],
   ],
   1: [ORDER],
 }

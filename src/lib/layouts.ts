@@ -57,7 +57,7 @@ export interface TileSpec {
   /**
    * The tile can use more room (a table, a list, a chart): where the columns
    * of a band end on one line, a growing tile takes the room that is left in
-   * its column. Without one, the column's last tile takes it.
+   * its column. Without one, the column's cards share it.
    */
   grow?: boolean
   /** The page's main thing: what Zen shows. Without one, the first tile. */
@@ -863,8 +863,17 @@ export function packBands(base: Layout, specs: ReadonlyArray<TileSpec>, heights:
       .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
     const assigned = balance(ids, heights, band.columns.map(() => 0), allowed)
     const places = new Map(band.columns.flatMap((c) => c.tiles.map((t) => [t.id, t] as const)))
-    for (const i of allowed) band.columns[i].tiles = []
-    for (const id of ids) band.columns[assigned[id]].tiles.push({ ...places.get(id)!, join: undefined, share: undefined })
+    const lists = new Map(allowed.map((i) => [i, ids.filter((id) => assigned[id] === i)]))
+    // Columns of one width change places so that the page's first tiles read first, at the left.
+    for (const span of new Set(allowed.map((i) => band.columns[i].span))) {
+      const same = allowed.filter((i) => band.columns[i].span === span)
+      const sorted = same
+        .map((i) => lists.get(i)!)
+        .sort((x, y) => (order.get(x[0] ?? '') ?? 99) - (order.get(y[0] ?? '') ?? 99))
+      same.forEach((i, k) => lists.set(i, sorted[k]))
+    }
+    for (const i of allowed)
+      band.columns[i].tiles = lists.get(i)!.map((id) => ({ ...places.get(id)!, join: undefined, share: undefined }))
   }
   tidyUp(next)
   return next

@@ -13,7 +13,7 @@ import {
 import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
-import { parseLayouts, storeLayout } from '#/lib/layouts'
+import { isArrangement, parseLayouts, storeMany } from '#/lib/layouts'
 import { DEFAULT_PREFS, setPrefs, usePrefs } from '#/lib/prefs'
 import {
   ANSI,
@@ -134,6 +134,18 @@ function PreferencesPage() {
                 ['absolute', 'Date and time'],
               ]}
               onChange={(time) => change({ time })}
+            />
+            <Choice
+              id="pref-layout"
+              label="Tile layout"
+              hint="For every page without a layout of its own. A page's Layout menu picks another for that page, and Zen."
+              value={prefs.layout}
+              options={[
+                ['bento', 'Bento'],
+                ['columns', 'Columns'],
+                ['tabbed', 'Tabbed'],
+              ]}
+              onChange={(layout) => change({ layout })}
             />
           </SettingRows>
         </Tile>
@@ -345,12 +357,26 @@ function Choice<V extends string>({
   )
 }
 
+/**
+ * The pages with a layout of their own: an arrangement, a preset, or folded
+ * and hidden tiles. The machine's Overview counts once for its three widths.
+ */
+function ownLayouts(stored: Readonly<Record<string, string>>) {
+  const pages = new Set<string>()
+  for (const [key, value] of Object.entries(stored)) {
+    if (key.startsWith('preset')) pages.add(key.slice(6))
+    else if (key.endsWith('flags')) pages.add(key.slice(0, -5))
+    else if (isArrangement(value)) pages.add(key.replace(/^overview\d$/, 'overview'))
+  }
+  return pages.size
+}
+
 /** "Reset the layout of every page" and "Reset to the defaults", each off when there is nothing to reset. */
 function ResetRows({ prefs }: { prefs: Prefs }) {
   // The arrangements the server rendered with; the browser's own after the first render.
   const rendered = useRouteContext({ from: '__root__' }).layouts
-  const [changed, setChanged] = useState(() => Object.keys(rendered ?? {}).length)
-  useEffect(() => setChanged(Object.keys(parseLayouts(document.cookie)).length), [])
+  const [changed, setChanged] = useState(() => ownLayouts(rendered ?? {}))
+  useEffect(() => setChanged(ownLayouts(parseLayouts(document.cookie))), [])
   const defaults = defaultsFor(prefs)
   const atDefaults = JSON.stringify(defaults) === JSON.stringify(prefs)
   return (
@@ -367,8 +393,8 @@ function ResetRows({ prefs }: { prefs: Prefs }) {
           variant="outline"
           disabled={!changed}
           onClick={() => {
-            for (const page of Object.keys(parseLayouts(document.cookie)))
-              storeLayout(page, null, [])
+            const stored = parseLayouts(document.cookie)
+            storeMany(Object.fromEntries(Object.keys(stored).map((key) => [key, null])))
             setChanged(0)
           }}
         >

@@ -96,10 +96,10 @@ export const Route = createFileRoute('/_app/settings')({
 // the access others have and the exports at the right; deleting it last.
 const TILES = [
   { id: 'workspace', title: 'Workspace', size: 'fit', span: 6 },
-  { id: 'apps', title: 'OAuth apps', size: 'fit', span: 6 },
-  { id: 'identities', title: 'Machine identities', size: 'fit', span: 6 },
+  { id: 'apps', title: 'OAuth apps', size: 'fit', span: 6, grow: true },
+  { id: 'identities', title: 'Machine identities', size: 'fit', span: 6, grow: true },
   { id: 'code', title: 'Invite code', size: 'fit', column: 1, span: 6 },
-  { id: 'grants', title: 'Apps with access', size: 'fit', column: 1, span: 6 },
+  { id: 'grants', title: 'Apps with access', size: 'fit', column: 1, span: 6, grow: true },
   { id: 'exports', title: 'Exports', size: 'fit', column: 1, span: 6 },
   { id: 'delete', title: 'Delete the workspace', size: 'fit', band: 1 },
 ] as const satisfies ReadonlyArray<TileSpec>

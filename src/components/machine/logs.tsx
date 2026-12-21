@@ -33,7 +33,7 @@ import type { Machine, Operation } from '#/instabox/client'
 /** The operations over 5 columns, the console beside them over 7. */
 export const LOGS_TILES = [
   { id: 'operations', title: 'Operations', size: 'fill', span: 5 },
-  { id: 'console', title: 'Console', size: 'fill', column: 1, span: 7 },
+  { id: 'console', title: 'Console', size: 'fill', column: 1, span: 7, main: true },
 ] as const satisfies ReadonlyArray<TileSpec>
 
 // The console follows new output only while the reader is this close to its end.

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ChevronLeft, Ellipsis, Play, Save } from 'lucide-react'
+import { ChevronLeft, Ellipsis, LogOut, Play, Save } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Empty, ErrorNote, Loading, Spinner, StateDot, TITLE } from '#/components/kit'
 import {
@@ -23,6 +23,7 @@ import { MachineSwitcher } from '#/components/machine/switcher'
 import { DesktopView } from '#/components/machine/desktop-view'
 import { TerminalDock } from '#/components/machine/terminal-dock-client'
 import { TilesMenu, useTiles } from '#/components/tiles'
+import { DockZen, ZenEmpty, useZenPreset } from '#/components/machine/zen'
 import { Button } from '#/components/ui/button'
 import {
   DropdownMenu,
@@ -107,11 +108,13 @@ function MachinePage() {
   const list =
     !machines.data ||
     machines.data.filter((m) => m.orgId === orgId && m.state !== 'deleted').length > 1
+  const zen = useZenPreset()
 
   return (
     // 3.5rem: the top bar of the shell below md. From md up it fills the app window.
     <div className="flex h-[calc(100dvh-3.5rem)] md:h-full">
-      {list && <MachineSwitcher currentId={id} orgId={orgId} tab={current} />}
+      {/* Zen: the terminal or the desktop alone, without the list. */}
+      {list && !zen && <MachineSwitcher currentId={id} orgId={orgId} tab={current} />}
       {/* `group/pane`: a full-size terminal hides the views (see TerminalDock). */}
       <section className="group/pane flex min-w-0 flex-1 flex-col">
         {machine.data && !gone ? (
@@ -264,23 +267,66 @@ function MachineWorkspace({
   const content = useRef<HTMLDivElement>(null)
   const columns = usePaneColumns(useWidth(content))
   const overview = useOverviewTiles(machine, columns)
-  const files = useTiles('machinefiles', FILES_TILES)
-  const logs = useTiles('machinelogs', LOGS_TILES)
+  // The machine's Zen belongs to the page (the Overview's preset): the views below follow it.
+  const files = useTiles('machinefiles', FILES_TILES, { shell: false })
+  const logs = useTiles('machinelogs', LOGS_TILES, { shell: false })
   const tiles = view === 'files' ? files : view === 'logs' ? logs : overview
+  // Zen: the machine's header, then the desktop or the terminal at full size.
+  const zen = overview.preset === 'zen'
+  const zenDesktop = zen && view === 'desktop'
+  const zenMenu = (
+    <TilesMenu
+      tiles={overview}
+      zenItems={
+        <>
+          <DropdownMenuItem disabled={!zenDesktop} onSelect={() => show('overview')}>
+            Terminal
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={zenDesktop} onSelect={() => show('desktop')}>
+            Desktop
+          </DropdownMenuItem>
+        </>
+      }
+    />
+  )
 
   return (
     <>
-      <MachineHeader machine={machine} list={list} />
+      <MachineHeader
+        machine={machine}
+        list={list}
+        extra={
+          zen && (
+            <>
+              <Button variant="outline" onClick={() => overview.setPreset(overview.zenFrom)}>
+                <LogOut aria-hidden />
+                Leave Zen
+              </Button>
+              {zenMenu}
+            </>
+          )
+        }
+      />
+      {zen && <DockZen active={!zenDesktop && machine.state === 'running'} />}
 
       {/* The views and the terminal: a column, or a row when the terminal sits at the right (see TerminalDock). */}
-      <div className="flex min-h-0 flex-1 flex-col has-[>[data-side=left]]:flex-row has-[>[data-side=right]]:flex-row">
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col has-[>[data-side=left]]:flex-row has-[>[data-side=right]]:flex-row',
+          // Zen on the desktop: no terminal bar under it.
+          zenDesktop && '[&>[data-dock]]:hidden',
+        )}
+      >
         <ReadsProvider value={reads}>
         <Tabs
-          value={view}
+          value={zen && !zenDesktop ? 'overview' : view}
           onValueChange={(next) => isView(next) && show(next)}
-          className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 group-has-[[data-dock=full]]/pane:hidden"
+          className={cn(
+            'flex min-h-0 min-w-0 flex-1 flex-col gap-0 group-has-[[data-dock=full]]/pane:hidden',
+            zen && !zenDesktop && machine.state === 'running' && 'hidden',
+          )}
         >
-          <div className="flex h-10 flex-none border-b border-border px-4">
+          <div className={cn('flex h-10 flex-none border-b border-border px-4', zen && 'hidden')}>
             <div className="flex min-w-0 flex-1 items-stretch gap-2">
               {/* -mb-px and pb-1: the active tab's line covers the bar's border, inside the scroll box. */}
               <TabsList
@@ -295,7 +341,9 @@ function MachineWorkspace({
                 ))}
               </TabsList>
               <div className="ml-auto flex flex-none items-center">
-                {view !== 'desktop' && <TilesMenu tiles={tiles} />}
+                {view !== 'desktop' && (
+                  <TilesMenu tiles={tiles} onZen={tiles === overview ? undefined : () => overview.setPreset('zen')} />
+                )}
               </div>
             </div>
           </div>
@@ -306,8 +354,10 @@ function MachineWorkspace({
               className="@container/page flex min-h-0 w-full flex-1 flex-col [&_[data-slot=tiles]]:mt-0"
             >
               {/* Only the shown view is mounted. */}
-              <TabsContent value="overview" className="flex min-h-0 flex-col">
-                {view === 'overview' && (
+              <TabsContent value="overview" className="flex min-h-0 flex-1 flex-col">
+                {zen && !zenDesktop ? (
+                  <ZenEmpty machine={machine} />
+                ) : view === 'overview' && (
                   <Overview
                     machine={machine}
                     tiles={overview}
@@ -319,10 +369,10 @@ function MachineWorkspace({
                 {view === 'desktop' && <DesktopView machine={machine} />}
               </TabsContent>
               <TabsContent value="files" className="flex min-h-0 flex-col">
-                {view === 'files' && <FilesView machine={machine} tiles={files} />}
+                {view === 'files' && !zen && <FilesView machine={machine} tiles={files} />}
               </TabsContent>
               <TabsContent value="logs" className="flex min-h-0 flex-col">
-                {view === 'logs' && <LogsView machine={machine} tiles={logs} />}
+                {view === 'logs' && !zen && <LogsView machine={machine} tiles={logs} />}
               </TabsContent>
             </div>
           </div>
@@ -341,7 +391,7 @@ function MachineWorkspace({
  * copies and Delete in "More". Where the header is narrow, the buttons
  * after the first go into "More" too.
  */
-function MachineHeader({ machine, list }: { machine: Machine; list: boolean }) {
+function MachineHeader({ machine, list, extra }: { machine: Machine; list: boolean; extra?: ReactNode }) {
   const { run, busy } = useLifecycle(machine)
   const [dialog, setDialog] = useState<'snapshot' | 'fork' | 'delete' | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -365,6 +415,7 @@ function MachineHeader({ machine, list }: { machine: Machine; list: boolean }) {
             <StateDot machine={machine} pending={busy} className="flex-none text-muted-foreground" />
           </div>
           <div className="flex flex-none items-center gap-2">
+            {extra}
             {blocked && (
               <span className="hidden max-w-64 truncate text-xs text-muted-foreground @2xl/head:inline" title={blocked}>
                 {blocked}

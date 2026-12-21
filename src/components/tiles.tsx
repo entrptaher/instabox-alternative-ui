@@ -13,7 +13,8 @@
 // the height that is left in the window at most, so such a page does not
 // scroll as a whole. In a band of two columns or more every column ends on
 // one line: in each column the tile that can use the room (`fill`, or
-// `grow`: a table, a list, a chart) takes what is left, else its last tile.
+// `grow`: a table, a list, a chart) takes what is left; without one, its
+// cards share it.
 //
 //   const TILES = [
 //     { id: 'machines', title: 'Machines', size: 'fill', span: 8, main: true },
@@ -247,7 +248,7 @@ function rectsOf(root: HTMLElement | null) {
 /** While the tiles are measured, none grows: each shows its own height. */
 const MEASURING =
   '[data-slot=tiles][data-measuring] [data-band]{align-items:start!important}' +
-  '[data-slot=tiles][data-measuring] [data-tile],[data-slot=tiles][data-measuring] [data-row]{flex:none!important}'
+  '[data-slot=tiles][data-measuring] [data-tile],[data-slot=tiles][data-measuring] [data-tile-row]{flex:none!important}'
 
 /** The height of each tile at its own size (no tile grows for the moment of the measure). */
 export function measureNatural(root: HTMLElement): Heights {
@@ -422,7 +423,7 @@ export function useTiles(
     }
   }, [genericBento, encoded, packValue])
 
-  useZenShell(options.shell !== false && preset === 'zen', () => setPreset(zenFrom))
+  useZenShell(options.shell !== false, preset === 'zen', () => setPreset(zenFrom))
 
   const isDefault =
     !hasCustom && !stored && !flagsText && !focusValue && layout.hidden.length === 0 &&
@@ -452,13 +453,16 @@ export function useTiles(
   }
 }
 
+/** The Zen shells on the page now. */
+let zenShells = 0
+
 /**
  * Zen folds the navigation to its rail while it lasts, and Escape leaves it.
  * The fold goes through the sidebar's own control (it is stored, so a reload
  * in Zen renders the rail on the server); the navigation opens again when
  * Zen ends or the page closes.
  */
-function useZenShell(zen: boolean, leave: () => void) {
+function useZenShell(enabled: boolean, zen: boolean, leave: () => void) {
   let sidebar: ReturnType<typeof useSidebar> | null = null
   try {
     sidebar = useSidebar()
@@ -472,28 +476,33 @@ function useZenShell(zen: boolean, leave: () => void) {
 
   useEffect(() => {
     const s = sidebarRef.current
-    if (!s || s.isMobile) return
+    if (!enabled || !s || s.isMobile) return
     if (zen) {
+      zenShells++
       if (s.open) {
         storeValue('zennav', '1')
         s.setOpen(false)
       }
       return () => {
-        if (storedValue('zennav')) {
-          storeValue('zennav', null)
-          sidebarRef.current?.setOpen(true)
-        }
+        zenShells--
+        // A tick later: a Zen that mounts again at once (the next page in Zen) keeps the rail.
+        setTimeout(() => {
+          if (zenShells === 0 && storedValue('zennav')) {
+            storeValue('zennav', null)
+            sidebarRef.current?.setOpen(true)
+          }
+        }, 0)
       }
     }
     // Zen ended elsewhere (another page, a closed tab): the navigation opens again.
-    if (storedValue('zennav')) {
+    if (zenShells === 0 && storedValue('zennav')) {
       storeValue('zennav', null)
       s.setOpen(true)
     }
-  }, [zen])
+  }, [enabled, zen])
 
   useEffect(() => {
-    if (!zen) return
+    if (!enabled || !zen) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       const t = e.target instanceof Element ? e.target : null
@@ -504,7 +513,7 @@ function useZenShell(zen: boolean, leave: () => void) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [zen])
+  }, [enabled, zen])
 }
 
 /**
@@ -559,12 +568,12 @@ function measure(root: HTMLElement): Geometry {
     const rect = band.getBoundingClientRect()
     const columns = [...band.querySelectorAll<HTMLElement>(':scope > [data-column]')].map((column) => ({
       rect: column.getBoundingClientRect(),
-      rows: [...column.querySelectorAll<HTMLElement>(':scope > [data-tile], :scope > [data-row]')].map(
+      rows: [...column.querySelectorAll<HTMLElement>(':scope > [data-tile], :scope > [data-tile-row]')].map(
         (row): GeoRow =>
-          row.dataset.row !== undefined
+          row.dataset.tileRow !== undefined
             ? {
                 rect: row.getBoundingClientRect(),
-                groups: [...row.querySelectorAll<HTMLElement>(':scope > [data-group] > [data-tile]')].map(groupGeo),
+                groups: [...row.querySelectorAll<HTMLElement>(':scope > [data-tile-group] > [data-tile]')].map(groupGeo),
               }
             : { rect: row.getBoundingClientRect(), groups: [groupGeo(row)] },
       ),
@@ -794,7 +803,10 @@ function describe(m: Move, t: DropTarget) {
   }
   const columns = rest.bands[t.band].columns
   const rowName = (r: RowOf) => r.groups.map((g) => title(g.shown.id)).join(' and ')
-  const name = (c: number) => rowsOf(columns[c].tiles).map(rowName).join(' and ')
+  const name = (c: number) => {
+    const list = rowsOf(columns[c].tiles)
+    return list.length > 1 ? `the column of ${rowName(list[0])}` : list.length ? rowName(list[0]) : ''
+  }
   if (t.kind === 'column') {
     const left = t.at > 0 ? name(t.at - 1) : ''
     const right = t.at < columns.length ? name(t.at) : ''
@@ -943,8 +955,12 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   const bare = specs.length === 1
   /** Zen: one tile, with its head, that does not move. */
   const zen = preset === 'zen'
-  /** One card that takes the whole area: Tabbed and Zen. */
-  const whole = (preset === 'tabbed' || zen) && !bare
+  /**
+   * One card that takes the whole area: Tabbed (its height does not change
+   * from tab to tab), and Zen on a table. Zen on a short tile keeps its height.
+   */
+  const whole =
+    !bare && (preset === 'tabbed' || (zen && specs.find((s) => s.id === tiles.focus)?.size === 'fill'))
   const still = bare || zen
 
   // The move: by pointer (dnd-kit) or by keyboard.
@@ -1101,6 +1117,9 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   return (
     <DndContext
       sensors={sensors}
+      // The page scrolls only when the pointer is at its very edge: a drop place
+      // near the foot of the window stays where the pointer is.
+      autoScroll={{ threshold: { x: 0, y: 0.05 }, acceleration: 6 }}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragCancel={() => {
@@ -1168,8 +1187,9 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                 if (even) {
                   const fills = rows.flatMap((r, i) => (has(r, isFill) ? [i] : []))
                   const marked = rows.flatMap((r, i) => (has(r, grows) ? [i] : []))
-                  const last = rows.flatMap((r, i) => (open(r) ? [i] : [])).slice(-1)
-                  growing = new Set(fills.length ? fills : marked.length ? marked : last)
+                  // No tile that can use the room: its cards share it, so that none shows a long empty foot.
+                  const all = rows.flatMap((r, i) => (open(r) ? [i] : []))
+                  growing = new Set(fills.length ? fills : marked.length ? marked : all)
                 }
                 return (
                   <div
@@ -1185,7 +1205,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                       return (
                         <div
                           key={row.groups[0].tiles[0].id}
-                          data-row=""
+                          data-tile-row=""
                           className={cn(
                             'flex min-w-0 flex-col gap-6 @3xl/page:flex-row',
                             grow ? '@3xl/page:min-h-0 @3xl/page:flex-auto' : 'flex-none',
@@ -1194,7 +1214,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                           {row.groups.map((g, k) => (
                             <div
                               key={g.shown.id}
-                              data-group=""
+                              data-tile-group=""
                               style={{ '--share': shares[k] } as CSSProperties}
                               className="relative flex min-h-0 min-w-0 flex-col @3xl/page:flex-[var(--share)_1_0%]"
                             >
@@ -1465,6 +1485,7 @@ function CardView({
                   // Beside tools the value stays; alone, the controls take its place while pointed at.
                   !own.tools &&
                     !still &&
+                    !tabbed &&
                     '[@media(hover:hover)]:group-focus-within/head:opacity-0 [@media(hover:hover)]:group-hover/head:opacity-0',
                   folded && '[@media(hover:hover)]:opacity-0',
                 )}
@@ -1480,7 +1501,7 @@ function CardView({
                 narrow={narrow}
                 tabbed={tabbed}
                 tiles={tiles}
-                hasAction={Boolean(own.action) && !own.tools}
+                hasAction={Boolean(own.action) && !own.tools && !tabbed}
                 shown={Boolean(own.tools) || tabbed}
               />
             )}
@@ -1841,7 +1862,7 @@ function RowGutter({
       onPointerDown={(e) => {
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
-        const row = e.currentTarget.closest<HTMLElement>('[data-row]')!
+        const row = e.currentTarget.closest<HTMLElement>('[data-tile-row]')!
         start.current = { x: e.clientX, width: row.getBoundingClientRect().width, share: shares[gutter] }
         base.current = layout
         latest.current = layout
@@ -1912,7 +1933,7 @@ function BandEdge({
     const bandEl = el.parentElement!
     let min = MIN_BAND
     bandEl.querySelectorAll<HTMLElement>(':scope > [data-column]').forEach((col) => {
-      const units = [...col.querySelectorAll<HTMLElement>(':scope > [data-tile], :scope > [data-row]')]
+      const units = [...col.querySelectorAll<HTMLElement>(':scope > [data-tile], :scope > [data-tile-row]')]
       const fitHeight = units.reduce((s, u, i) => {
         const ids = [...u.querySelectorAll<HTMLElement>('[data-tile]'), u]
           .map((x) => x.dataset.tile)
