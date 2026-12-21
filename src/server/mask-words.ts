@@ -10,6 +10,8 @@ export const KEEP = new Set(
   list(`
   machine machines vm vms instance instances group groups cpu memory disk disks storage
   vault vaults support staff system
+  actions issue issues pull pulls tree blob commits compare workflows checks wiki services
+  zst tgz bz2 xz rar iso img qcow2 ndjson jsonl env ini conf cfg
   a an and the of for with to in on at by my our new old next last first api apis app
   apps web www site core build builds builder test tests testing e2e preview previews
   agent agents main master dev devs develop development prod production staging stage
@@ -197,3 +199,107 @@ export const WORDS = list(`
   clearwater greenfield
   thunderbird hummingbird brightwater
 `)
+
+// ---------------------------------------------------------------------------
+// Whole texts. A text that people wrote (a ticket, a description, an answer
+// of a webhook endpoint) is not masked word by word, which would read as
+// nonsense: it is replaced by one of these, of the same kind and about the
+// same length. They name no person, company or machine.
+
+/** Subjects of support tickets. */
+export const SUBJECTS = [
+  'Terminal disconnects after a few minutes',
+  'Snapshot stuck in pending',
+  'Machine does not resume after auto-pause',
+  'Question about the monthly invoice',
+  'Port preview returns 502',
+  'CI job waits a long time for a runner',
+  'Cannot open the desktop view',
+  'Disk almost full after a restore',
+  'Webhook deliveries fail with a timeout',
+  'Request for a larger machine size',
+  'SSH key not accepted on a new machine',
+  'Usage page shows a cost I do not expect',
+]
+
+/** Support messages: sentences of a customer, of the support team, and whole short replies. */
+export const MESSAGE_SENTENCES: Record<'user' | 'team' | 'short', ReadonlyArray<string>> = {
+  user: [
+    'Hi team, thanks for the quick help last time.',
+    'Since this morning the machine stops responding after a few minutes.',
+    'I restarted it twice and the problem came back each time.',
+    'The logs show nothing unusual before it happens.',
+    'Could you check whether something changed on the host?',
+    'It worked fine with the same setup last week.',
+    'We use it for our nightly build, so it blocks the team.',
+    'I attached the output of the last run.',
+    'Let me know if you need more details or access.',
+    'Is there a way to get a notification when this happens?',
+  ],
+  team: [
+    'Thanks for the report, we are looking into it now.',
+    'We found the cause on our side and rolled out a fix.',
+    'Could you try again and tell us if the problem is gone?',
+    'The host your machine ran on had a network issue this morning.',
+    'We moved the machine to a healthy host; no data was lost.',
+    'I am closing this ticket for now; reply to open it again.',
+  ],
+  short: ['Thanks!', 'Any update?', 'ok, fixed', 'Still happening.', 'Thanks, that worked.', 'Please close this.', 'Works now, thanks.'],
+}
+
+/** Descriptions, by what they describe. */
+export const DESCRIPTIONS: Record<'hook' | 'image' | 'other', ReadonlyArray<string>> = {
+  hook: [
+    'Alerts for the on-call channel',
+    'State changes for the build dashboard',
+    'Events for the internal status page',
+    'Notifications for the release team',
+    'Sync of machine events to the data warehouse',
+    'Machine errors to the incident tool',
+  ],
+  image: [
+    'Nightly image with the toolchain',
+    'Base image for preview machines',
+    'Clean image after the last upgrade',
+    'Image with the test databases loaded',
+    'Starting point for new team members',
+  ],
+  other: [
+    'Bot that posts build results to chat',
+    'Integration for the deploy pipeline',
+    'Internal tool for the support team',
+    'Reports for the weekly review',
+  ],
+}
+
+/** Answers of webhook endpoints that are plain text. */
+export const RESPONSES = [
+  'OK',
+  'accepted',
+  'Event received',
+  'queued for processing',
+  'Thanks, the event was stored',
+  'rate limit reached, retry later',
+  'invalid signature',
+  'service temporarily unavailable',
+]
+
+/**
+ * Invented URLs, by what the URL is for: `{co}` is an invented company with its
+ * domain ending, `{hex8}` … `{hex24}` keyed hex digits.
+ */
+export const URL_SHAPES: Record<string, ReadonlyArray<string>> = {
+  hook: [
+    'https://hooks.{co}/instabox',
+    'https://api.{co}/webhooks/instabox',
+    'https://{co}/api/hooks/{hex12}',
+    'https://events.{co}/v1/ingest/{hex16}',
+    'https://ops.{co}/integrations/instabox/{hex8}',
+    'https://hooks.{co}/services/{hex24}',
+  ],
+  callback: ['https://app.{co}/oauth/callback', 'https://{co}/auth/callback', 'https://login.{co}/callback/instabox'],
+  site: ['https://www.{co}', 'https://{co}', 'https://app.{co}'],
+  metadata: ['https://{co}/.well-known/oauth-client.json', 'https://app.{co}/oauth/client-metadata.json'],
+  file: ['https://files.{co}/exports/{hex16}.tar.zst', 'https://storage.{co}/backups/{hex12}.tar.zst'],
+  link: ['https://{co}/docs/{hex8}', 'https://www.{co}/notes/{hex8}', 'https://wiki.{co}/pages/{hex12}'],
+}

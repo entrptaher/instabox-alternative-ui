@@ -4,15 +4,19 @@
 //
 //   the frame holds bands, one under the other;
 //   a band holds columns side by side on the 12-column grid;
-//   a column holds tiles in a stack.
+//   a column holds rows in a stack;
+//   a row holds one to three cards side by side ("beside");
+//   a card holds one tile, or several tiles as its tabs.
 //
 // A tile is `fit` (as tall as its content) or `fill` (it takes the height that
-// is left and scrolls inside). A band that holds an open `fill` tile shares
-// the height that is left in the window, so such a page does not scroll as a
-// whole.
+// is left and scrolls inside). A band that holds an open `fill` tile takes
+// the height that is left in the window at most, so such a page does not
+// scroll as a whole. In a band of two columns or more every column ends on
+// one line: in each column the tile that can use the room (`fill`, or
+// `grow`: a table, a list, a chart) takes what is left, else its last tile.
 //
 //   const TILES = [
-//     { id: 'machines', title: 'Machines', size: 'fill', span: 8 },
+//     { id: 'machines', title: 'Machines', size: 'fill', span: 8, main: true },
 //     { id: 'cost', title: 'Cost', size: 'fit', column: 1, span: 4 },
 //   ] satisfies Array<TileSpec>
 //
@@ -23,20 +27,35 @@
 //     <Tile id="cost" action="December 2026"> fields </Tile>
 //   </Tiles>
 //
+// Presets, in the Layout menu (`TilesMenu`), stored for each page; the
+// default comes from Preferences (`prefs.layout`):
+//   - Bento: every tile, packed without holes (the columns of a band get
+//     tiles by their measured heights, the shortest column first).
+//   - Columns: the designed arrangement, also without holes.
+//   - Tabbed: every tile a tab of one card that takes the whole area.
+//   - Zen: the page's main tile (`main`) alone, the navigation folded to its
+//     rail; the others are one step away in the Layout menu; Escape leaves.
+//   - Custom: what the user arranged. A move or a new width makes it; a
+//     preset never deletes it; "Reset the layout" does.
+// Folded and hidden tiles are the same in every preset.
+//
 // The server renders plain grid markup in the stored arrangement (the
 // tables are in the HTML); the browser makes it move:
-//   - Move: drag a tile by its head. Over the middle of a column it goes
-//     before or after the tiles there; over the left or the right third of a
-//     column it makes a new column at that side; above, between or under the
-//     bands it makes a new band. A green line (or, for a new column, the
-//     outline of its place) shows where it lands before the drop.
+//   - Move: drag a tile by its head (a tab by its title). Over the left or
+//     the right part of a card it goes beside that card, in its row; over the
+//     top of a card it becomes one of its tabs; over the rest, above or under
+//     that row; over the outer edge of a column it makes a new column; above,
+//     between or under the bands it makes a new band. A green line or outline
+//     shows where it lands before the drop.
 //   - Size: drag the gutter between two columns (it snaps to the grid, at
-//     least 3 columns each), or the lower edge of a band with a `fill` tile.
-//   - Fold, Hide (the tile's "…" menu), "Add a tile" and "Reset the layout"
-//     (`TilesMenu` in the toolbar).
-//   - Keyboard: the title is focusable; Space picks the tile up, the arrows
-//     move it, Space drops it, Escape cancels. The arrows move a focused
-//     gutter or band edge. A screen reader hears each step.
+//     least 3 columns each), between two cards in a row, or the lower edge of
+//     a band with a `fill` tile.
+//   - Fold, Hide (the tile's "…" menu), "Add a tile", "Tidy" and "Reset the
+//     layout" (`TilesMenu` in the toolbar).
+//   - Keyboard: the title (or a tab) is focusable; Space picks the tile up,
+//     the arrows move it, Space drops it, Escape cancels. The arrows move
+//     between tabs, and move a focused gutter or band edge. A screen reader
+//     hears each step.
 // On a phone there is one column in the stored order; the tile's menu has
 // Move up and Move down. A page with one tile shows it without a head.
 import {
@@ -56,13 +75,15 @@ import {
   EyeOff,
   GripVertical,
   LayoutGrid,
+  LogOut,
   Plus,
   RotateCcw,
+  Sparkles,
+  SquareArrowOutDownLeft,
 } from 'lucide-react'
 import {
   Children,
   isValidElement,
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -77,51 +98,123 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { useSidebar } from '#/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
 import {
   COLS,
+  GAP_PX,
   MAX_BAND,
+  MAX_BESIDE,
   MIN_BAND,
+  MIN_SHARE,
+  MAX_SHARE,
   MIN_SPAN,
+  PRESETS,
+  applyPacking,
   canAddColumn,
+  canBeside,
+  defaultLayout,
   encodeLayout,
+  encodePacking,
+  flagSpecs,
+  flagsOf,
+  groupOf,
   hideTile,
-  isDefaultLayout,
+  isArrangement,
+  keysOf,
   locate,
+  mainOf,
   moveTile,
+  packBands,
+  parsePreset,
   readingOrder,
   resizeGutter,
+  resizeRow,
+  resolveLayout,
+  rowsOf,
+  selectTab,
   setBandHeight,
+  shape,
+  sharesOf,
   showTile,
+  spreadOf,
   stepTile,
-  storeLayout,
+  storeArrangement,
+  storeMany,
+  storeValue,
+  storedValue,
+  tabbedLayout,
+  tidyLayout,
   toggleFold,
   usePageLayout,
+  useStoredValue,
+  visibleIds,
+  withFlags,
+  without,
+  zenLayout,
 } from '#/lib/layouts'
+import { usePref } from '#/lib/prefs'
 import { cn } from '#/lib/utils'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject } from 'react'
-import type { DropTarget, Layout, TileSpec } from '#/lib/layouts'
+import type {
+  DropTarget,
+  GroupOf,
+  Heights,
+  Layout,
+  Preset,
+  RowOf,
+  TilePlace,
+  TileSpec,
+} from '#/lib/layouts'
 
 export type { TileSpec } from '#/lib/layouts'
 
 /** The gap of the grid, in px (`gap-6`). */
-const GAP = 24
+const GAP = GAP_PX
 /** The motion of tiles that make room. */
 const MOTION_MS = 150
+/** The narrowest a card beside another may be, in px. */
+const MIN_BESIDE_PX = 240
+/** How much better a packing must balance the columns to replace the one on screen. */
+const REPACK_PX = 96
 
 // ---------------------------------------------------------------------------
 // The state of a page's tiles, shared by `Tiles` and `TilesMenu`.
 
+export interface TilesOptions {
+  /** The page key of its preset, flags and Zen tile; by default the page's. The machine's Overview: `overview`. */
+  base?: string
+  /** The page's own Bento (the Overview packs from its tiles' heights); by default the bands of Columns, packed. */
+  packed?: Layout
+  /** The page's own Columns; by default the designed arrangement of its specs. */
+  columns?: Layout
+  /** The page keys of its arrangements made by hand, all removed by "Reset" (by default the page's). */
+  customPages?: Array<string>
+  /** Packs the page's own Bento again ("Tidy"). */
+  repack?: () => void
+  /** False: this handle does not fold the navigation in Zen nor listen for Escape (another one on the page does). */
+  shell?: boolean
+}
+
 export interface TilesHandle {
   page: string
   specs: ReadonlyArray<TileSpec>
+  /** The arrangement on the page, in its preset. */
   layout: Layout
+  /** Nothing to reset: no arrangement of its own, no preset chosen, no tile folded or hidden. */
   isDefault: boolean
-  /** Stores a new arrangement (null: the default) and says `message` to a screen reader. */
+  /**
+   * Stores a new arrangement (null: the default) and says `message` to a
+   * screen reader. A fold, a hide, a show or a tab keeps the preset; a move
+   * or a new size becomes Custom.
+   */
   commit: (next: Layout | null, message?: string) => void
   announce: (message: string) => void
   announcement: string
@@ -130,6 +223,17 @@ export interface TilesHandle {
   before: RefObject<Map<string, DOMRect> | null>
   /** The toolbar's layout button: focus goes there after a tile is hidden. */
   menuButton: RefObject<HTMLButtonElement | null>
+  preset: Preset
+  /** The preset Zen came from, and goes back to. */
+  zenFrom: Preset
+  setPreset: (preset: Preset) => void
+  /** The page has an arrangement the user made. */
+  hasCustom: boolean
+  /** The tile Zen shows. */
+  focus: string
+  setFocus: (id: string) => void
+  /** Packs the tiles on the page again. */
+  tidy: () => void
 }
 
 function rectsOf(root: HTMLElement | null) {
@@ -140,37 +244,268 @@ function rectsOf(root: HTMLElement | null) {
   return map
 }
 
-/** The arrangement of a page's tiles and the means to change it. `specs`: a constant of the module, or memoized. */
-export function useTiles(page: string, specs: ReadonlyArray<TileSpec>): TilesHandle {
-  const layout = usePageLayout(page, specs)
+/** While the tiles are measured, none grows: each shows its own height. */
+const MEASURING =
+  '[data-slot=tiles][data-measuring] [data-band]{align-items:start!important}' +
+  '[data-slot=tiles][data-measuring] [data-tile],[data-slot=tiles][data-measuring] [data-row]{flex:none!important}'
+
+/** The height of each tile at its own size (no tile grows for the moment of the measure). */
+export function measureNatural(root: HTMLElement): Heights {
+  root.setAttribute('data-measuring', '')
+  const out: Heights = {}
+  root
+    .querySelectorAll<HTMLElement>('[data-tile]')
+    .forEach((el) => (out[el.dataset.tile!] = Math.round(el.getBoundingClientRect().height)))
+  root.removeAttribute('data-measuring')
+  return out
+}
+
+/** The units of a column that move as one: its rows. */
+const unitsOf = (tiles: Array<TilePlace>) =>
+  rowsOf(tiles).map((r) => tiles.slice(r.start, r.end).map((t) => t.id))
+
+const titleOf = (specs: ReadonlyArray<TileSpec>, id: string) =>
+  specs.find((s) => s.id === id)?.title ?? id
+
+const labelOf = (preset: Preset) => PRESETS.find((p) => p.id === preset)?.label ?? preset
+
+/**
+ * The arrangement of a page's tiles and the means to change it. `specs`: a
+ * constant of the module, or memoized.
+ */
+export function useTiles(
+  page: string,
+  specs: ReadonlyArray<TileSpec>,
+  options: TilesOptions = {},
+): TilesHandle {
+  const base = options.base ?? page
+  const keys = keysOf(base)
   const root = useRef<HTMLDivElement>(null)
   const before = useRef<Map<string, DOMRect> | null>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const [announcement, announce] = useState('')
-  const commit = useCallback(
-    (next: Layout | null, message?: string) => {
-      before.current = rectsOf(root.current)
-      storeLayout(page, next, specs)
-      if (message) announce(message)
-    },
-    [page, specs],
+
+  const customText = useStoredValue(page)
+  const hasCustom = customText !== undefined && isArrangement(customText)
+  const custom = usePageLayout(page, specs)
+  const fspecs = useMemo(() => flagSpecs(specs), [specs])
+  const flagsText = useStoredValue(keys.flags)
+  const flags = useMemo(
+    () => (flagsText ? resolveLayout(flagsText, fspecs) : flagsOf(custom)),
+    [flagsText, fspecs, custom],
   )
+  const global = usePref('layout')
+  const stored = parsePreset(useStoredValue(keys.preset))
+  const fallback: Preset = hasCustom ? 'custom' : global
+  const preset = stored?.preset ?? fallback
+  const zenFrom = stored?.preset === 'zen' ? stored.before : preset === 'zen' ? 'bento' : preset
+  const focusValue = useStoredValue(keys.focus)
+  const main = mainOf(specs)
+  const focus = focusValue && specs.some((s) => s.id === focusValue) ? focusValue : main
+  const packValue = useStoredValue(`pack${page}`)
+  const columnsBase = useMemo(() => options.columns ?? defaultLayout(specs), [options.columns, specs])
+
+  const layout = useMemo(() => {
+    switch (preset) {
+      case 'columns':
+        return withFlags(columnsBase, flags, specs)
+      case 'bento':
+        return withFlags(options.packed ?? applyPacking(columnsBase, specs, packValue), flags, specs)
+      case 'custom':
+        return withFlags(hasCustom ? custom : (options.packed ?? columnsBase), flags, specs)
+      case 'tabbed':
+        return tabbedLayout(readingOrder(columnsBase), flags, focus)
+      case 'zen':
+        return zenLayout(specs, focus)
+    }
+  }, [preset, columnsBase, flags, specs, options.packed, packValue, hasCustom, custom, focus])
+
+  const rememberPlaces = () => {
+    before.current = rectsOf(root.current)
+  }
+
+  const reset = () => {
+    const changes: Record<string, null> = {
+      [keys.flags]: null,
+      [keys.preset]: null,
+      [keys.focus]: null,
+      [`pack${page}`]: null,
+    }
+    for (const p of options.customPages ?? [page]) changes[p] = null
+    storeMany(changes)
+  }
+
+  const commit = (next: Layout | null, message?: string) => {
+    rememberPlaces()
+    if (next === null) reset()
+    else if (preset !== 'zen') {
+      const sameTiles = visibleIds(next) === visibleIds(layout)
+      if (!sameTiles || shape(next) === shape(layout)) {
+        // A fold, a hide, a show, a tab: the preset stays.
+        storeArrangement(keys.flags, flagsOf(next))
+      } else {
+        // A move or a new size: the page's own arrangement.
+        storeMany({
+          [page]: encodeLayout(next),
+          [keys.flags]: encodeLayout(flagsOf(next)),
+          [keys.preset]: 'custom',
+        })
+      }
+    }
+    if (message) announce(message)
+  }
+
+  const setPreset = (next: Preset) => {
+    if (next === preset) return
+    rememberPlaces()
+    storeValue(keys.preset, next === 'zen' ? `zen${preset}` : next)
+    announce(next === 'zen' ? `Zen: ${titleOf(specs, focus)} alone. Escape leaves Zen.` : `${labelOf(next)} layout.`)
+  }
+
+  const setFocus = (id: string) => {
+    rememberPlaces()
+    storeValue(keys.focus, id === main ? null : id)
+    announce(`${titleOf(specs, id)}.`)
+  }
+
+  const tidy = () => {
+    if (preset === 'tabbed' || preset === 'zen') return
+    rememberPlaces()
+    if (preset === 'custom') {
+      const el = root.current
+      if (!el) return
+      const next = tidyLayout(layout, specs, measureNatural(el))
+      if (encodeLayout(next) !== encodeLayout(layout)) storeMany({ [page]: encodeLayout(next) })
+      announce('The tiles are packed again.')
+      return
+    }
+    if (preset === 'columns') storeValue(keys.preset, 'bento')
+    if (options.repack) options.repack()
+    else repackNow(true)
+    announce('The tiles are packed again.')
+  }
+
+  // Bento of a page without a packing of its own: the columns of each band get
+  // their tiles by the heights measured in the browser. The result is stored,
+  // so the server renders it the next time and nothing moves after the load.
+  const repackNow = (force: boolean) => {
+    const el = root.current
+    if (!el || el.getBoundingClientRect().width < 48 * 16) return
+    if (el.querySelector('[data-tile] [role="status"]')) return
+    const heights = measureNatural(el)
+    const best = packBands(withFlags(columnsBase, flags, specs), specs, heights)
+    const value = encodePacking(best, specs)
+    if (value === (packValue ?? encodePacking(columnsBase, specs))) return
+    const gain = spreadOf(layout, heights, unitsOf) - spreadOf(best, heights, unitsOf)
+    if (force || gain > (packValue ? REPACK_PX : GAP)) {
+      rememberPlaces()
+      storeValue(`pack${page}`, value)
+    }
+  }
+  const genericBento = preset === 'bento' && !options.packed
+  const encoded = encodeLayout(layout)
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!genericBento || !el) return
+    let frame = 0
+    const run = () => repackNow(false)
+    run()
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(run)
+    })
+    el.querySelectorAll('[data-tile] > div').forEach((x) => observer.observe(x))
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [genericBento, encoded, packValue])
+
+  useZenShell(options.shell !== false && preset === 'zen', () => setPreset(zenFrom))
+
+  const isDefault =
+    !hasCustom && !stored && !flagsText && !focusValue && layout.hidden.length === 0 &&
+    !readingOrder(layout).some((id) => {
+      const at = locate(layout, id)!
+      return layout.bands[at.band].columns[at.column].tiles[at.index].folded
+    })
+
   return {
     page,
     specs,
     layout,
-    isDefault: isDefaultLayout(layout, specs),
+    isDefault,
     commit,
     announce,
     announcement,
     root,
     before,
     menuButton,
+    preset,
+    zenFrom,
+    setPreset,
+    hasCustom,
+    focus,
+    setFocus,
+    tidy,
   }
 }
 
-const titleOf = (specs: ReadonlyArray<TileSpec>, id: string) =>
-  specs.find((s) => s.id === id)?.title ?? id
+/**
+ * Zen folds the navigation to its rail while it lasts, and Escape leaves it.
+ * The fold goes through the sidebar's own control (it is stored, so a reload
+ * in Zen renders the rail on the server); the navigation opens again when
+ * Zen ends or the page closes.
+ */
+function useZenShell(zen: boolean, leave: () => void) {
+  let sidebar: ReturnType<typeof useSidebar> | null = null
+  try {
+    sidebar = useSidebar()
+  } catch {
+    sidebar = null
+  }
+  const leaveRef = useRef(leave)
+  leaveRef.current = leave
+  const sidebarRef = useRef(sidebar)
+  sidebarRef.current = sidebar
+
+  useEffect(() => {
+    const s = sidebarRef.current
+    if (!s || s.isMobile) return
+    if (zen) {
+      if (s.open) {
+        storeValue('zennav', '1')
+        s.setOpen(false)
+      }
+      return () => {
+        if (storedValue('zennav')) {
+          storeValue('zennav', null)
+          sidebarRef.current?.setOpen(true)
+        }
+      }
+    }
+    // Zen ended elsewhere (another page, a closed tab): the navigation opens again.
+    if (storedValue('zennav')) {
+      storeValue('zennav', null)
+      s.setOpen(true)
+    }
+  }, [zen])
+
+  useEffect(() => {
+    if (!zen) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const t = e.target instanceof Element ? e.target : null
+      if (t?.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="dialog"], [role="menu"]')) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]')) return
+      e.preventDefault()
+      leaveRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [zen])
+}
 
 /**
  * A tile's content, inside `Tiles`. `action`: a short value at the right of
@@ -192,29 +527,49 @@ export function Tile(_: {
 // Where a moved tile lands: the geometry of the page, the target under the
 // pointer or chosen with the arrow keys, and the words for it.
 
+interface GeoGroup {
+  rect: DOMRect
+  ids: Array<string>
+  shown: string
+  /** The foot of its head row. */
+  head: number
+}
+interface GeoRow {
+  rect: DOMRect
+  groups: Array<GeoGroup>
+}
 interface Geometry {
   root: DOMRect
   bands: Array<{
     rect: DOMRect
     /** The foot of the band's lowest tile. */
     bottom: number
-    columns: Array<{ rect: DOMRect; tiles: Array<{ id: string; rect: DOMRect }> }>
+    columns: Array<{ rect: DOMRect; rows: Array<GeoRow> }>
   }>
+}
+
+function groupGeo(card: HTMLElement): GeoGroup {
+  const rect = card.getBoundingClientRect()
+  const head = card.querySelector(':scope > header')?.getBoundingClientRect().bottom ?? rect.top
+  return { rect, ids: (card.dataset.tiles ?? card.dataset.tile!).split(' '), shown: card.dataset.tile!, head }
 }
 
 function measure(root: HTMLElement): Geometry {
   const bands = [...root.querySelectorAll<HTMLElement>(':scope > [data-band]')].map((band) => {
     const rect = band.getBoundingClientRect()
-    const columns = [...band.querySelectorAll<HTMLElement>(':scope > [data-column]')].map(
-      (column) => ({
-        rect: column.getBoundingClientRect(),
-        tiles: [...column.querySelectorAll<HTMLElement>(':scope > [data-tile]')].map((t) => ({
-          id: t.dataset.tile!,
-          rect: t.getBoundingClientRect(),
-        })),
-      }),
-    )
-    const bottom = Math.max(rect.top, ...columns.flatMap((c) => c.tiles.map((t) => t.rect.bottom)))
+    const columns = [...band.querySelectorAll<HTMLElement>(':scope > [data-column]')].map((column) => ({
+      rect: column.getBoundingClientRect(),
+      rows: [...column.querySelectorAll<HTMLElement>(':scope > [data-tile], :scope > [data-row]')].map(
+        (row): GeoRow =>
+          row.dataset.row !== undefined
+            ? {
+                rect: row.getBoundingClientRect(),
+                groups: [...row.querySelectorAll<HTMLElement>(':scope > [data-group] > [data-tile]')].map(groupGeo),
+              }
+            : { rect: row.getBoundingClientRect(), groups: [groupGeo(row)] },
+      ),
+    }))
+    const bottom = Math.max(rect.top, ...columns.flatMap((c) => c.rows.map((r) => r.rect.bottom)))
     return { rect, bottom, columns }
   })
   return { root: root.getBoundingClientRect(), bands }
@@ -240,15 +595,21 @@ const inPlace = (m: Move, t: DropTarget) =>
 const same = (a: DropTarget | null, b: DropTarget | null) =>
   JSON.stringify(a) === JSON.stringify(b)
 
-/** The part of a column, at its left and at its right, that makes a new column at that side. */
-const SIDE = 1 / 3
+/** The part of a card, at its left and at its right, that puts the tile beside it. */
+const BESIDE = 0.3
+
+const isSolo = (row: GeoRow, id: string) =>
+  row.groups.length === 1 && row.groups[0].ids.length === 1 && row.groups[0].ids[0] === id
 
 /**
  * The target under the pointer; null where a drop changes nothing.
  * - Above the first band, under the last one, or in the gap between two: a new band.
- * - Over the left or the right third of a column: a new column at that side
- *   (while the band has room for one).
- * - Over the middle of a column: before or after its tiles, by their middles.
+ * - Over the outer edge of a column or the gap beside it: a new column at
+ *   that side (while the band has room for one).
+ * - Over a card: its left or right part puts the tile beside it; its top
+ *   (the head and a little more) makes it a tab; the rest, a row above or
+ *   under the card's row.
+ * - Between rows, or under the last one: a row there.
  */
 function targetAt(geo: Geometry, m: Move, x: number, y: number): DropTarget | null {
   const bands = geo.bands
@@ -273,48 +634,127 @@ function targetAt(geo: Geometry, m: Move, x: number, y: number): DropTarget | nu
         c = i
       }
     })
-    const rect = band.columns[c].rect
-    const rel = (x - rect.left) / rect.width
+    const col = band.columns[c]
     if (canAddColumn(m.layout, b, m.id)) {
-      if (rel < SIDE) return { kind: 'column', band: b, at: c }
-      if (rel > 1 - SIDE) return { kind: 'column', band: b, at: c + 1 }
+      const edge = Math.min(48, Math.max(20, col.rect.width * 0.08))
+      if (x < col.rect.left + edge) return { kind: 'column', band: b, at: c }
+      if (x > col.rect.right - edge) return { kind: 'column', band: b, at: c + 1 }
     }
-    const tiles = band.columns[c].tiles.filter((t) => t.id !== m.id)
-    const index = tiles.filter((t) => (t.rect.top + t.rect.bottom) / 2 < y).length
+    const px = Math.min(col.rect.right - 1, Math.max(col.rect.left + 1, x))
+    let index = 0
+    for (const row of col.rows) {
+      if (y < row.rect.top) return { kind: 'slot', band: b, column: c, index }
+      if (y <= row.rect.bottom) {
+        if (isSolo(row, m.id)) return { kind: 'slot', band: b, column: c, index }
+        const below = y > (row.rect.top + row.rect.bottom) / 2
+        // The card under the pointer.
+        const g =
+          row.groups.find((x) => px >= x.rect.left && px <= x.rect.right) ??
+          row.groups.reduce((a, z) =>
+            Math.abs((z.rect.left + z.rect.right) / 2 - px) < Math.abs((a.rect.left + a.rect.right) / 2 - px) ? z : a,
+          )
+        const others = g.ids.filter((id) => id !== m.id)
+        if (!others.length) return { kind: 'slot', band: b, column: c, index: below ? index + 1 : index }
+        const id = others.includes(g.shown) ? g.shown : others[0]
+        const count = row.groups.filter((z) => z.ids.some((i) => i !== m.id)).length
+        const wide = (col.rect.width - GAP * count) / (count + 1) >= MIN_BESIDE_PX
+        const beside = wide && canBeside(m.layout, m.id, id)
+        const rel = (px - g.rect.left) / g.rect.width
+        if (beside && rel < BESIDE) return { kind: 'beside', id, side: 'left' }
+        if (beside && rel > 1 - BESIDE) return { kind: 'beside', id, side: 'right' }
+        const tabZone = Math.max(g.head - g.rect.top, Math.min(g.rect.height * 0.35, 128))
+        if (y < g.rect.top + tabZone) return { kind: 'tab', id }
+        return { kind: 'slot', band: b, column: c, index: below ? index + 1 : index }
+      }
+      if (!isSolo(row, m.id)) index++
+    }
     return { kind: 'slot', band: b, column: c, index }
   }
   const target = find()
   return inPlace(m, target) ? null : target
 }
 
+/** Where the tile is now, as a target: the start of a move with the keyboard. */
+function homeOf(m: Move): DropTarget {
+  const found = groupOf(m.layout, m.id)!
+  const row = found.rows[found.row]
+  const g = row.groups[found.group]
+  if (g.tiles.length > 1) {
+    const other = g.tiles.find((t) => t.id !== m.id)!
+    return { kind: 'tab', id: other.id }
+  }
+  if (row.groups.length > 1) {
+    return found.group > 0
+      ? { kind: 'beside', id: row.groups[found.group - 1].shown.id, side: 'right' }
+      : { kind: 'beside', id: row.groups[1].shown.id, side: 'left' }
+  }
+  return { kind: 'slot', band: found.band, column: found.column, index: found.row }
+}
+
 /**
- * The next target from the arrow keys; it starts at the tile's own place.
- * Up and Down go through the places of a column and the new bands between
- * the bands; Left and Right through the columns and the new columns between
- * them.
+ * The next target from the arrow keys. Up and Down go through the rows of
+ * a column (between them, and onto each row's first card as a tab) and the
+ * new bands between the bands; Left and Right through the places in a row
+ * (beside a card, a tab of it), the columns and the new columns between them.
  */
 function stepTarget(m: Move, t: DropTarget, key: string): DropTarget {
   const { layout, id } = m
-  const bands = layout.bands
-  const len = (b: number, c: number) =>
-    bands[b].columns[c].tiles.filter((x) => x.id !== id).length
+  const rest = without(layout, id)
+  const bands = rest.bands
+  const rowsAt = (b: number, c: number) => rowsOf(bands[b].columns[c].tiles)
   const slot = (b: number, c: number, index: number): DropTarget => ({
     kind: 'slot',
     band: b,
     column: c,
-    index: Math.min(index, len(b, c)),
+    index: Math.max(0, Math.min(index, rowsAt(b, c).length)),
   })
+  const onRow = (b: number, c: number, r: number): DropTarget => ({
+    kind: 'tab',
+    id: rowsAt(b, c)[r].groups[0].shown.id,
+  })
+  const room = (b: number) => canAddColumn(layout, b, id)
   if (t.kind === 'slot') {
     const { band: b, column: c, index: i } = t
+    const rows = rowsAt(b, c)
     const columns = bands[b].columns.length
-    const room = canAddColumn(layout, b, id)
-    if (key === 'ArrowUp') return i > 0 ? slot(b, c, i - 1) : { kind: 'band', index: b }
-    if (key === 'ArrowDown')
-      return i < len(b, c) ? slot(b, c, i + 1) : { kind: 'band', index: b + 1 }
+    if (key === 'ArrowUp') return i > 0 ? onRow(b, c, i - 1) : { kind: 'band', index: b }
+    if (key === 'ArrowDown') return i < rows.length ? onRow(b, c, i) : { kind: 'band', index: b + 1 }
     if (key === 'ArrowLeft')
-      return room ? { kind: 'column', band: b, at: c } : c > 0 ? slot(b, c - 1, i) : t
+      return room(b) ? { kind: 'column', band: b, at: c } : c > 0 ? slot(b, c - 1, i) : t
     if (key === 'ArrowRight')
-      return room ? { kind: 'column', band: b, at: c + 1 } : c < columns - 1 ? slot(b, c + 1, i) : t
+      return room(b) ? { kind: 'column', band: b, at: c + 1 } : c < columns - 1 ? slot(b, c + 1, i) : t
+    return t
+  }
+  if (t.kind === 'tab' || t.kind === 'beside') {
+    const found = groupOf(rest, t.id)
+    if (!found) return t
+    const { band: b, column: c, row: r, groups } = found
+    const can = groups.length < MAX_BESIDE
+    const places: Array<DropTarget> = []
+    groups.forEach((g, k) => {
+      if (can && k === 0) places.push({ kind: 'beside', id: g.shown.id, side: 'left' })
+      places.push({ kind: 'tab', id: g.shown.id })
+      if (can) places.push({ kind: 'beside', id: g.shown.id, side: 'right' })
+    })
+    const k = groups.findIndex((g) => g.tiles.some((x) => x.id === t.id))
+    const p = places.findIndex((x) =>
+      t.kind === 'tab'
+        ? x.kind === 'tab' && x.id === groups[k].shown.id
+        : x.kind === 'beside' && x.id === groups[k].shown.id && x.side === t.side,
+    )
+    const columns = bands[b].columns.length
+    if (key === 'ArrowUp') return slot(b, c, r)
+    if (key === 'ArrowDown') return slot(b, c, r + 1)
+    if (key === 'ArrowLeft')
+      return p > 0 ? places[p - 1] : room(b) ? { kind: 'column', band: b, at: c } : c > 0 ? slot(b, c - 1, 0) : t
+    if (key === 'ArrowRight')
+      return p >= 0 && p < places.length - 1
+        ? places[p + 1]
+        : room(b)
+          ? { kind: 'column', band: b, at: c + 1 }
+          : c < columns - 1
+            ? slot(b, c + 1, 0)
+            : t
     return t
   }
   if (t.kind === 'column') {
@@ -326,26 +766,35 @@ function stepTarget(m: Move, t: DropTarget, key: string): DropTarget {
     return t
   }
   const k = t.index
-  if (key === 'ArrowUp' && k > 0) return slot(k - 1, 0, len(k - 1, 0))
-  if (key === 'ArrowDown' && k < bands.length) return slot(k, 0, 0)
+  if (key === 'ArrowUp' && k > 0) {
+    const b = Math.min(k - 1, bands.length - 1)
+    return b >= 0 && bands[b].columns.length ? slot(b, 0, rowsAt(b, 0).length) : t
+  }
+  if (key === 'ArrowDown' && k < bands.length && bands[k].columns.length) return slot(k, 0, 0)
   return t
 }
 
 /** The target in words, for a screen reader: "above Limits, in column 2 of row 1". */
 function describe(m: Move, t: DropTarget) {
-  const { layout, specs, id } = m
-  const rows = layout.bands.length
+  const { specs } = m
+  const rest = without(m.layout, m.id)
+  const rows = rest.bands.length
+  const title = (id: string) => titleOf(specs, id)
   if (t.kind === 'band')
     return t.index === 0
       ? 'a new row at the top'
       : t.index >= rows
         ? 'a new row at the bottom'
         : `a new row between row ${t.index} and row ${t.index + 1}`
-  const columns = layout.bands[t.band].columns
-  const name = (c: number) => {
-    const tiles = columns[c].tiles.filter((x) => x.id !== id)
-    return tiles.map((x) => titleOf(specs, x.id)).join(' and ')
+  if (t.kind === 'beside') return `beside ${title(t.id)}, at its ${t.side}`
+  if (t.kind === 'tab') {
+    const found = groupOf(rest, t.id)
+    const names = found ? found.groups[found.group].tiles.map((x) => title(x.id)).join(' and ') : title(t.id)
+    return `a tab beside ${names}`
   }
+  const columns = rest.bands[t.band].columns
+  const rowName = (r: RowOf) => r.groups.map((g) => title(g.shown.id)).join(' and ')
+  const name = (c: number) => rowsOf(columns[c].tiles).map(rowName).join(' and ')
   if (t.kind === 'column') {
     const left = t.at > 0 ? name(t.at - 1) : ''
     const right = t.at < columns.length ? name(t.at) : ''
@@ -353,20 +802,21 @@ function describe(m: Move, t: DropTarget) {
       left && right ? `between ${left} and ${right}` : right ? `left of ${right}` : `right of ${left}`
     return `a new column ${where}, in row ${t.band + 1}`
   }
-  const tiles = columns[t.column].tiles.filter((x) => x.id !== id)
+  const list = rowsOf(columns[t.column].tiles)
   const where =
-    t.index < tiles.length
-      ? `above ${titleOf(specs, tiles[t.index].id)}`
-      : tiles.length
-        ? `below ${titleOf(specs, tiles[tiles.length - 1].id)}`
+    t.index < list.length
+      ? `above ${rowName(list[t.index])}`
+      : list.length
+        ? `below ${rowName(list[list.length - 1])}`
         : 'alone'
   return `${where}, in column ${t.column + 1} of row ${t.band + 1}`
 }
 
 /**
  * What shows where the tile lands, in px from the top left of the tiles: a
- * green line between tiles or bands, or, for a new column, the outline of
- * the place it takes, with the widths it will have.
+ * green line between rows or bands, or an outline: the place of a new
+ * column, the half of a card the tile takes beside it, or the card it joins
+ * as a tab.
  */
 interface Mark {
   left: number
@@ -389,6 +839,31 @@ function markFor(geo: Geometry, m: Move, t: DropTarget): Mark | null {
           : (bands[t.index - 1].bottom + bands[t.index].rect.top) / 2
     return { left: 0, top: y - o.top - 1, width: o.width, height: 2, label: 'New row' }
   }
+  if (t.kind === 'beside' || t.kind === 'tab') {
+    const g = geo.bands
+      .flatMap((b) => b.columns.flatMap((c) => c.rows.flatMap((r) => r.groups)))
+      .find((x) => x.ids.includes(t.id))
+    if (!g) return null
+    const r = g.rect
+    if (t.kind === 'tab')
+      return {
+        left: r.left - o.left,
+        top: r.top - o.top,
+        width: r.width,
+        height: Math.max(g.head - r.top, 44),
+        box: true,
+        label: `Tab with ${titleOf(m.specs, t.id)}`,
+      }
+    const half = r.width / 2
+    return {
+      left: (t.side === 'left' ? r.left : r.left + half) - o.left,
+      top: r.top - o.top,
+      width: half,
+      height: r.height,
+      box: true,
+      label: 'Beside',
+    }
+  }
   if (t.kind === 'column') {
     const band = geo.bands[t.band]
     const after = moved(m, t)
@@ -407,15 +882,15 @@ function markFor(geo: Geometry, m: Move, t: DropTarget): Mark | null {
     }
   }
   const column = geo.bands[t.band].columns[t.column]
-  const tiles = column.tiles.filter((x) => x.id !== m.id)
+  const rows = column.rows.filter((r) => !isSolo(r, m.id))
   const y =
-    tiles.length === 0
+    rows.length === 0
       ? column.rect.top - 6
       : t.index === 0
-        ? tiles[0].rect.top - 6
-        : t.index >= tiles.length
-          ? tiles[tiles.length - 1].rect.bottom + 6
-          : (tiles[t.index - 1].rect.bottom + tiles[t.index].rect.top) / 2
+        ? rows[0].rect.top - 6
+        : t.index >= rows.length
+          ? rows[rows.length - 1].rect.bottom + 6
+          : (rows[t.index - 1].rect.bottom + rows[t.index].rect.top) / 2
   return { left: column.rect.left - o.left, top: y - o.top - 1, width: column.rect.width, height: 2 }
 }
 
@@ -440,14 +915,20 @@ function useNarrow(root: RefObject<HTMLDivElement | null>) {
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+interface Own {
+  id: string
+  action?: ReactNode
+  tools?: ReactNode
+  children: ReactNode
+}
+
 export function Tiles({ tiles, children }: { tiles: TilesHandle; children: ReactNode }) {
-  const { specs, layout, root, before, commit, announce } = tiles
+  const { specs, layout, root, before, commit, announce, preset } = tiles
   const instructions = useId()
   const narrow = useNarrow(root)
 
   // The tiles' content, by id.
   const content = useMemo(() => {
-    type Own = { id: string; action?: ReactNode; tools?: ReactNode; children: ReactNode }
     const map = new Map<string, Own>()
     Children.forEach(children, (child) => {
       if (isValidElement<Own>(child)) map.set(child.props.id, child.props)
@@ -458,7 +939,13 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   // A size the user is dragging, before it is stored.
   const [draft, setDraft] = useState<Layout | null>(null)
   const shown = draft ?? layout
-  const lone = specs.length === 1
+  /** One tile on the page: no head. */
+  const bare = specs.length === 1
+  /** Zen: one tile, with its head, that does not move. */
+  const zen = preset === 'zen'
+  /** One card that takes the whole area: Tabbed and Zen. */
+  const whole = (preset === 'tabbed' || zen) && !bare
+  const still = bare || zen
 
   // The move: by pointer (dnd-kit) or by keyboard.
   const [moving, setMoving] = useState<{ id: string; by: 'pointer' | 'keyboard' } | null>(null)
@@ -491,7 +978,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
           easing: 'cubic-bezier(0.2, 0, 0, 1)',
         })
     })
-  }, [encoded, before, root])
+  }, [encoded, preset, before, root])
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
@@ -517,6 +1004,11 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
     setMark(null)
   }
 
+  const focusHandle = (id: string) =>
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLElement>(`[data-handle="${id}"]`)?.focus(),
+    )
+
   // The drop lands where the mark showed.
   const drop = (id: string) => {
     const m = moveOf(id)
@@ -524,13 +1016,8 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
     const title = titleOf(specs, id)
     if (t && !inPlace(m, t)) commit(moved(m, t), `${title} dropped: ${describe(m, t)}.`)
     else announce(`${title} is back in its place.`)
-    // A tile that changed columns is a new element: the keyboard stays on its head.
-    if (moving?.by === 'keyboard')
-      requestAnimationFrame(() =>
-        root.current
-          ?.querySelector<HTMLElement>(`[data-tile="${id}"] > header [role="button"]`)
-          ?.focus(),
-      )
+    // A tile that changed places is a new element: the keyboard stays on its head.
+    if (moving?.by === 'keyboard') focusHandle(id)
     endMove()
   }
 
@@ -543,16 +1030,14 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   const onDragEnd = (e: DragEndEvent) => drop(String(e.active.id))
 
   const onHandleKey = (id: string, e: KeyboardEvent) => {
-    if (narrow || lone) return
+    if (narrow || still) return
     const title = titleOf(specs, id)
-    const at = locate(layout, id)
-    if (!at) return
+    if (!locate(layout, id)) return
     if (moving?.by !== 'keyboard' || moving.id !== id) {
       if (e.key !== ' ' && e.key !== 'Enter') return
       e.preventDefault()
       setMoving({ id, by: 'keyboard' })
-      const home: DropTarget = { kind: 'slot', band: at.band, column: at.column, index: at.index }
-      showTarget(moveOf(id), home)
+      showTarget(moveOf(id), homeOf(moveOf(id)))
       announce(
         `Picked up ${title}. Use the arrow keys to move it, Space to drop it, Escape to cancel.`,
       )
@@ -560,6 +1045,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
     }
     if (e.key === 'Escape') {
       e.preventDefault()
+      e.stopPropagation()
       announce(`${title}: the move is canceled.`)
       endMove()
       return
@@ -577,9 +1063,40 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
     announce(inPlace(m, next) ? `${title}: in its place.` : `${title}: ${describe(m, next)}.`)
   }
 
-  const fill = shown.bands.some((band) => stretches(band, specs))
-  // The page says which tiles may grow: its bands of `fit` tiles end on one line.
-  const evens = specs.some((s) => s.grow !== undefined)
+  const fill = whole || shown.bands.some((band) => stretches(band, specs))
+  const isFill = (id: string) => specs.find((s) => s.id === id)?.size === 'fill'
+  const grows = (id: string) => !!specs.find((s) => s.id === id)?.grow
+
+  const card = (group: GroupOf, grow: boolean, className?: string) => {
+    const spec = specs.find((s) => s.id === group.shown.id)
+    const own = content.get(group.shown.id)
+    if (!spec || !own) return null
+    return (
+      <CardView
+        key={group.shown.id}
+        group={group}
+        spec={spec}
+        own={own}
+        grow={grow}
+        whole={whole}
+        bare={bare}
+        still={still}
+        narrow={narrow}
+        moving={moving?.id ?? null}
+        instructions={instructions}
+        tiles={tiles}
+        className={className}
+        onHandleKey={onHandleKey}
+        onBlurHandle={(id) => {
+          if (moving?.by === 'keyboard' && moving.id === id) {
+            announce(`${titleOf(specs, id)}: the move is canceled.`)
+            endMove()
+          }
+        }}
+        focusHandle={focusHandle}
+      />
+    )
+  }
 
   return (
     <DndContext
@@ -602,9 +1119,13 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
         screenReaderInstructions: { draggable: '' },
       }}
     >
+      <style href="tiles-measuring" precedence="default">
+        {MEASURING}
+      </style>
       <div
         ref={root}
         data-slot="tiles"
+        data-preset={preset}
         data-fill={fill || undefined}
         className={cn(
           'relative mt-6 flex flex-col gap-6 [[data-slot=toolbar]+&]:mt-3',
@@ -614,17 +1135,13 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
         )}
       >
         {shown.bands.map((band, b) => {
-          const stretch = fill && stretches(band, specs)
-          const style = band.height === null ? undefined : ({ '--band-h': `${band.height}px` } as CSSProperties)
-          // Even ends: on a page whose tiles say which may grow, the columns of a band of
-          // `fit` tiles end on one line. In each column its growing tiles take the room
-          // that is left, or its last open tile when it has none.
-          const even = evens && !stretch && band.height === null && band.columns.length > 1
-          const growing = (tiles: Array<{ id: string; folded: boolean }>) => {
-            const open = tiles.filter((t) => !t.folded)
-            const marked = open.filter((t) => specs.find((s) => s.id === t.id)?.grow)
-            return new Set((marked.length ? marked : open.slice(-1)).map((t) => t.id))
-          }
+          const stretch = stretches(band, specs)
+          const fixed = band.height !== null
+          const multi = band.columns.length > 1
+          const style = fixed ? ({ '--band-h': `${band.height}px` } as CSSProperties) : undefined
+          // The columns of the band end on one line: in each column the rows that
+          // can use the room take it (a `fill` tile, else a `grow` tile), else its last row.
+          const even = multi || fixed || whole
           return (
             <div
               key={b}
@@ -633,55 +1150,73 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
               className={cn(
                 'relative grid flex-none grid-cols-12 items-start gap-6',
                 even && '@3xl/page:items-stretch',
-                (stretch || band.height !== null) &&
+                (stretch || fixed || whole) &&
                   '@3xl/page:min-h-0 @3xl/page:grid-rows-[minmax(0,1fr)]',
-                band.height !== null
+                fixed
                   ? '@3xl/page:h-(--band-h)'
-                  : stretch && '@3xl/page:min-h-64 @3xl/page:flex-[1_1_0]',
+                  : whole
+                    ? '@3xl/page:min-h-64 @3xl/page:flex-[1_1_0]'
+                    : stretch && '@3xl/page:min-h-48 @3xl/page:flex-[0_1_auto]',
               )}
             >
               {band.columns.map((column, c) => {
-                  const grows = even ? growing(column.tiles) : null
-                  return (
+                const rows = rowsOf(column.tiles)
+                const open = (r: RowOf) => r.groups.some((g) => !g.shown.folded)
+                const has = (r: RowOf, test: (id: string) => boolean) =>
+                  r.groups.some((g) => !g.shown.folded && test(g.shown.id))
+                let growing = new Set<number>()
+                if (even) {
+                  const fills = rows.flatMap((r, i) => (has(r, isFill) ? [i] : []))
+                  const marked = rows.flatMap((r, i) => (has(r, grows) ? [i] : []))
+                  const last = rows.flatMap((r, i) => (open(r) ? [i] : [])).slice(-1)
+                  growing = new Set(fills.length ? fills : marked.length ? marked : last)
+                }
+                return (
                   <div
                     key={c}
                     data-column={c}
                     style={{ '--col': `span ${column.span} / span ${column.span}` } as CSSProperties}
                     className="col-span-12 flex min-h-0 min-w-0 flex-col gap-6 @3xl/page:col-(--col) @3xl/page:max-h-full"
                   >
-                    {column.tiles.map((place) => {
-                      const spec = specs.find((s) => s.id === place.id)!
-                      const own = content.get(place.id)
-                      if (!own) return null
+                    {rows.map((row, r) => {
+                      const grow = growing.has(r)
+                      if (row.groups.length === 1) return card(row.groups[0], grow)
+                      const shares = sharesOf(row.groups)
                       return (
-                        <TileView
-                          key={place.id}
-                          spec={spec}
-                          folded={place.folded}
-                          grow={!!grows?.has(place.id)}
-                          action={own.action}
-                          tools={own.tools}
-                          lone={lone}
-                          narrow={narrow}
-                          lifted={moving?.id === place.id}
-                          instructions={instructions}
-                          tiles={tiles}
-                          onHandleKey={(e) => onHandleKey(place.id, e)}
-                          onBlurHandle={() => {
-                            if (moving?.by === 'keyboard' && moving.id === place.id) {
-                              announce(`${spec.title}: the move is canceled.`)
-                              endMove()
-                            }
-                          }}
+                        <div
+                          key={row.groups[0].tiles[0].id}
+                          data-row=""
+                          className={cn(
+                            'flex min-w-0 flex-col gap-6 @3xl/page:flex-row',
+                            grow ? '@3xl/page:min-h-0 @3xl/page:flex-auto' : 'flex-none',
+                          )}
                         >
-                          {own.children}
-                        </TileView>
+                          {row.groups.map((g, k) => (
+                            <div
+                              key={g.shown.id}
+                              data-group=""
+                              style={{ '--share': shares[k] } as CSSProperties}
+                              className="relative flex min-h-0 min-w-0 flex-col @3xl/page:flex-[var(--share)_1_0%]"
+                            >
+                              {card(g, true, 'flex-auto')}
+                              {k > 0 && !still && (
+                                <RowGutter
+                                  tiles={tiles}
+                                  layout={shown}
+                                  id={row.groups[0].tiles[0].id}
+                                  gutter={k - 1}
+                                  onDraft={setDraft}
+                                />
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       )
                     })}
                   </div>
-                  )
+                )
               })}
-              {!lone &&
+              {!still &&
                 band.columns.slice(0, -1).map((_, g) => (
                   <Gutter
                     key={`g${g}`}
@@ -693,7 +1228,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                     onDraft={setDraft}
                   />
                 ))}
-              {!lone && stretches(band, specs) && (
+              {!still && !whole && stretch && (
                 <BandEdge tiles={tiles} layout={shown} band={b} onDraft={setDraft} />
               )}
             </div>
@@ -715,7 +1250,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
               <span
                 className={cn(
                   'absolute left-1/2 rounded-full bg-brand px-2 text-xs/5 font-medium whitespace-nowrap text-background',
-                  mark.box ? 'top-3 -translate-x-1/2' : 'top-1/2 -translate-1/2',
+                  mark.box ? 'top-1/2 -translate-1/2' : 'top-1/2 -translate-1/2',
                 )}
               >
                 {mark.label}
@@ -738,10 +1273,12 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   )
 }
 
-/** Whether a band holds an open `fill` tile: it then shares the height that is left. */
+/** Whether a band holds an open `fill` tile: it then takes the height that is left at most. */
 function stretches(band: Layout['bands'][number], specs: ReadonlyArray<TileSpec>) {
   return band.columns.some((c) =>
-    c.tiles.some((t) => !t.folded && specs.find((s) => s.id === t.id)?.size === 'fill'),
+    rowsOf(c.tiles).some((r) =>
+      r.groups.some((g) => !g.shown.folded && specs.find((s) => s.id === g.shown.id)?.size === 'fill'),
+    ),
   )
 }
 
@@ -762,119 +1299,265 @@ function Lifted({ title }: { title: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// One tile: the kit's card, with a head that moves it.
+// One card: the kit's card, with a head that moves it, for one tile or for
+// several tiles as its tabs.
 
-function TileView({
+function CardView({
+  group,
   spec,
-  folded,
-  grow = false,
-  action,
-  tools,
-  lone,
+  own,
+  grow,
+  whole,
+  bare,
+  still,
   narrow,
-  lifted,
+  moving,
   instructions,
   tiles,
+  className,
   onHandleKey,
   onBlurHandle,
-  children,
+  focusHandle,
 }: {
+  group: GroupOf
+  /** The tile that shows. */
   spec: TileSpec
-  folded: boolean
-  /** It takes the room left in its column (an even band, from 48rem of frame). */
-  grow?: boolean
-  action?: ReactNode
-  tools?: ReactNode
-  lone: boolean
+  own: Own
+  /** It takes the room left in its column (from 48rem of frame). */
+  grow: boolean
+  /** The one card of Tabbed or Zen: it takes the whole area and scrolls inside. */
+  whole: boolean
+  bare: boolean
+  still: boolean
   narrow: boolean
-  lifted: boolean
+  moving: string | null
   instructions: string
   tiles: TilesHandle
-  onHandleKey: (e: KeyboardEvent) => void
-  onBlurHandle: () => void
-  children: ReactNode
+  className?: string
+  onHandleKey: (id: string, e: KeyboardEvent) => void
+  onBlurHandle: (id: string) => void
+  focusHandle: (id: string) => void
 }) {
-  const { setNodeRef, listeners } = useDraggable({ id: spec.id, disabled: lone || narrow })
-  const fill = spec.size === 'fill' && !folded
+  const tabbed = group.tiles.length > 1
+  const folded = group.shown.folded
+  // A card of tabs moves by its tabs (each its own tile); the card itself does not.
+  const { setNodeRef, listeners } = useDraggable({
+    id: tabbed ? `card-${spec.id}` : spec.id,
+    disabled: still || narrow || tabbed,
+  })
+  const fill = (spec.size === 'fill' || whole) && !folded
+  const panel = useId()
+  const lifted = moving !== null && group.tiles.some((t) => t.id === moving)
+  const { layout, specs, commit } = tiles
+
+  const choose = (id: string, focus = false) => {
+    commit(selectTab(layout, id), `${titleOf(specs, id)}.`)
+    if (focus) focusHandle(id)
+  }
+  const onTabKey = (id: string, e: KeyboardEvent) => {
+    if (moving !== id) {
+      const i = group.tiles.findIndex((t) => t.id === id)
+      const n = group.tiles.length
+      const to =
+        e.key === 'ArrowRight'
+          ? (i + 1) % n
+          : e.key === 'ArrowLeft'
+            ? (i - 1 + n) % n
+            : e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? n - 1
+                : -1
+      if (to >= 0) {
+        e.preventDefault()
+        choose(group.tiles[to].id, true)
+        return
+      }
+    }
+    onHandleKey(id, e)
+  }
+
   return (
     <section
       data-slot="panel"
       data-tile={spec.id}
-      aria-label={lone ? undefined : spec.title}
+      data-tiles={group.tiles.map((t) => t.id).join(' ')}
+      aria-label={bare || tabbed ? undefined : spec.title}
       className={cn(
         CARD,
         'flex flex-col transition-[opacity,box-shadow] duration-150',
         fill ? 'min-h-0' : 'flex-none',
         grow && '@3xl/page:flex-auto',
-        lifted && 'opacity-40',
+        whole && 'flex-auto',
+        lifted && !tabbed && 'opacity-40',
+        className,
       )}
     >
-      {!lone && (
+      {!bare && (
         <header
-          ref={setNodeRef}
-          onPointerDown={(e: PointerEvent) => {
-            // A button in the head is a button, not the start of a move.
-            if ((e.target as Element).closest('button, a, input, [role="menuitem"]')) return
-            listeners?.onPointerDown?.(e)
-          }}
+          ref={tabbed ? undefined : setNodeRef}
+          onPointerDown={
+            tabbed
+              ? undefined
+              : (e: PointerEvent) => {
+                  // A button in the head is a button, not the start of a move.
+                  if ((e.target as Element).closest('button, a, input, [role="menuitem"]')) return
+                  listeners?.onPointerDown?.(e)
+                }
+          }
           className={cn(
             CARD_HEAD,
-            'group/head relative @3xl/page:cursor-grab',
+            'group/head relative',
+            !still && !tabbed && '@3xl/page:cursor-grab',
             folded && 'border-b-0',
           )}
         >
-          <GripVertical
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-0.5 hidden size-3.5 -translate-y-1/2 text-subtle-foreground opacity-0 transition-opacity group-hover/head:opacity-100 @3xl/page:block"
-          />
-          <h2 className="min-w-0 truncate font-medium">
-            <span
-              role="button"
-              tabIndex={0}
-              aria-roledescription="movable tile"
-              aria-describedby={narrow ? undefined : instructions}
-              aria-pressed={lifted || undefined}
-              onKeyDown={onHandleKey}
-              onBlur={onBlurHandle}
-              className="rounded-sm"
+          {!still && !tabbed && (
+            <GripVertical
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-0.5 hidden size-3.5 -translate-y-1/2 text-subtle-foreground opacity-0 transition-opacity group-hover/head:opacity-100 @3xl/page:block"
+            />
+          )}
+          {tabbed ? (
+            <div
+              role="tablist"
+              aria-label={group.tiles.map((t) => titleOf(specs, t.id)).join(', ')}
+              className="-ml-2 flex min-w-0 flex-1 items-stretch gap-1 self-stretch overflow-x-auto [scrollbar-width:none]"
             >
-              {spec.title}
-            </span>
-          </h2>
+              {group.tiles.map((t) => (
+                <TabButton
+                  key={t.id}
+                  id={t.id}
+                  title={titleOf(specs, t.id)}
+                  selected={t.id === spec.id}
+                  panel={panel}
+                  disabled={still || narrow}
+                  lifted={moving === t.id}
+                  instructions={narrow || still ? undefined : instructions}
+                  onSelect={() => choose(t.id)}
+                  onKeyDown={(e) => onTabKey(t.id, e)}
+                  onBlur={() => onBlurHandle(t.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <h2 className="min-w-0 truncate font-medium">
+              <span
+                role={still ? undefined : 'button'}
+                tabIndex={still ? undefined : 0}
+                data-handle={spec.id}
+                aria-roledescription={still ? undefined : 'movable tile'}
+                aria-describedby={narrow || still ? undefined : instructions}
+                aria-pressed={still ? undefined : lifted || undefined}
+                onKeyDown={(e) => onHandleKey(spec.id, e)}
+                onBlur={() => onBlurHandle(spec.id)}
+                className="rounded-sm"
+              >
+                {spec.title}
+              </span>
+            </h2>
+          )}
           <div className="flex flex-none items-center gap-2 text-muted-foreground">
-            {action && (
+            {own.action && (
               <div
                 className={cn(
                   'flex min-w-0 items-center gap-2 transition-opacity',
                   // Beside tools the value stays; alone, the controls take its place while pointed at.
-                  !tools &&
+                  !own.tools &&
+                    !still &&
                     '[@media(hover:hover)]:group-focus-within/head:opacity-0 [@media(hover:hover)]:group-hover/head:opacity-0',
                   folded && '[@media(hover:hover)]:opacity-0',
                 )}
               >
-                {action}
+                {own.action}
               </div>
             )}
-            {tools && !folded && <div className="flex items-center gap-1">{tools}</div>}
-            <TileControls
-              spec={spec}
-              folded={folded}
-              narrow={narrow}
-              tiles={tiles}
-              hasAction={Boolean(action) && !tools}
-              shown={Boolean(tools)}
-            />
+            {own.tools && !folded && <div className="flex items-center gap-1">{own.tools}</div>}
+            {!still && (
+              <TileControls
+                spec={spec}
+                folded={folded}
+                narrow={narrow}
+                tabbed={tabbed}
+                tiles={tiles}
+                hasAction={Boolean(own.action) && !own.tools}
+                shown={Boolean(own.tools) || tabbed}
+              />
+            )}
           </div>
         </header>
       )}
       {/* `@container/tile`: the content follows the tile's width, not the window's. */}
       <div
+        id={tabbed ? panel : undefined}
+        role={tabbed ? 'tabpanel' : undefined}
+        aria-label={tabbed ? spec.title : undefined}
         hidden={folded}
-        className="@container/tile flex min-h-0 flex-auto flex-col [&>[data-slot=table-container]]:min-h-0 [&>[data-slot=table-container]]:flex-auto"
+        className={cn(
+          '@container/tile flex min-h-0 flex-auto flex-col [&>[data-slot=table-container]]:min-h-0 [&>[data-slot=table-container]]:flex-auto',
+          whole && spec.size !== 'fill' && 'overflow-y-auto',
+        )}
       >
-        {children}
+        {/* Only the tab that shows is mounted: the others read nothing. */}
+        {own.children}
       </div>
     </section>
+  )
+}
+
+/** One tab of a card: it shows its tile, and moves it like a tile's head. */
+function TabButton({
+  id,
+  title,
+  selected,
+  panel,
+  disabled,
+  lifted,
+  instructions,
+  onSelect,
+  onKeyDown,
+  onBlur,
+}: {
+  id: string
+  title: string
+  selected: boolean
+  panel: string
+  disabled: boolean
+  lifted: boolean
+  instructions?: string
+  onSelect: () => void
+  onKeyDown: (e: KeyboardEvent) => void
+  onBlur: () => void
+}) {
+  const { setNodeRef, listeners } = useDraggable({ id, disabled })
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      role="tab"
+      data-handle={id}
+      aria-selected={selected}
+      aria-controls={selected ? panel : undefined}
+      aria-roledescription={disabled ? undefined : 'movable tab'}
+      aria-describedby={instructions}
+      aria-pressed={undefined}
+      tabIndex={selected ? 0 : -1}
+      onPointerDown={(e) => listeners?.onPointerDown?.(e)}
+      onClick={onSelect}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+      className={cn(
+        // The line under the tab that shows sits on the head's border.
+        'relative -mb-px flex flex-none items-center rounded-sm border-b-2 px-2 font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2',
+        selected
+          ? 'border-brand text-foreground'
+          : 'border-transparent text-muted-foreground hover:text-foreground',
+        !disabled && '@3xl/page:cursor-grab',
+        lifted && 'opacity-40',
+      )}
+    >
+      {title}
+    </button>
   )
 }
 
@@ -887,6 +1570,7 @@ function TileControls({
   spec,
   folded,
   narrow,
+  tabbed,
   tiles,
   hasAction,
   shown = false,
@@ -894,6 +1578,8 @@ function TileControls({
   spec: TileSpec
   folded: boolean
   narrow: boolean
+  /** The tile is a tab of a card of several. */
+  tabbed: boolean
   tiles: TilesHandle
   hasAction: boolean
   /** Always in view: the tile has tools beside them. */
@@ -905,6 +1591,14 @@ function TileControls({
   const i = order.indexOf(spec.id)
   const shownCount = order.length
   const foldLabel = `${folded ? 'Unfold' : 'Fold'} ${spec.title}`
+  const takeOut = () => {
+    const found = groupOf(layout, spec.id)
+    if (!found) return
+    commit(
+      moveTile(layout, spec.id, { kind: 'slot', band: found.band, column: found.column, index: found.row + 1 }),
+      `${spec.title} is a card of its own, under the tabs.`,
+    )
+  }
   return (
     <div
       className={cn(
@@ -977,6 +1671,12 @@ function TileControls({
               </DropdownMenuItem>
             </>
           )}
+          {tabbed && tiles.preset !== 'tabbed' && (
+            <DropdownMenuItem onSelect={takeOut}>
+              <SquareArrowOutDownLeft aria-hidden />
+              Take out of the tabs
+            </DropdownMenuItem>
+          )}
           {shownCount > 1 && (
             <DropdownMenuItem
               onSelect={() => {
@@ -998,7 +1698,8 @@ function TileControls({
 }
 
 // ---------------------------------------------------------------------------
-// Sizes: the gutter between two columns, and the lower edge of a band.
+// Sizes: the gutter between two columns, between two cards in a row, and the
+// lower edge of a band.
 
 const SEPARATOR =
   'group/edge absolute z-20 hidden touch-none outline-none @3xl/page:block focus-visible:[&>span]:bg-brand'
@@ -1096,6 +1797,94 @@ function Gutter({
   )
 }
 
+/** The gutter between two cards in a row: it shares the row between them. */
+function RowGutter({
+  tiles,
+  layout,
+  id,
+  gutter,
+  onDraft,
+}: {
+  tiles: TilesHandle
+  layout: Layout
+  /** A tile of the row. */
+  id: string
+  /** The gutter after this card of the row. */
+  gutter: number
+  onDraft: (layout: Layout | null) => void
+}) {
+  const { specs, commit } = tiles
+  const found = groupOf(layout, id)
+  const [active, setActive] = useState(false)
+  const base = useRef<Layout>(layout)
+  const latest = useRef<Layout>(layout)
+  const start = useRef({ x: 0, width: 0, share: 0 })
+  if (!found) return null
+  const shares = sharesOf(found.groups)
+  const leftName = titleOf(specs, found.groups[gutter].shown.id)
+  const say = (l: Layout) => {
+    const f = groupOf(l, id)
+    return f ? `${leftName}: ${sharesOf(f.groups)[gutter]} percent of the row.` : ''
+  }
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={`Width of ${leftName} beside ${titleOf(specs, found.groups[gutter + 1].shown.id)}`}
+      aria-valuemin={MIN_SHARE}
+      aria-valuemax={MAX_SHARE}
+      aria-valuenow={shares[gutter]}
+      aria-valuetext={`${leftName}: ${shares[gutter]} percent`}
+      title="Drag to change the widths"
+      className={cn(SEPARATOR, 'top-0 bottom-0 -left-6 w-6 cursor-col-resize')}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const row = e.currentTarget.closest<HTMLElement>('[data-row]')!
+        start.current = { x: e.clientX, width: row.getBoundingClientRect().width, share: shares[gutter] }
+        base.current = layout
+        latest.current = layout
+        setActive(true)
+      }}
+      onPointerMove={(e) => {
+        if (!active || !start.current.width) return
+        const delta = ((e.clientX - start.current.x) / start.current.width) * 100
+        const next = resizeRow(base.current, id, gutter, start.current.share + delta)
+        if (encodeLayout(next) !== encodeLayout(latest.current)) {
+          latest.current = next
+          onDraft(next)
+        }
+      }}
+      onPointerUp={() => {
+        if (!active) return
+        setActive(false)
+        onDraft(null)
+        if (encodeLayout(latest.current) !== encodeLayout(base.current)) commit(latest.current, say(latest.current))
+      }}
+      onPointerCancel={() => {
+        setActive(false)
+        onDraft(null)
+      }}
+      onKeyDown={(e) => {
+        const step = e.key === 'ArrowLeft' ? -5 : e.key === 'ArrowRight' ? 5 : 0
+        if (!step) return
+        e.preventDefault()
+        const next = resizeRow(layout, id, gutter, shares[gutter] + step)
+        if (next !== layout) commit(next, say(next))
+      }}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'mx-auto block h-full w-0.5 rounded-full transition-colors group-hover/edge:bg-line-strong',
+          active && 'bg-brand group-hover/edge:bg-brand',
+        )}
+      />
+    </div>
+  )
+}
+
 function BandEdge({
   tiles,
   layout,
@@ -1123,10 +1912,13 @@ function BandEdge({
     const bandEl = el.parentElement!
     let min = MIN_BAND
     bandEl.querySelectorAll<HTMLElement>(':scope > [data-column]').forEach((col) => {
-      const tilesIn = [...col.querySelectorAll<HTMLElement>(':scope > [data-tile]')]
-      const fitHeight = tilesIn.reduce((s, t, i) => {
-        const fills = specs.find((x) => x.id === t.dataset.tile)?.size === 'fill'
-        return s + (fills ? 160 : t.getBoundingClientRect().height) + (i ? GAP : 0)
+      const units = [...col.querySelectorAll<HTMLElement>(':scope > [data-tile], :scope > [data-row]')]
+      const fitHeight = units.reduce((s, u, i) => {
+        const ids = [...u.querySelectorAll<HTMLElement>('[data-tile]'), u]
+          .map((x) => x.dataset.tile)
+          .filter(Boolean)
+        const fills = ids.some((id) => specs.find((x) => x.id === id)?.size === 'fill')
+        return s + (fills ? 160 : u.getBoundingClientRect().height) + (i ? GAP : 0)
       }, 0)
       min = Math.max(min, fitHeight)
     })
@@ -1202,42 +1994,104 @@ function BandEdge({
 }
 
 // ---------------------------------------------------------------------------
-// The toolbar's control: the hidden tiles, and the default arrangement.
+// The toolbar's control: the presets, Tidy, the hidden tiles, and the reset.
 
-export function TilesMenu({ tiles }: { tiles: TilesHandle }) {
-  const { layout, specs, commit, isDefault, menuButton } = tiles
+export function TilesMenu({
+  tiles,
+  onZen,
+  zenItems,
+}: {
+  tiles: TilesHandle
+  /** Zen of the page, where it is not this handle's (the machine's views). */
+  onZen?: () => void
+  /** In Zen, what is one step away besides the tiles (the machine: Terminal, Desktop). */
+  zenItems?: ReactNode
+}) {
+  const { layout, specs, commit, isDefault, menuButton, preset, setPreset, hasCustom, focus, setFocus, tidy } = tiles
   if (specs.length < 2) return null
   const hidden = layout.hidden.filter((id) => specs.some((s) => s.id === id))
+  const zen = preset === 'zen'
+  const choose = (value: string) => {
+    if (value === 'zen' && onZen) onZen()
+    else setPreset(value as Preset)
+  }
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         {/* On a phone the toolbar's controls stand one under the other, each the full width. */}
-        <Button ref={menuButton} variant="outline" className="max-sm:w-full">
+        <Button ref={menuButton} variant="outline" className="max-sm:w-full" data-slot="tiles-menu">
           <LayoutGrid aria-hidden />
           Layout
-          {hidden.length > 0 && (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {hidden.length} hidden
-            </span>
-          )}
+          <span className="text-xs text-muted-foreground">
+            {labelOf(preset)}
+            {!zen && hidden.length > 0 && ` · ${hidden.length} hidden`}
+          </span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Add a tile</DropdownMenuLabel>
-        {hidden.length === 0 ? (
-          <DropdownMenuItem disabled>Every tile is on the page</DropdownMenuItem>
-        ) : (
-          hidden.map((id) => (
-            <DropdownMenuItem
-              key={id}
-              onSelect={() =>
-                commit(showTile(layout, id, specs), `${titleOf(specs, id)} is on the page again.`)
-              }
+      <DropdownMenuContent align="end" className="min-w-60">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Layout</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={preset} onValueChange={choose}>
+          {PRESETS.map((p) => (
+            <DropdownMenuRadioItem
+              key={p.id}
+              value={p.id}
+              disabled={p.id === 'custom' && !hasCustom}
+              onSelect={(e) => {
+                // Zen from the menu: the menu closes, the focus stays on the page.
+                if (p.id !== 'zen') e.preventDefault()
+              }}
             >
-              <Plus aria-hidden />
-              {titleOf(specs, id)}
+              <span className="flex flex-col">
+                <span>{p.label}</span>
+                <span className="text-xs text-muted-foreground">
+                  {p.id === 'custom' && !hasCustom ? 'Move a tile to make one' : p.hint}
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        {zen ? (
+          <>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Show</DropdownMenuLabel>
+            {zenItems}
+            {!zenItems &&
+              specs.map((s) => (
+                <DropdownMenuItem key={s.id} disabled={s.id === focus} onSelect={() => setFocus(s.id)}>
+                  {s.title}
+                </DropdownMenuItem>
+              ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setPreset(tiles.zenFrom)}>
+              <LogOut aria-hidden />
+              Leave Zen
+              <DropdownMenuShortcut>Esc</DropdownMenuShortcut>
             </DropdownMenuItem>
-          ))
+          </>
+        ) : (
+          <>
+            <DropdownMenuItem disabled={preset === 'tabbed'} onSelect={() => tidy()}>
+              <Sparkles aria-hidden />
+              Tidy
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Add a tile</DropdownMenuLabel>
+            {hidden.length === 0 ? (
+              <DropdownMenuItem disabled>Every tile is on the page</DropdownMenuItem>
+            ) : (
+              hidden.map((id) => (
+                <DropdownMenuItem
+                  key={id}
+                  onSelect={() =>
+                    commit(showTile(layout, id, specs), `${titleOf(specs, id)} is on the page again.`)
+                  }
+                >
+                  <Plus aria-hidden />
+                  {titleOf(specs, id)}
+                </DropdownMenuItem>
+              ))
+            )}
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -1251,3 +2105,4 @@ export function TilesMenu({ tiles }: { tiles: TilesHandle }) {
     </DropdownMenu>
   )
 }
+

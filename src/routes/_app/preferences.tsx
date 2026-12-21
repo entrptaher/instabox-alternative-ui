@@ -279,11 +279,11 @@ function PreferencesPage() {
             />
             <Choice
               id="pref-keep"
-              label="Keep the connection"
-              hint="While the terminal is not visible, its connection stays open this long, so that a refresh or a return shows the same screen with no new connection."
+              label="Keep open"
+              hint="How long a hidden terminal stays connected, so that a refresh shows the same screen."
               value={String(t.keep)}
               options={[
-                ['0', 'Close at once'],
+                ['0', 'At once'],
                 ['30', '30 s'],
                 ['120', '2 min'],
                 ['600', '10 min'],

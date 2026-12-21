@@ -11,7 +11,6 @@
 // - The stream starts after hydration, so that the first render equals the
 //   server's HTML.
 import { useSyncExternalStore } from 'react'
-import { ApiError } from './client'
 import { afterHydration } from '#/lib/hydration'
 import { getPrefs, subscribePrefs } from '#/lib/prefs'
 import type { QueryClient } from '@tanstack/react-query'
@@ -81,15 +80,11 @@ function open() {
   on<{ machines: Array<Machine> }>('snapshot', ({ machines }) => applySnapshot(machines))
   on<{ changed: Array<Machine>; removed: Array<string> }>('machines', applyChanges)
   on<{ operation: Operation }>('operation', ({ operation }) => applyOperation(operation))
-  on<{ status: number; error: unknown }>('failure', ({ status, error }) => {
+  on<{ status: number }>('failure', ({ status }) => {
     // The sign-in ended: `me` shows the signed-out page (src/router.tsx does the same for any 401).
     if (status === 401) void client?.invalidateQueries({ queryKey: ['me'] })
-    client?.setQueryData(['live-failure'], new ApiError(status, { error }))
   })
-  es.onopen = () => {
-    client?.setQueryData(['live-failure'], null)
-    setState('live')
-  }
+  es.onopen = () => setState('live')
   es.onerror = () => {
     if (es.readyState === EventSource.CLOSED) {
       // Refused (not a break): the browser gives up, so try again a little later.

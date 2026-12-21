@@ -246,7 +246,8 @@ function NewMachinePage() {
 
   const nameError = name && !NAME.test(name) ? 'Use 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit.' : null
   const names = count > 1 && name ? Array.from({ length: count }, (_, i) => `${name}-${i + 1}`) : name ? [name] : []
-  const taken = names.find((n) => machines.data?.some((m) => m.name === n))
+  // Once created, the new machines are in the list: their names are not a fault then.
+  const taken = results ? undefined : names.find((n) => machines.data?.some((m) => m.name === n))
   const badLabel = labels.find(([k]) => k && !LABEL_KEY.test(k))
   const allowList = allow
     .split(/[\s,]+/)
@@ -273,7 +274,7 @@ function NewMachinePage() {
             : badLabel
               ? 'A label key is not valid.'
               : overLimit
-                ? `The plan has at most ${limits!.maxMachines} machines; this workspace has ${machineCount}.`
+                ? `The plan has at most ${limits!.maxMachines} ${limits!.maxMachines === 1 ? 'machine' : 'machines'}; this workspace has ${machineCount}.`
                 : system === 'macos' && chosenTemplate?.minimumLease && !lease
                   ? 'Accept the Mac lease first.'
                   : null
@@ -311,11 +312,8 @@ function NewMachinePage() {
     if (blocked || create.isPending) return
     const requests = count > 1 ? (name ? names.map((n) => body(n)) : Array.from({ length: count }, () => body(undefined))) : [body(name || undefined)]
     create.mutate(requests, {
-      onSuccess: (list) => {
-        setResults(list)
-        if (list.some((r) => r.error)) return
-        toast(list.length === 1 ? `Creating ${list[0].operation?.machine?.name ?? (name || 'a machine')}` : `Creating ${list.length} machines`)
-      },
+      // The review shows the steps: no toast.
+      onSuccess: setResults,
       onError: (error) => setResults([{ name, error }]),
     })
   }
@@ -344,6 +342,7 @@ function NewMachinePage() {
   }
 
   const loading = templates.isPending || (detail.isPending && !detail.data)
+  const total = size ? price(system, size, gpus, chosenTemplate, rates, free).total : null
 
   return (
     <Page>
@@ -437,7 +436,7 @@ function NewMachinePage() {
           />
         </Tile>
 
-        <Tile id="review" action={started.length > 0 ? undefined : size && price(system, size, gpus, chosenTemplate, rates).total !== null ? `${hourly(price(system, size, gpus, chosenTemplate, rates).total!)}/hr` : undefined}>
+        <Tile id="review" action={started.length > 0 ? undefined : total !== null ? perHour(total) : undefined}>
           {started.length > 0 ? (
             <Progress
               results={results!}
@@ -527,9 +526,7 @@ function NewMachinePage() {
       {started.length === 0 && (
         <div className="sticky bottom-0 z-20 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 md:hidden">
           <span className="min-w-0 truncate tabular-nums">
-            {size && price(system, size, gpus, chosenTemplate, rates).total !== null
-              ? `${hourly(price(system, size, gpus, chosenTemplate, rates).total!)}/hr while it runs`
-              : 'No price from the API'}
+            {total !== null ? `${perHour(total)} while it runs` : 'No price from the API'}
           </span>
           <Button disabled={Boolean(blocked) || create.isPending} aria-busy={create.isPending} onClick={submit}>
             {create.isPending && <Spinner />}
@@ -540,6 +537,9 @@ function NewMachinePage() {
     </Page>
   )
 }
+
+/** "$0.034/hr", or "Free" for a machine that is never billed. */
+const perHour = (amount: number) => (amount === 0 ? 'Free' : `${hourly(amount)}/hr`)
 
 const createLabel = (count: number) => (count > 1 ? `Create ${count} machines` : 'Create machine')
 
@@ -592,7 +592,15 @@ function price(
   gpus: number,
   template: Template | undefined,
   rates: Rates | null,
+  free = false,
 ): Price {
+  // A machine of the free plan is never billed.
+  if (free)
+    return {
+      parts: [],
+      total: 0,
+      note: 'A machine of the free plan is never billed; its running time a month is limited.',
+    }
   const n = size.gpu ? gpus : 1
   const vcpus = size.spec.vcpus * n
   const memGiB = (size.spec.memMiB * n) / 1024
@@ -688,7 +696,7 @@ function SizeTile({
         className="grid grid-cols-1 gap-2 @xs/tile:grid-cols-2"
       >
         {sizes.map((s) => {
-          const p = price(system, s, s.gpu ? gpus : 1, template, rates)
+          const p = price(system, s, s.gpu ? gpus : 1, template, rates, org.tier === 'free')
           return (
             <RadioGroup.Item
               key={s.key}
@@ -721,7 +729,9 @@ function SizeTile({
                   {availability(s)}
                 </span>
                 <span className="text-right tabular-nums">
-                  {p.total !== null ? (
+                  {p.total === 0 ? (
+                    'Free'
+                  ) : p.total !== null ? (
                     <>
                       {hourly(p.total)}
                       <span className="text-xs text-muted-foreground">/hr</span>
@@ -1437,7 +1447,7 @@ function Review({
 }) {
   const id = useId()
   const SystemIcon = SYSTEM_ICON[system]
-  const p = size ? price(system, size, gpus, template, rates) : null
+  const p = size ? price(system, size, gpus, template, rates, org.tier === 'free') : null
   const limits = org.limits
   // A month: the hours of use on working days, then the idle time until it pauses; always on without auto-pause.
   const always = idle === 0 || useHours === '24'
@@ -1492,7 +1502,9 @@ function Review({
             Price while running{count > 1 ? `, ${count} machines` : ''}
           </span>
           <span className="text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
-            {p?.total != null ? (
+            {p?.total === 0 ? (
+              'Free'
+            ) : p?.total != null ? (
               <>
                 {hourly(p.total * count)}
                 <span className="text-xs text-muted-foreground">/hr</span>
@@ -1540,9 +1552,7 @@ function Review({
             {!mask && blocked.startsWith('The plan has at most') && (
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" asChild>
-                  <Link to="/machines" search={{ state: 'stopped' }}>
-                    Delete a stopped machine
-                  </Link>
+                  <Link to="/machines">Delete a machine</Link>
                 </Button>
                 <Button variant="outline" asChild>
                   <Link to="/billing">Change the plan</Link>

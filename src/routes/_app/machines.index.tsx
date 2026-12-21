@@ -190,7 +190,7 @@ const REFRESH_TOAST = 'machines-refresh'
 const TILES = [
   { id: 'machines', title: 'Machines', size: 'fill', span: 9 },
   { id: 'problems', title: 'Problems', size: 'fill', column: 1, span: 3 },
-  { id: 'cost', title: 'Cost by group', size: 'fit', column: 1, span: 3 },
+  { id: 'cost', title: 'Cost by group', size: 'fill', column: 1, span: 3 },
 ] as const satisfies ReadonlyArray<TileSpec>
 
 /** The columns the user can hide; the name and the actions always show. */
@@ -1088,8 +1088,8 @@ function CostTile({
   const total = groups.reduce((s, g) => s + g.cost, 0)
   if (groups.length === 0) return <Empty title="No machines" />
   return (
-    <div className="flex flex-col">
-      <ul className="divide-y divide-line-subtle">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ul className="min-h-0 flex-1 divide-y divide-line-subtle overflow-y-auto">
         {groups.map((g) => (
           <li key={g.key} className="grid min-h-(--row-h) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-(--pad) py-2">
             <span className="min-w-0">
@@ -1115,10 +1115,10 @@ function CostTile({
       </ul>
       <Link
         to="/usage"
-        className="flex h-(--head-h) items-center justify-between border-t border-border px-(--pad) text-xs text-muted-foreground hover:text-foreground"
+        className="flex h-(--head-h) flex-none items-center justify-between gap-3 border-t border-border px-(--pad) text-xs whitespace-nowrap text-muted-foreground hover:text-foreground"
       >
-        <span>This month, at list prices</span>
-        <span className="tabular-nums">{usd(total)} · Open Usage</span>
+        <span className="truncate tabular-nums">{usd(total)} this month</span>
+        <span>Open Usage</span>
       </Link>
     </div>
   )

@@ -66,6 +66,8 @@ export type Prefs = {
   mask: boolean
   /** The set of invented names; "Shuffle names" picks another. */
   maskSeed: number
+  /** The tile layout of a page that has none of its own (see `#/lib/layouts`). */
+  layout: 'bento' | 'columns' | 'tabbed'
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -91,6 +93,7 @@ export const DEFAULT_PREFS: Prefs = {
   desktop: { control: false },
   mask: false,
   maskSeed: 0,
+  layout: 'bento',
 }
 
 export const PREFS_COOKIE = 'instabox-ui'
@@ -160,6 +163,7 @@ export function toPrefs(stored: unknown): Prefs {
       s.maskSeed < 2 ** 31
         ? s.maskSeed
         : d.maskSeed,
+    layout: one(s.layout, ['bento', 'columns', 'tabbed'], d.layout),
   }
 }
 

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CARD } from '#/components/kit'
 import { ShortRow, useReads } from '#/components/machine/parts'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
+import { Tile, Tiles, measureNatural, useTiles } from '#/components/tiles'
 import { TITLES } from '#/components/machine/overview-layout'
 import {
   DeleteMachineAlert,
@@ -44,19 +44,19 @@ import {
   assign,
   ratioKey,
   estimate,
-  flagSpecs,
-  flagsOf,
   imbalance,
   layoutOf,
   packedIds,
   pageOf,
-  shape,
   specsFor,
+  topicLayout,
 } from '#/components/machine/overview-layout'
 import {
+  flagSpecs,
   locate,
+  selectTab,
+  shape,
   showTile,
-  storeLayout,
   storeValue,
   toggleFold,
   usePageLayout,
@@ -79,27 +79,22 @@ function rectsOf(root: HTMLElement | null) {
   return map
 }
 
-const visibleIds = (layout: Layout) =>
-  layout.bands
-    .flatMap((b) => b.columns.flatMap((c) => c.tiles.map((t) => t.id)))
-    .sort()
-    .join(' ')
+/** All the counts of columns, each with its own arrangement made by hand. */
+const CUSTOM_PAGES = [pageOf(1), pageOf(2), pageOf(3)]
 
 /**
- * The Overview's tiles at the pane's columns: packed from their heights (see
- * `overview-layout`), or the arrangement the user made by hand at this width.
+ * The Overview's tiles at the pane's columns, in the preset of the machine
+ * page (`overview`): Bento is the packing from their heights (see
+ * `overview-layout`), Columns the tiles by topic, Custom the arrangement the
+ * user made by hand at this width.
  */
 export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesHandle {
   const { me } = useDashboard()
   const compact = usePref('density') === 'compact'
   const problems = findingsOf(machine).length > 0
   const network = !!me.networkPolicy
-  const flagsFor = { problems, network }
-  const specs = useMemo(() => specsFor(columns, flagsFor), [columns, problems, network])
+  const specs = useMemo(() => specsFor(columns, { problems, network }), [columns, problems, network])
   const page = pageOf(columns)
-  const own = useTiles(page, specs)
-  // An arrangement made by hand at this width: it is never packed again.
-  const hand = useStoredValue(page) !== undefined
   const fspecs = useMemo(() => flagSpecs(specs), [specs])
   const flags = usePageLayout(FLAGS_PAGE, fspecs)
 
@@ -140,11 +135,22 @@ export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesH
     () => layoutOf(assigned, ids, columns, flags),
     [JSON.stringify(assigned), ids.join(','), columns, flags],
   )
+  const topic = useMemo(() => topicLayout(columns, specs), [columns, specs])
+
+  const tiles = useTiles(page, specs, {
+    base: 'overview',
+    packed,
+    columns: topic,
+    customPages: CUSTOM_PAGES,
+    // "Tidy": the packing of the heights measured now, at once.
+    repack: () => setChosen({ key, assigned: target }),
+  })
+  const packing = tiles.preset === 'bento'
 
   // A new packing when the set of tiles changed, or when the heights changed
   // enough that it balances the columns better; the tiles glide to it.
   useEffect(() => {
-    if (hand) return
+    if (!packing) return
     if (chosen?.key !== key) {
       setChosen({ key, assigned: target })
       return
@@ -154,27 +160,22 @@ export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesH
     const better =
       imbalance(target, heights, columns) < imbalance(chosen.assigned, heights, columns) - REPACK_PX
     if (better && JSON.stringify(target) !== JSON.stringify(chosen.assigned)) {
-      own.before.current = rectsOf(own.root.current)
+      tiles.before.current = rectsOf(tiles.root.current)
       setChosen({ key, assigned: target })
     }
   })
 
   // The tiles at their own height: the growing is off for the moment of the
-  // measure (see MEASURING), and read again when a tile's content changes.
+  // measure (see `measureNatural`), and read again when a tile's content changes.
   const shown = shape(packed)
   useLayoutEffect(() => {
-    const root = own.root.current
-    if (hand || !root) return
+    const root = tiles.root.current
+    if (!packing || !root) return
     let frame = 0
     const read = () => {
       // Not while a tile still loads: its skeleton is not its height.
       if (root.querySelector('[data-tile] [role="status"]')) return
-      root.setAttribute('data-measuring', '')
-      const next: Heights = {}
-      root
-        .querySelectorAll<HTMLElement>('[data-tile]')
-        .forEach((el) => (next[el.dataset.tile!] = Math.round(el.getBoundingClientRect().height)))
-      root.removeAttribute('data-measuring')
+      const next = measureNatural(root)
       setMeasured((prev) =>
         prev &&
         Object.keys(next).length === Object.keys(prev).length &&
@@ -194,44 +195,13 @@ export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesH
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [hand, shown, own.root])
+  }, [packing, shown, tiles.root])
 
-  if (hand) return own
-
-  const folds = packed.bands.some((b) => b.columns.some((c) => c.tiles.some((t) => t.folded)))
-  return {
-    ...own,
-    layout: packed,
-    isDefault: !folds && packed.hidden.length === 0,
-    commit: (next, message) => {
-      if (next === null) {
-        // The default at every width, and no tile folded or hidden.
-        for (const c of [1, 2, 3] as const) storeLayout(pageOf(c), null, specsFor(c, flagsFor))
-        storeLayout(FLAGS_PAGE, null, fspecs)
-        own.before.current = rectsOf(own.root.current)
-        if (message) own.announce(message)
-        return
-      }
-      storeLayout(FLAGS_PAGE, flagsOf(next), fspecs)
-      // A fold, a hide or a show: the tiles stay packed.
-      if (visibleIds(next) !== visibleIds(packed) || shape(next) === shape(packed)) {
-        own.before.current = rectsOf(own.root.current)
-        if (message) own.announce(message)
-        return
-      }
-      // A move by hand: this width keeps it.
-      own.commit(next, message)
-    },
-  }
+  return tiles
 }
 
 /** How much better a packing must balance the columns to replace the one on screen. */
 const REPACK_PX = 120
-
-/** While the tiles are measured, none grows: each shows its own height. */
-const MEASURING =
-  '[data-slot=tiles][data-measuring] [data-band]{align-items:start!important}' +
-  '[data-slot=tiles][data-measuring] [data-tile]{flex:none!important}'
 
 /** Whether a tile is folded in the arrangement. */
 const isFolded = (layout: Layout, id: string) => {
@@ -261,6 +231,7 @@ export function Overview({
     let next = tiles.layout
     if (next.hidden.includes(id)) next = showTile(next, id, tiles.specs)
     if (isFolded(next, id)) next = toggleFold(next, id)
+    next = selectTab(next, id)
     if (next !== tiles.layout) tiles.commit(next, `${TITLES[id]} is in view.`)
     // After the tiles have rendered the change.
     requestAnimationFrame(() =>
@@ -271,7 +242,7 @@ export function Overview({
         el.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
         const target =
           (focus ? el.querySelector<HTMLElement>(focus) : null) ??
-          el.querySelector<HTMLElement>('header [role="button"]')
+          el.querySelector<HTMLElement>(`[data-handle="${id}"]`)
         target?.focus({ preventScroll: true })
       }),
     )
@@ -280,7 +251,6 @@ export function Overview({
   const reads = useReads()
   return (
     <>
-      <style>{MEASURING}</style>
       {!reads.allowed && (
         <div className={`${CARD} mb-6 flex-none`}>
           <ShortRow

@@ -14,9 +14,11 @@
 // growing is switched off for the moment of the measure) and packed again
 // when that balances the columns better.
 //
-// An arrangement the user made by hand (a move, a new width) is stored and
-// is never packed again; folding, hiding and showing a tile is not one: it
-// is kept apart (`overviewflags`) and the packing goes on.
+// This packing is the Overview's Bento; its Columns are the tiles by topic
+// (`topicLayout`). An arrangement the user made by hand (a move, a new
+// width) is its Custom, kept for each count of columns; folding, hiding and
+// showing a tile is not one: it is kept apart (`overviewflags`, the same in
+// every preset) and the packing goes on.
 import { findingsOf } from '#/lib/health'
 import { COLS, locate } from '#/lib/layouts'
 import type { TileSpec } from '#/components/tiles'
@@ -111,10 +113,6 @@ export function specsFor(columns: PaneColumns, { problems, network }: Flags): Ar
     })),
   ]
 }
-
-/** The tiles in one column, for the folded and hidden flags. */
-export const flagSpecs = (specs: ReadonlyArray<TileSpec>): Array<TileSpec> =>
-  specs.map((s) => ({ id: s.id, title: s.title, size: 'fit' }))
 
 export type Heights = Partial<Record<string, number>>
 
@@ -250,22 +248,35 @@ export function layoutOf(
   return { bands, hidden: [...flags.hidden] }
 }
 
-/** The tiles and their order in each column, without the folds: what a hand move changes. */
-export function shape(layout: Layout) {
-  return JSON.stringify(
-    layout.bands.map((b) => b.columns.map((c) => c.tiles.map((t) => t.id))).filter((b) => b.length),
-  )
+/**
+ * Columns for the Overview: the tiles by topic. The machine itself (its
+ * problems, details, labels and attachments), what happens in it (activity,
+ * processes, disk, snapshots), and how it is set up (ports and the settings).
+ */
+const TOPICS: Record<PaneColumns, Array<Array<TileId>>> = {
+  3: [
+    ['problems', 'details', 'labels', 'integrations'],
+    ['activity', 'processes', 'disk', 'snapshots'],
+    ['ports', 'autopause', 'network', 'resources', 'delete'],
+  ],
+  2: [
+    ['problems', 'details', 'labels', 'integrations', 'disk', 'snapshots'],
+    ['activity', 'processes', 'ports', 'autopause', 'network', 'resources', 'delete'],
+  ],
+  1: [ORDER],
 }
 
-/** The flags of an arrangement: its tiles in one column with their folds, and its hidden tiles. */
-export function flagsOf(layout: Layout): Layout {
+/** The metrics on top, then the tiles by topic in the pane's columns. */
+export function topicLayout(columns: PaneColumns, specs: ReadonlyArray<TileSpec>): Layout {
+  const known = new Set(specs.map((s) => s.id))
+  const cols = TOPICS[columns]
+    .map((ids) => ids.filter((id) => known.has(id)).map((id) => ({ id, folded: false })))
+    .filter((tiles) => tiles.length > 0)
   return {
     bands: [
-      {
-        columns: [{ span: COLS, tiles: layout.bands.flatMap((b) => b.columns.flatMap((c) => c.tiles)) }],
-        height: null,
-      },
+      { columns: [{ span: COLS, tiles: [{ id: 'metrics', folded: false }] }], height: null },
+      { columns: cols.map((tiles) => ({ span: COLS / cols.length, tiles })), height: null },
     ],
-    hidden: [...layout.hidden],
+    hidden: [],
   }
 }

@@ -23,12 +23,17 @@ import { join } from 'node:path'
 import {
   COMMON_FIRST_NAMES,
   COMPANIES,
+  DESCRIPTIONS,
   FIRST_NAMES,
   KEEP,
   LAST_NAMES,
   MAIL_PROVIDERS,
+  MESSAGE_SENTENCES,
   PUBLIC_DOMAINS,
+  RESPONSES,
+  SUBJECTS,
   SUFFIX_SECOND,
+  URL_SHAPES,
   WORDS,
 } from './mask-words.ts'
 
@@ -384,8 +389,10 @@ function createMasker(key: Buffer): Masker {
   const reverse = new Map<string, string>()
   let knownPattern: RegExp | null = null
   let reversePattern: RegExp | null = null
+  // While a third party's text is masked, its words are not learned as names of the account.
+  let quiet = false
   const remember = (real: string, fake: string) => {
-    if (real === fake || real.length < 3) return
+    if (quiet || real === fake || real.length < 3) return
     const r = real.toLowerCase()
     if (known.has(r)) return
     known.set(r, fake)
@@ -503,6 +510,8 @@ function createMasker(key: Buffer): Masker {
     return [...chunk]
       .map((c, i) => {
         const b = bytes[i]
+        // Separators stay: a token keeps its shape.
+        if (!/[\p{L}\p{N}]/u.test(c)) return c
         if (/\d/.test(c)) return i === 0 && leadingNonZero ? DEC[1 + (b % 9)] : DEC[b % 10]
         const pool = hexish ? 'abcdef' : 'abcdefghijklmnopqrstuvwxyz'
         const out = pool[b % pool.length]
@@ -602,10 +611,175 @@ function createMasker(key: Buffer): Masker {
     return domain(hostname) + port
   }
 
-  const url = (u: string): string => {
-    const m = /^([a-z][a-z0-9+.-]*:\/\/)(?:[^@/?#]*@)?([^/?#]*)([\s\S]*)$/i.exec(u)
+  // --- URLs
+  // The product's own URLs (a port, the docs) keep their path: the API wrote it. Code and issue
+  // hosts keep their host, and every part of the path is masked. Any other URL was written by
+  // the user or a third party (a webhook endpoint, a redirect, a download link), and its path
+  // can hold a token: it is replaced whole by an invented URL of an invented company.
+  const STRUCTURED_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org', 'linear.app'])
+  const TOKEN = /^[A-Za-z0-9_-]{16,}$/
+
+  /** One part of a path: IDs by their cipher, numbers and tokens by their characters, words by the name rules. */
+  const urlPart = (segment: string): string => {
+    if (!segment) return segment
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(segment)
+    } catch {
+      return chars(segment)
+    }
+    if (isIdShaped(decoded)) return encodeURIComponent(id(decoded))
+    if (KEEP.has(decoded.toLowerCase()) || decoded.length <= 2) return segment
+    if (/^\d+$/.test(decoded) || (TOKEN.test(decoded) && /\d/.test(decoded))) return chars(decoded)
+    return encodeURIComponent(name(decoded))
+  }
+
+  /**
+   * What a URL is for: by its key when the key says it, else by the URL itself, so that the
+   * same URL in a field and in a log line gets the same invention.
+   */
+  const urlKind = (u: string, key: string): string => {
+    if (/^redirect/i.test(key)) return 'callback'
+    if (/^metadata/i.test(key)) return 'metadata'
+    if (/download|archive/i.test(key)) return 'file'
+    if (/^(website|homepage|homeUrl|home|audience)$/i.test(key)) return 'site'
+    if (/log|html|link|docs/i.test(key)) return 'link'
+    if (/well-known/i.test(u)) return 'metadata'
+    if (/callback|\/oauth\b|\/auth\b/i.test(u)) return 'callback'
+    if (/\.(tar|zip|gz|zst|tgz)\b|\/(exports?|backups?|download)\//i.test(u)) return 'file'
+    if (/^https?:\/\/[^/]+\/?$/i.test(u)) return 'site'
+    return 'hook'
+  }
+
+  const inventUrl = (u: string, hostname: string, kind: string): string => {
+    const lower = hostname.toLowerCase()
+    const { names, suffix } = splitDomain(lower)
+    const label = names[names.length - 1] ?? ''
+    const registrable = [label, ...suffix].join('.')
+    // A third party's host (a chat service, a storage service) gives no company of its own.
+    const third =
+      !label || KEEP.has(label) || PUBLIC_DOMAINS.has(registrable) || MAIL_PROVIDERS.has(registrable)
+    const company = third
+      ? pick('url-company', lower, COMPANIES)
+      : name(label, 'org').toLowerCase().replace(/[^a-z0-9-]/g, '')
+    const ending =
+      third || ['internal', 'local', 'lan'].includes(suffix.join('.'))
+        ? pick('url-ending', lower, ['com', 'io', 'dev', 'app'])
+        : suffix.join('.')
+    const shape = pick(`url-shape:${kind}`, u, URL_SHAPES[kind] ?? URL_SHAPES.link)
+    const hex = (n: number) =>
+      [...stream('url-hex', u, n)].map((b) => HEX[b % 16]).join('').slice(0, n)
+    return shape
+      .replace('{co}', `${company}.${ending}`)
+      .replace(/\{hex(\d+)\}/g, (_, n: string) => hex(Number(n)))
+  }
+
+  const url = (u: string, key = ''): string => {
+    const m = /^([a-z][a-z0-9+.-]*:\/\/)(?:[^@/?#]*@)?([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(u)
     if (!m) return text(u)
-    return m[1] + host(m[2]) + text(m[3])
+    const [, scheme, authority, pathPart, query = '', fragment = ''] = m
+    const hostname = authority.replace(/:\d+$/, '').toLowerCase()
+    const local = /^[\d.]+$/.test(hostname) || hostname.startsWith('[') || hostname === 'localhost'
+    const { names, suffix } = splitDomain(hostname)
+    const registrable = [names[names.length - 1] ?? '', ...suffix].join('.')
+    // The product's own (a port, the docs, its GitHub app's install link): the path stays; a
+    // query value that is a token does not.
+    const productApp = registrable === 'github.com' && /^\/apps\/instabox/i.test(pathPart)
+    if (local || registrable.startsWith('instabox') || productApp) {
+      const q = query.replace(/=([^&]*)/g, (_, v: string) =>
+        `=${isIdShaped(v) ? id(v) : TOKEN.test(v) ? chars(v) : text(v)}`,
+      )
+      return scheme + host(authority) + text(pathPart) + q + fragment
+    }
+    if (STRUCTURED_HOSTS.has(registrable))
+      return scheme + authority + pathPart.split('/').map(urlPart).join('/')
+    if (!/^https?:\/\/$/i.test(scheme)) return text(u)
+    return inventUrl(u, hostname, urlKind(u, key))
+  }
+
+  // --- Texts that people wrote
+  // A ticket, a description or an endpoint's answer would read as nonsense word by word: it is
+  // replaced whole by an invented text of the same kind and about the same length, the same
+  // one for the same text. A JSON answer keeps its structure and its values are masked.
+  const TEXT_KEYS: Record<string, 'subject' | 'message' | 'description' | 'response'> = {
+    subject: 'subject',
+    title: 'subject',
+    body: 'message',
+    note: 'message',
+    comment: 'message',
+    description: 'description',
+    summary: 'description',
+    response: 'response',
+    responseBody: 'response',
+  }
+  const HTTP_WORDS = new Set(
+    'ok accepted success created no content not found error internal server bad request unauthorized forbidden gateway timeout service unavailable too many requests received true false'.split(' '),
+  )
+  const near = (kind: string, s: string, list: ReadonlyArray<string>) => {
+    const close = list.filter((x) => Math.abs(x.length - s.length) <= Math.max(12, s.length * 0.4))
+    return pick(kind, s, close.length ? close : list)
+  }
+  /** A message of a customer or of the support team: a few sentences, about as long as the real one. */
+  const message = (s: string, team: boolean): string => {
+    if (s.length < 32) return near('message:short', s, MESSAGE_SENTENCES.short)
+    const pool = team ? MESSAGE_SENTENCES.team : MESSAGE_SENTENCES.user
+    // It starts in the first half of the sentences and goes on in their order, so that it reads as one message.
+    const half = pool.slice(0, Math.ceil(pool.length / 2))
+    let out = pick('message', s, half)
+    for (let i = pool.indexOf(out) + 1; i < pool.length && out.length < s.length * 0.85; i++)
+      out += ' ' + pool[i]
+    return out
+  }
+  const jsonValues = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(jsonValues)
+    if (v && typeof v === 'object')
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, jsonValues(x)]))
+    if (typeof v !== 'string' || !v || DATE.test(v)) return v
+    // A code of the third party ("channel_not_found") stays.
+    if (/^[a-z]+(_[a-z]+)+$/.test(v)) return v
+    if (isIdShaped(v)) return id(v)
+    if (EMAIL.test(v)) return email(v)
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return url(v)
+    // A sentence in the answer is replaced whole, as an answer in plain text is.
+    if (/\s/.test(v) && v.length > 20) return near('response', v, RESPONSES)
+    return name(v)
+  }
+  const response = (s: string): string => {
+    const t = s.trim()
+    if (/^[{[]/.test(t))
+      try {
+        const parsed = JSON.parse(t)
+        quiet = true
+        try {
+          return JSON.stringify(jsonValues(parsed))
+        } finally {
+          quiet = false
+        }
+      } catch {
+        // not JSON after all
+      }
+    if (/^<(!doctype|html)/i.test(t)) return '<html><body>OK</body></html>'
+    const words = t.toLowerCase().split(/[^a-z]+/).filter(Boolean)
+    if (t.length <= 40 && words.every((w) => HTTP_WORDS.has(w))) return s
+    return near('response', s, RESPONSES)
+  }
+  const inventText = (
+    s: string,
+    kind: 'subject' | 'message' | 'description' | 'response',
+    parent: Record<string, unknown> | null,
+  ) => {
+    if (kind === 'subject') return near('subject', s, SUBJECTS)
+    if (kind === 'message')
+      return message(s, !!parent && typeof parent.author_kind === 'string' && parent.author_kind !== 'user')
+    if (kind === 'response') return response(s)
+    // A webhook endpoint's, a snapshot's, or another thing's description.
+    const of =
+      parent && ('events' in parent || 'url' in parent)
+        ? 'hook'
+        : parent && ('sourceMachineId' in parent || 'rootSizeBytes' in parent)
+          ? 'image'
+          : 'other'
+    return near(`description:${of}`, s, DESCRIPTIONS[of])
   }
 
   /** An IPv4 address keeps its first number; an IPv6 address its first group. */
@@ -630,6 +804,7 @@ function createMasker(key: Buffer): Masker {
 
   // --- Free text
   const ID_IN_TEXT =
+    'https?:\\/\\/[^\\s"\'<>()\\[\\]{}]+|' +
     '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}' +
     `|${EMAIL_TEXT}` +
     '|[a-z]{1,6}_[0-9a-f]{32}' +
@@ -655,6 +830,11 @@ function createMasker(key: Buffer): Masker {
   const text = (s: string): string => {
     if (!s || learning) return s
     return s.replace(textPattern(), (match) => {
+      if (/^https?:\/\//i.test(match)) {
+        // A URL at the end of a sentence: its last stop is the sentence's.
+        const [, u, stop] = /^(.*?)([.,;:!?]*)$/s.exec(match) as RegExpExecArray
+        return url(u) + stop
+      }
       if (UUID.test(match)) return uuid(match, false)
       if (EMAIL.test(match)) return known.has(match.toLowerCase()) ? knownFake(match) : email(match)
       if (/^[a-z]{1,6}_[0-9a-f]{32}$/.test(match)) return id(match)
@@ -707,7 +887,7 @@ function createMasker(key: Buffer): Masker {
   const NAME_KEYS = /^(name|machineName|displayName|title|appTitle|appService|label|hostname|workflow|job|account|repo|repository|fullName|branch|ref|headBranch|baseBranch|identity|sandbox|ranOn|subjectName)$/
   const URL_KEYS = /(url|uri|Url|Uri|website|endpoint|docs|logo)s?$/
   const HOST_KEYS = /^(host|hosts|moshHost|address|allowDomains|domain|domains)$/
-  const PATH_KEYS = /^(path|cwd|mountPath|file|fileName|dst|mount|dir|directory)$/
+  const PATH_KEYS = /^(path|cwd|mountPath|file|fileName|dst|mount|dir|directory|attachment_names|attachmentNames)$/
   const HEX_KEYS = /^(commit|sha|headSha|commitSha|fingerprint|hostKeyFingerprint)$/
   const NUMBER_ID_KEYS = /^(userId|createdBy|redeemedBy|discordId|installationId|accountId)$/
   // A person's name in the support answers (snake case there).
@@ -735,10 +915,14 @@ function createMasker(key: Buffer): Masker {
     if (SECRET_KEYS.test(k) || (NUMBER_ID_KEYS.test(k) && /^\d+$/.test(v))) return chars(v)
     if (IP_KEYS.test(k)) return ip(v)
     if (PERSON_NAME_KEYS.test(k)) return personName(v)
+    // An app's publisher is a company.
+    if (k === 'publisher' && parent && 'redirectUris' in parent) return name(v, 'org')
     // A process's user as a number (a uid) says nothing about whose it is.
     if (PERSON_KEYS.test(k)) return /^\d+$/.test(v) ? v : name(v, 'handle')
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return url(v)
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return url(v, k)
     if (URL_KEYS.test(k)) return text(v)
+    if (TEXT_KEYS[k] && !(k === 'title' && parent && !('body' in parent || 'messages' in parent)))
+      return inventText(v, TEXT_KEYS[k], parent)
     if (HOST_KEYS.test(k)) return host(v)
     if (PATH_KEYS.test(k)) return path(v)
     if (HEX_KEYS.test(k)) return chars(v)

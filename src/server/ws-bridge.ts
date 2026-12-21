@@ -253,6 +253,8 @@ interface Kept {
   serializer: SerializeAddon
   /** The upstream's `session` message, for a viewer that attaches later. */
   session: Record<string, unknown> | null
+  /** The program hid the cursor (DECTCEM): the serializer does not carry it. */
+  cursorHidden: boolean
 }
 
 const kept = new Map<string, Kept>()
@@ -333,6 +335,7 @@ function fromMachine(k: Kept, data: RawData, isBinary: boolean) {
     k.session = msg as Record<string, unknown>
     // The replay of the shell's output follows: it draws the screen again.
     k.screen.reset()
+    k.cursorHidden = false
   } else if (msg?.type === 'taken' || msg?.type === 'exit' || msg?.type === 'error') {
     if (msg.type === 'taken') takenAt.set(k.key, Date.now())
     send(k.viewer, data, false)
@@ -416,7 +419,8 @@ async function reattach(k: Kept, client: WebSocket, size: { cols: number; rows: 
   if (k.ended || k.viewer !== client) return
   const resized = size !== null && (size.cols !== k.size.cols || size.rows !== k.size.rows)
   if (resized) k.screen.resize(size.cols, size.rows)
-  const screen = k.serializer.serialize({ scrollback: SCROLLBACK })
+  const screen =
+    k.serializer.serialize({ scrollback: SCROLLBACK }) + (k.cursorHidden ? '\x1b[?25l' : '')
   // The browser resets its terminal on `session`, as for the API's own replay.
   send(client, JSON.stringify({ ...(k.session ?? { type: 'session' }), replay: true }), false)
   send(client, Buffer.from(screen), true)
@@ -499,7 +503,23 @@ function openTerminal(
     screen,
     serializer,
     session: null,
+    cursorHidden: false,
   }
+  // The cursor's visibility, which the serializer leaves out; the screen's own handlers run too.
+  const names25 = (params: Array<number | Array<number>>) =>
+    params.some((p) => (Array.isArray(p) ? p[0] : p) === 25)
+  screen.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (params) => {
+    if (names25(params)) k.cursorHidden = false
+    return false
+  })
+  screen.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
+    if (names25(params)) k.cursorHidden = true
+    return false
+  })
+  screen.parser.registerEscHandler({ final: 'c' }, () => {
+    k.cursorHidden = false
+    return false
+  })
   kept.set(key, k)
   attach(k, client, keepMs)
 
