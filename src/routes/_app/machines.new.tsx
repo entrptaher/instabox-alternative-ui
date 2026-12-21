@@ -89,15 +89,16 @@ export const Route = createFileRoute('/_app/machines/new')({
   component: NewMachinePage,
 })
 
-// Three columns on a wide frame: the size with the name and network; the
-// template or snapshot; the review with the advanced settings. Read from the
-// left to the right, as the decisions come.
+// Three columns on a wide frame, read from the left to the right as the
+// decisions come: the size, the name and network, the labels and secrets;
+// the template or snapshot; the review, then how it pauses and its disk.
 const TILES = [
   { id: 'size', title: 'Size', size: 'fit', span: 4 },
   { id: 'machine', title: 'Name and network', size: 'fit', span: 4 },
+  { id: 'extras', title: 'Labels and secrets', size: 'fit', span: 4 },
   { id: 'source', title: 'Template or snapshot', size: 'fit', column: 1, span: 4, grow: true },
   { id: 'review', title: 'Review', size: 'fit', column: 2, span: 4 },
-  { id: 'advanced', title: 'Advanced settings', size: 'fit', column: 2, span: 4 },
+  { id: 'advanced', title: 'Pause, runtime and disk', size: 'fit', column: 2, span: 4 },
 ] as const satisfies ReadonlyArray<TileSpec>
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
@@ -480,6 +481,28 @@ function NewMachinePage() {
 
         <Tile id="advanced">
           <AdvancedTile
+            part="lifecycle"
+            org={org}
+            free={free}
+            system={system}
+            idle={idle}
+            onIdle={setIdle}
+            idleChoices={idleChoices}
+            maxRun={maxRun}
+            onMaxRun={setMaxRun}
+            baseDisk={baseDisk}
+            disk={diskGiB}
+            onDisk={setDisk}
+            labels={labels}
+            onLabels={setLabels}
+            secrets={secrets}
+            chosenSecrets={chosenSecrets}
+            onSecrets={setChosenSecrets}
+          />
+        </Tile>
+        <Tile id="extras">
+          <AdvancedTile
+            part="extras"
             org={org}
             free={free}
             system={system}
@@ -1161,6 +1184,7 @@ const MAX_RUN = [
 ] as const
 
 function AdvancedTile({
+  part,
   org,
   free,
   system,
@@ -1178,6 +1202,8 @@ function AdvancedTile({
   chosenSecrets,
   onSecrets,
 }: {
+  /** `lifecycle`: auto-pause, max runtime, disk. `extras`: labels and secrets. */
+  part: 'lifecycle' | 'extras'
   org: Org
   free: boolean
   system: System
@@ -1199,7 +1225,8 @@ function AdvancedTile({
   const maxDisk = org.limits?.maxDiskGiB || 1024
   const disks = [baseDisk, 50, 100, 200, 500, 1024].filter((g, i) => i === 0 || (g > baseDisk && g <= maxDisk))
   const secretsWork = system !== 'windows'
-  return (
+  if (part === 'lifecycle')
+    return (
     <SettingRows>
       <SettingRow
         label="Auto-pause"
@@ -1269,6 +1296,10 @@ function AdvancedTile({
           </SelectContent>
         </Select>
       </SettingRow>
+    </SettingRows>
+    )
+  return (
+    <SettingRows>
       <div className="grid gap-2 px-(--pad) py-3">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium">Labels</span>

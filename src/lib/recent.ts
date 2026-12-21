@@ -3,6 +3,7 @@
 // them, and the browser reads them in an effect, so the first render is the
 // same on both sides.
 import { useEffect, useState } from 'react'
+import { getPrefs } from '#/lib/prefs'
 
 export interface RecentMachine {
   id: string
@@ -33,8 +34,13 @@ function read(): Array<RecentMachine> {
   }
 }
 
-/** The machine page calls this when a machine opens. It moves the machine to the top. */
+/**
+ * The machine page calls this when a machine opens. It moves the machine to
+ * the top. While names are masked it keeps nothing: the name on screen is an
+ * invented one, which must not outlive the mask.
+ */
 export function noteRecent(machine: RecentMachine) {
+  if (getPrefs().mask) return
   const { id, name, orgId } = machine
   const next = [{ id, name, orgId }, ...read().filter((m) => m.id !== id)]
   try {

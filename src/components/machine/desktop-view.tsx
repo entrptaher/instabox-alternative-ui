@@ -13,6 +13,7 @@ import {
   Hand,
   MonitorPlay,
   MousePointer2,
+  RefreshCw,
   RotateCw,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -43,7 +44,7 @@ import {
 import { useMachinesAction } from '#/instabox/queries'
 import { stateLabel } from '#/lib/format'
 import { lifecycleOf } from '#/lib/health'
-import { usePref } from '#/lib/prefs'
+import { switchMask, usePref } from '#/lib/prefs'
 import { cn } from '#/lib/utils'
 import type { ReactNode } from 'react'
 import type { Machine } from '#/instabox/client'
@@ -182,9 +183,19 @@ export function DesktopView({ machine }: { machine: Machine }) {
                 )
               ) : null}
               <IconButton
+                label="Read the desktop's state again"
+                disabled={status.isFetching}
+                onClick={() => void status.refetch()}
+              >
+                <RefreshCw aria-hidden className={cn(status.isFetching && 'animate-spin')} />
+              </IconButton>
+              <IconButton
                 label="Reload the viewer"
                 disabled={!frame}
-                onClick={() => setReconnects((n) => n + 1)}
+                onClick={() => {
+                  setReconnects((n) => n + 1)
+                  void status.refetch()
+                }}
               >
                 <RotateCw aria-hidden />
               </IconButton>
@@ -219,7 +230,10 @@ export function DesktopView({ machine }: { machine: Machine }) {
           {mask ? (
             <Middle>
               <Empty title="The desktop is hidden while names are masked">
-                It shows the machine's own screen, which can hold real names.
+                <p>It shows the machine's own screen, which can hold real names.</p>
+                <Button variant="outline" className="mt-4" onClick={() => void switchMask('off')}>
+                  Show real names
+                </Button>
               </Empty>
             </Middle>
           ) : !running ? (
@@ -296,6 +310,7 @@ export function DesktopView({ machine }: { machine: Machine }) {
         {desktop && live && (
           <Activity
             desktop={desktop}
+            readAt={status.dataUpdatedAt}
             note={
               desktop.controlError
                 ? `Control cannot change: ${desktop.controlError}`
@@ -306,7 +321,7 @@ export function DesktopView({ machine }: { machine: Machine }) {
                     : how === 'watch'
                       ? 'This machine is older than the desktop control: you can watch its desktop only.'
                       : inControl && how === 'takeover'
-                        ? 'The agent waits while you drive. Control goes back to it 30 s after you leave this view.'
+                        ? 'You hold control: it keeps the machine in use. Hand back when you are done; it goes back to the agent 30 s after you leave this view.'
                         : null
             }
           />
@@ -485,7 +500,16 @@ function Install({
 }
 
 /** The agent's last actions on the desktop (the API gives at most 20), the newest first. */
-function Activity({ desktop, note }: { desktop: Desktop; note: string | null }) {
+function Activity({
+  desktop,
+  note,
+  readAt,
+}: {
+  desktop: Desktop
+  note: string | null
+  /** When the state on screen was read: it is not read again by itself. */
+  readAt: number
+}) {
   const [open, setOpen] = useState(false)
   const actions = [...(desktop.actions ?? [])].reverse()
   const last = actions[0]
@@ -519,6 +543,11 @@ function Activity({ desktop, note }: { desktop: Desktop; note: string | null }) 
               'No agent activity yet'
             ))}
         </p>
+        {readAt > 0 && (
+          <span className="flex-none">
+            Read <Time iso={new Date(readAt).toISOString()} />
+          </span>
+        )}
         {actions.length > 0 && (
           <Button
             variant="ghost"

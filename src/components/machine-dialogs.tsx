@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Spinner } from '#/components/kit'
 import {
@@ -12,240 +12,44 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '#/components/ui/alert-dialog'
-import { Button } from '#/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '#/components/ui/dialog'
-import { Input } from '#/components/ui/input'
-import { Label } from '#/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
 import { errorMessage } from '#/instabox/client'
-import {
-  templatesQuery,
-  useCreateMachine,
-  useMachinesAction,
-} from '#/instabox/queries'
-import { specLabel } from '#/lib/format'
-import { cn } from '#/lib/utils'
-import type { FormEvent, MouseEvent } from 'react'
-import type { Machine, MachineSpec, Org, Schemas } from '#/instabox/client'
-
-const sameSize = (a: MachineSpec, b: MachineSpec) =>
-  a.vcpus === b.vcpus && a.memMiB === b.memMiB
+import { useMachinesAction } from '#/instabox/queries'
+import type { MouseEvent } from 'react'
+import type { Machine, Org } from '#/instabox/client'
 
 export interface CreateMachineInitial {
   templateId?: string
   snapshotId?: string
-  /** The snapshot's name, when the caller knows it; else the dialog shows its ID. */
+  /** Kept for the callers of the old dialog; the page shows the snapshot's name itself. */
   snapshotName?: string
 }
 
+/**
+ * "New machine" is a page now (`/machines/new`), not a dialog. This keeps the
+ * old dialog's props for the callers that have not moved yet: when it opens,
+ * it goes to the page with the same choice made, and closes.
+ * @deprecated Link to `/machines/new` with `template` or `snapshot` instead.
+ */
 export function CreateMachineDialog({
-  org,
   open,
   onOpenChange,
   initial,
 }: {
-  org: Org
+  org?: Org
   open: boolean
   onOpenChange: (open: boolean) => void
   initial?: CreateMachineInitial
 }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>New machine</DialogTitle>
-        </DialogHeader>
-        {/* The form unmounts when the dialog closes, so each open starts fresh. */}
-        <CreateMachineForm
-          org={org}
-          initial={initial}
-          onDone={() => onOpenChange(false)}
-        />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function CreateMachineForm({
-  org,
-  initial,
-  onDone,
-}: {
-  org: Org
-  initial?: CreateMachineInitial
-  onDone: () => void
-}) {
-  const snapshotId = initial?.snapshotId
-  const templates = useQuery({
-    ...templatesQuery(org.id),
-    enabled: !snapshotId,
-    // GPU, macOS and Windows sandboxes take more choices than this form has.
-    select: (all) =>
-      all.filter((t) => (t.os ?? 'linux') === 'linux' && !t.gpu && !t.pool),
-  })
-  const create = useCreateMachine()
-  const [name, setName] = useState('')
-  const [chosenTemplate, setChosenTemplate] = useState(initial?.templateId ?? '')
-  const [sizeIndex, setSizeIndex] = useState(0)
-
-  const template =
-    templates.data?.find((t) => t.id === chosenTemplate) ??
-    templates.data?.find((t) => t.default) ??
-    templates.data?.[0]
-  const sizes = org.allowedSpecs ?? []
-  const size = sizes[sizeIndex] as MachineSpec | undefined
-
-  const body = (): Schemas['CreateMachineRequest'] | undefined => {
-    // A machine from a snapshot takes its template and size from the snapshot.
-    if (snapshotId) return { orgId: org.id, snapshotId, ...(name && { name }) }
-    if (!template) return undefined
-    // The default size is the first; only another one is named.
-    const other =
-      !template.ownSize && size && sizes[0] && !sameSize(size, sizes[0])
-    return {
-      orgId: org.id,
-      templateId: template.id,
-      ...(name && { name }),
-      ...(other && { vcpus: size.vcpus, memMiB: size.memMiB }),
-    }
-  }
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const request = body()
-    if (!request) return
-    create.mutate(request, {
-      onSuccess: () => {
-        toast(name ? `Creating ${name}` : 'Creating a machine')
-        onDone()
-      },
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!open) return
+    onOpenChange(false)
+    void navigate({
+      to: '/machines/new',
+      search: { template: initial?.templateId, snapshot: initial?.snapshotId },
     })
-  }
-
-  return (
-    <form onSubmit={submit} className="grid gap-4">
-      <div className="grid gap-2">
-        <Label htmlFor="create-name">
-          Name
-          <span className="font-normal text-subtle-foreground">optional</span>
-        </Label>
-        <Input
-          id="create-name"
-          value={name}
-          onChange={(e) => setName(e.target.value.toLowerCase())}
-          placeholder="my-machine"
-          pattern="[a-z0-9][a-z0-9\-]{0,62}"
-          title="1 to 63 lowercase letters, digits or hyphens, starting with a letter or digit"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </div>
-
-      {snapshotId ? (
-        <div className="grid gap-2">
-          <Label htmlFor="create-snapshot">Snapshot</Label>
-          <Input
-            id="create-snapshot"
-            value={initial?.snapshotName ?? snapshotId}
-            readOnly
-            className={cn(
-              'text-muted-foreground',
-              !initial?.snapshotName && 'font-mono',
-            )}
-          />
-        </div>
-      ) : (
-        <>
-          <div className="grid gap-2">
-            <Label htmlFor="create-template">Template</Label>
-            <Select
-              value={template?.id ?? ''}
-              onValueChange={setChosenTemplate}
-              disabled={!templates.data}
-            >
-              <SelectTrigger id="create-template" className="w-full">
-                <SelectValue
-                  placeholder={templates.isError ? 'No templates' : 'Loading…'}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {templates.data?.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="create-resources">Resources</Label>
-            <Select
-              value={
-                template?.ownSize ? 'own' : sizes.length ? String(sizeIndex) : ''
-              }
-              onValueChange={(v) => setSizeIndex(Number(v))}
-              disabled={!!template?.ownSize || sizes.length < 2}
-            >
-              <SelectTrigger id="create-resources" className="w-full">
-                <SelectValue placeholder="Default" />
-              </SelectTrigger>
-              <SelectContent>
-                {template?.ownSize ? (
-                  <SelectItem value="own">
-                    {specLabel(template.defaultSpec)}
-                  </SelectItem>
-                ) : (
-                  sizes.map((s, i) => (
-                    <SelectItem key={`${s.vcpus}/${s.memMiB}`} value={String(i)}>
-                      {specLabel(s)}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-        </>
-      )}
-
-      {templates.isError && (
-        <p role="alert" className="text-sm text-destructive-text">
-          {errorMessage(templates.error)}
-        </p>
-      )}
-      {create.isError && (
-        <p role="alert" className="text-sm text-destructive-text">
-          {errorMessage(create.error)}
-        </p>
-      )}
-
-      <DialogFooter className="pt-2">
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={(!snapshotId && !template) || create.isPending}
-          aria-busy={create.isPending}
-        >
-          {create.isPending && <Spinner />}
-          Create machine
-        </Button>
-      </DialogFooter>
-    </form>
-  )
+  }, [open])
+  return null
 }
 
 export function DeleteMachinesDialog({

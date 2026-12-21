@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import {
   ArrowUpRight,
+  BookOpen,
   Box,
+  Cable,
   Check,
   ChevronsUpDown,
   CreditCard,
@@ -14,12 +16,14 @@ import {
   Layers,
   LifeBuoy,
   PanelLeft,
+  Scale,
   Search,
   Settings,
   Shield,
   Shuffle,
   SlidersHorizontal,
   Users,
+  UserRound,
   VenetianMask,
   Webhook,
   Workflow,
@@ -63,31 +67,63 @@ import { useRecent } from '#/lib/recent'
 import { selectWorkspace } from '#/lib/workspace'
 import type { LucideIcon } from 'lucide-react'
 
-// The pages, in two groups: what runs, then the workspace's account. A page
-// that does not exist yet has no item.
-export const NAV: Array<{ label: string; to: string; icon: LucideIcon }> = [
-  { label: 'Machines', to: '/machines', icon: Box },
-  { label: 'Snapshots', to: '/snapshots', icon: Layers },
-  { label: 'CI', to: '/ci', icon: Workflow },
-  { label: 'Usage', to: '/usage', icon: Gauge },
-  { label: 'API keys', to: '/keys', icon: KeyRound },
-  { label: 'Secrets', to: '/secrets', icon: Shield },
-  { label: 'Webhooks', to: '/webhooks', icon: Webhook },
-  { label: 'Members', to: '/members', icon: Users },
-  { label: 'Billing', to: '/billing', icon: CreditCard },
-  { label: 'Settings', to: '/settings', icon: Settings },
+export interface NavPage {
+  label: string
+  to: string
+  icon: LucideIcon
+}
+export interface NavLink {
+  label: string
+  href: string
+  icon: LucideIcon
+  /** Where it opens: "the official dashboard", "the instabox site". */
+  where: string
+}
+type NavItem = NavPage | NavLink
+
+export const isLink = (item: NavItem): item is NavLink => 'href' in item
+
+export const DOCS: NavLink = { label: 'Docs', href: 'https://instabox.sh/docs', icon: BookOpen, where: 'the instabox site' }
+export const RULES: NavLink = { label: 'Rules', href: 'https://instabox.sh/rules', icon: Scale, where: 'the instabox site' }
+
+// Every page, in the groups of the official dashboard: what runs; what the
+// machines are given and what drives them; the workspace and its money;
+// help. Volume has no route in the public API: it opens the official page.
+export const NAV_GROUPS: Array<Array<NavItem>> = [
+  [
+    { label: 'Machines', to: '/machines', icon: Box },
+    { label: 'Snapshots', to: '/snapshots', icon: Layers },
+    { label: 'Ports', to: '/ports', icon: Cable },
+    { label: 'Volume', href: 'https://dashboard.instabox.sh/volume', icon: HardDrive, where: 'the official dashboard' },
+  ],
+  [
+    { label: 'Secrets', to: '/secrets', icon: Shield },
+    { label: 'API keys', to: '/keys', icon: KeyRound },
+    { label: 'Webhooks', to: '/webhooks', icon: Webhook },
+    { label: 'CI', to: '/ci', icon: Workflow },
+  ],
+  [
+    { label: 'Members', to: '/members', icon: Users },
+    { label: 'Usage', to: '/usage', icon: Gauge },
+    { label: 'Billing', to: '/billing', icon: CreditCard },
+    { label: 'Settings', to: '/settings', icon: Settings },
+    { label: 'Support', to: '/support', icon: LifeBuoy },
+  ],
+]
+
+/** The help beside the brand, as in the official top bar; the official dashboard at the foot. */
+export const HELP: Array<NavLink> = [
+  DOCS,
+  RULES,
+  { label: 'Official dashboard', href: 'https://dashboard.instabox.sh', icon: ArrowUpRight, where: 'the official dashboard' },
+]
+
+/** The pages of this app, in the navigation's order, with those of the foot (Preferences, Profile). */
+export const NAV: Array<NavPage> = [
+  ...NAV_GROUPS.flat().filter((i): i is NavPage => !isLink(i)),
   { label: 'Preferences', to: '/preferences', icon: SlidersHorizontal },
-  { label: 'Support', to: '/support', icon: LifeBuoy },
+  { label: 'Profile', to: '/profile', icon: UserRound },
 ]
-
-// Pages that only the official dashboard has (the public API has no route
-// for them): they open there, in a new tab, after the item named in `after`.
-const OFFICIAL_NAV: Array<{ label: string; href: string; icon: LucideIcon; after: string }> = [
-  { label: 'Volume', href: 'https://dashboard.instabox.sh/volume', icon: HardDrive, after: '/snapshots' },
-]
-
-// Where the second group starts.
-const ACCOUNT_FROM = 3
 
 // Hidden on the 48px rail; shown when the navigation is wide and in the phone sheet.
 const WIDE_ONLY = 'group-data-[collapsible=icon]:hidden'
@@ -102,8 +138,23 @@ export function AppSidebar({ onSearch }: { onSearch: () => void }) {
           <span className="flex size-8 shrink-0 items-center justify-center">
             <BrandMark />
           </span>
-          <span className={`truncate font-medium tracking-[-0.02em] ${WIDE_ONLY}`}>
+          <span className={`min-w-0 flex-1 truncate font-medium tracking-[-0.02em] ${WIDE_ONLY}`}>
             instabox
+          </span>
+          <span className={`flex flex-none items-center ${WIDE_ONLY}`}>
+            {[DOCS, RULES].map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                target="_blank"
+                rel="noreferrer"
+                className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              >
+                <l.icon aria-hidden className="size-3.5" />
+                {l.label}
+                <span className="sr-only">(opens {l.where})</span>
+              </a>
+            ))}
           </span>
         </div>
         <SidebarMenu>
@@ -125,21 +176,14 @@ export function AppSidebar({ onSearch }: { onSearch: () => void }) {
         <MonthCost />
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              tooltip="Official dashboard"
-              className="text-muted-foreground"
-            >
-              <a
-                href="https://dashboard.instabox.sh"
-                target="_blank"
-                rel="noreferrer"
-              >
+            <SidebarMenuButton asChild tooltip="Official dashboard" className="text-muted-foreground">
+              <a href={HELP[2].href} target="_blank" rel="noreferrer">
                 <ArrowUpRight aria-hidden />
                 <span>Official dashboard</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <PreferencesItem />
           <MaskToggle />
           <WidthToggle />
           <Account />
@@ -212,50 +256,75 @@ function Navigation() {
   // The table opens with the filter, sort and grouping it had.
   const machinesView = useMachinesView()
 
-  const group = (items: typeof NAV) => (
-    <SidebarGroup>
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {items.flatMap(({ label, to, icon: Icon }) => [
-            <SidebarMenuItem key={to}>
-              <SidebarMenuButton
-                asChild
-                tooltip={label}
-                isActive={pathname.startsWith(to)}
-              >
-                <Link
-                  to={to}
-                  search={to === '/machines' ? machinesView : undefined}
-                  // On a phone the sidebar is a sheet over the page: close it once the user has chosen.
-                  onClick={() => isMobile && setOpenMobile(false)}
-                >
-                  <Icon aria-hidden />
-                  <span>{label}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>,
-            ...OFFICIAL_NAV.filter((o) => o.after === to).map(({ label: name, href, icon: Out }) => (
-              <SidebarMenuItem key={href}>
-                <SidebarMenuButton asChild tooltip={`${name} (official dashboard)`}>
-                  <a href={href} target="_blank" rel="noreferrer">
-                    <Out aria-hidden />
-                    <span>{name}</span>
-                    <ArrowUpRight aria-hidden className={`ml-auto text-subtle-foreground ${WIDE_ONLY}`} />
-                    <span className="sr-only">(opens the official dashboard)</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )),
-          ])}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  )
   return (
     <>
-      {group(NAV.slice(0, ACCOUNT_FROM))}
-      {group(NAV.slice(ACCOUNT_FROM))}
+      {NAV_GROUPS.map((items, g) => (
+        <SidebarGroup key={g}>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {items.map((item) =>
+                isLink(item) ? (
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton asChild tooltip={`${item.label} (${item.where})`}>
+                      <a href={item.href} target="_blank" rel="noreferrer">
+                        <item.icon aria-hidden />
+                        <span>{item.label}</span>
+                        {item.icon !== ArrowUpRight && (
+                          <ArrowUpRight
+                            aria-hidden
+                            className={`ml-auto text-subtle-foreground ${WIDE_ONLY}`}
+                          />
+                        )}
+                        <span className="sr-only">(opens {item.where})</span>
+                      </a>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ) : (
+                  <SidebarMenuItem key={item.to}>
+                    <SidebarMenuButton
+                      asChild
+                      tooltip={item.label}
+                      isActive={pathname.startsWith(item.to)}
+                    >
+                      <Link
+                        to={item.to}
+                        search={item.to === '/machines' ? machinesView : undefined}
+                        // On a phone the sidebar is a sheet over the page: close it once the user has chosen.
+                        onClick={() => isMobile && setOpenMobile(false)}
+                      >
+                        <item.icon aria-hidden />
+                        <span>{item.label}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ),
+              )}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      ))}
     </>
+  )
+}
+
+/** Preferences: how this dashboard looks and behaves, in this browser. */
+function PreferencesItem() {
+  const pathname = useLocation({ select: (location) => location.pathname })
+  const { isMobile, setOpenMobile } = useSidebar()
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        asChild
+        tooltip="Preferences"
+        isActive={pathname.startsWith('/preferences')}
+        className="text-muted-foreground data-[active=true]:text-foreground"
+      >
+        <Link to="/preferences" onClick={() => isMobile && setOpenMobile(false)}>
+          <SlidersHorizontal aria-hidden />
+          <span>Preferences</span>
+        </Link>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
   )
 }
 
@@ -412,32 +481,38 @@ function WidthToggle() {
   )
 }
 
+/** The account at the foot: it opens Profile. */
 function Account() {
   const { me } = useDashboard()
+  const { isMobile, setOpenMobile } = useSidebar()
+  const pathname = useLocation({ select: (location) => location.pathname })
   const name = me.name || me.login
   return (
-    <SidebarMenuItem className="flex h-8 items-center">
-      <span
-        title={me.email || me.login}
-        className="flex size-8 shrink-0 items-center justify-center"
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        asChild
+        tooltip={`${name}: profile`}
+        isActive={pathname.startsWith('/profile')}
       >
-        {me.avatarUrl ? (
-          <img
-            src={me.avatarUrl}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="size-6 rounded-full bg-secondary"
-          />
-        ) : (
-          <span
-            aria-hidden
-            className="flex size-6 items-center justify-center rounded-full bg-secondary text-xs font-medium"
-          >
-            {name[0]?.toUpperCase()}
-          </span>
-        )}
-      </span>
-      <span className={`min-w-0 truncate ${WIDE_ONLY}`}>{name}</span>
+        <Link to="/profile" title={me.email || me.login} onClick={() => isMobile && setOpenMobile(false)}>
+          {me.avatarUrl ? (
+            <img
+              src={me.avatarUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="size-5 flex-none rounded-full bg-secondary"
+            />
+          ) : (
+            <span
+              aria-hidden
+              className="flex size-5 flex-none items-center justify-center rounded-full bg-secondary text-xs font-medium"
+            >
+              {name[0]?.toUpperCase()}
+            </span>
+          )}
+          <span className="min-w-0 truncate">{name}</span>
+        </Link>
+      </SidebarMenuButton>
     </SidebarMenuItem>
   )
 }

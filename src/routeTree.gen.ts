@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppKeysRouteImport } from './routes/_app/keys'
 import { Route as AppMembersRouteImport } from './routes/_app/members'
+import { Route as AppPortsRouteImport } from './routes/_app/ports'
 import { Route as AppPreferencesRouteImport } from './routes/_app/preferences'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppSecretsRouteImport } from './routes/_app/secrets'
@@ -54,6 +55,11 @@ const AppKeysRoute = AppKeysRouteImport.update({
 const AppMembersRoute = AppMembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPortsRoute = AppPortsRouteImport.update({
+  id: '/ports',
+  path: '/ports',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPreferencesRoute = AppPreferencesRouteImport.update({
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/billing': typeof AppBillingRoute
   '/keys': typeof AppKeysRoute
   '/members': typeof AppMembersRoute
+  '/ports': typeof AppPortsRoute
   '/preferences': typeof AppPreferencesRoute
   '/profile': typeof AppProfileRoute
   '/secrets': typeof AppSecretsRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/billing': typeof AppBillingRoute
   '/keys': typeof AppKeysRoute
   '/members': typeof AppMembersRoute
+  '/ports': typeof AppPortsRoute
   '/preferences': typeof AppPreferencesRoute
   '/profile': typeof AppProfileRoute
   '/secrets': typeof AppSecretsRoute
@@ -195,6 +203,7 @@ export interface FileRoutesById {
   '/_app/billing': typeof AppBillingRoute
   '/_app/keys': typeof AppKeysRoute
   '/_app/members': typeof AppMembersRoute
+  '/_app/ports': typeof AppPortsRoute
   '/_app/preferences': typeof AppPreferencesRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/secrets': typeof AppSecretsRoute
@@ -220,6 +229,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/keys'
     | '/members'
+    | '/ports'
     | '/preferences'
     | '/profile'
     | '/secrets'
@@ -243,6 +253,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/keys'
     | '/members'
+    | '/ports'
     | '/preferences'
     | '/profile'
     | '/secrets'
@@ -267,6 +278,7 @@ export interface FileRouteTypes {
     | '/_app/billing'
     | '/_app/keys'
     | '/_app/members'
+    | '/_app/ports'
     | '/_app/preferences'
     | '/_app/profile'
     | '/_app/secrets'
@@ -328,6 +340,13 @@ declare module '@tanstack/react-router' {
       path: '/members'
       fullPath: '/members'
       preLoaderRoute: typeof AppMembersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/ports': {
+      id: '/_app/ports'
+      path: '/ports'
+      fullPath: '/ports'
+      preLoaderRoute: typeof AppPortsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/preferences': {
@@ -456,6 +475,7 @@ interface AppRouteChildren {
   AppBillingRoute: typeof AppBillingRoute
   AppKeysRoute: typeof AppKeysRoute
   AppMembersRoute: typeof AppMembersRoute
+  AppPortsRoute: typeof AppPortsRoute
   AppPreferencesRoute: typeof AppPreferencesRoute
   AppProfileRoute: typeof AppProfileRoute
   AppSecretsRoute: typeof AppSecretsRoute
@@ -477,6 +497,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppBillingRoute: AppBillingRoute,
   AppKeysRoute: AppKeysRoute,
   AppMembersRoute: AppMembersRoute,
+  AppPortsRoute: AppPortsRoute,
   AppPreferencesRoute: AppPreferencesRoute,
   AppProfileRoute: AppProfileRoute,
   AppSecretsRoute: AppSecretsRoute,

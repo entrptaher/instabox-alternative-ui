@@ -2,11 +2,15 @@
 // link to the official full-screen viewer that the page shows in a frame.
 //
 // The API reads the desktop's state with a POST (`action: status`), so the
-// state is a query whose function posts. It is read only while the Desktop
-// view is on screen and the machine runs, and the pace follows what the user
-// waits for: the end of an install, the agent's actions, or the control the
-// user holds (the API gives control back to the agent 30 s after the
-// holder's last call, so a holder must call within that time).
+// state is a query whose function posts. The status runs inside the machine,
+// and the product never costs the user money by itself: nothing on a timer
+// may run in a machine. So the state is read when the user opens the Desktop
+// view and after the user's own actions (Install, Start, Take control, Hand
+// back, Reload, Refresh); never on a timer while the desktop simply runs.
+// Two waits the user asked for are the exceptions: an install the user
+// started is followed until it ends, and control the user holds is renewed
+// (the API gives it back to the agent 30 s after the holder's last call)
+// while the tab is visible.
 import {
   queryOptions,
   useMutation,
@@ -45,12 +49,15 @@ function post(id: string, action: Action, size?: { width: number; height: number
   )
 }
 
+/** How often control the user holds is renewed: within the API's 30 s. */
+export const CONTROL_RENEW_MS = 20_000
+
 /**
- * The desktop's state. `enabled`: the view is on screen and the machine runs.
- * Read every 2 s while it installs, every 10 s while the user holds the
- * control (which keeps it), every 5 s while it runs (the agent's actions),
- * and not again while it is installed and stopped. Never while the tab is
- * hidden.
+ * The desktop's state. `enabled`: the view is on screen, the machine runs and
+ * names are not masked. Read once when the view opens (a new mount reads
+ * again); then only while an install runs (every 2 s) and while the user
+ * holds control (every 20 s, which keeps it). Not on focus, not while the tab
+ * is hidden.
  */
 export const desktopQuery = (id: string, enabled: boolean) =>
   queryOptions({
@@ -59,13 +66,13 @@ export const desktopQuery = (id: string, enabled: boolean) =>
     enabled,
     retry,
     staleTime: 0,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     refetchInterval: (query) => {
       const d = query.state.data
       if (!d || query.state.error) return false
       if (d.installing) return 2_000
-      if (d.yours && d.kind !== 'vm') return 10_000
-      if (d.running) return 5_000
+      if (d.yours && d.kind !== 'vm' && d.kind !== 'wayland') return CONTROL_RENEW_MS
       return false
     },
   })

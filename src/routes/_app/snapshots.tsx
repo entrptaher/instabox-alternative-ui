@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowUpRight, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Plus } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   Empty,
@@ -18,12 +18,13 @@ import {
   TABLE,
   Time,
   Toolbar,
+  ToolbarEnd,
   countOf,
   share,
   timeValue,
   useSort,
 } from '#/components/kit'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
+import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import type { TileSpec } from '#/components/tiles'
 import {
   AlertDialog,
@@ -49,38 +50,75 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { errorMessage } from '#/instabox/client'
 import { loadSnapshots } from '#/instabox/loaders'
-import { templatesQuery } from '#/instabox/queries'
+import { machinesQuery, templatesQuery } from '#/instabox/queries'
 import {
   snapshotsQuery,
   useDeleteSnapshot,
 } from '#/instabox/snapshot-usage-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { bytes, capitalize } from '#/lib/format'
+import {
+  SYSTEMS,
+  SYSTEM_LABEL,
+  systemOfSnapshot,
+  systemOfTemplate,
+  templatesById,
+} from '#/lib/systems'
 import { cn } from '#/lib/utils'
 import type { MouseEvent } from 'react'
-import type { Template } from '#/instabox/client'
+import type { Machine, Template } from '#/instabox/client'
+import type { System } from '#/lib/systems'
 import type { Snapshot } from '#/instabox/snapshot-usage-queries'
-
-type View = 'yours' | 'templates'
 
 export const Route = createFileRoute('/_app/snapshots')({
   loader: loadSnapshots,
-  validateSearch: (search: Record<string, unknown>): { view?: View } =>
-    search.view === 'templates' ? { view: 'templates' } : {},
+  validateSearch: (search: Record<string, unknown>): { system?: System } =>
+    SYSTEMS.includes(search.system as System) ? { system: search.system as System } : {},
   head: () => ({ meta: [{ title: 'Snapshots · instabox' }] }),
   component: SnapshotsPage,
 })
 
-// One tile: the user's snapshots, or the templates, over the frame's width.
+// Both views side by side: the workspace's snapshots, and the templates a
+// machine can start from, each a table that scrolls inside its tile.
 const TILES = [
-  { id: 'snapshots', title: 'Snapshots', size: 'fill' },
+  { id: 'snapshots', title: 'Your snapshots', size: 'fill', span: 7 },
+  { id: 'templates', title: 'Templates', size: 'fill', column: 1, span: 5 },
 ] as const satisfies ReadonlyArray<TileSpec>
 
+/** How many machines a snapshot or a template made, and when the newest was made: its last use. */
+interface Use {
+  count: number
+  last: string
+}
+
+function usesOf(machines: Array<Machine> | undefined) {
+  const map = new Map<string, Use>()
+  for (const m of machines ?? []) {
+    for (const key of [`t:${m.template.id}`, m.snapshot ? `s:${m.snapshot.id}` : null]) {
+      if (!key) continue
+      const was = map.get(key)
+      map.set(key, {
+        count: (was?.count ?? 0) + 1,
+        last: !was || m.createdAt > was.last ? m.createdAt : was.last,
+      })
+    }
+  }
+  return map
+}
+
 function SnapshotsPage() {
-  const { view = 'yours' } = Route.useSearch()
+  const { system } = Route.useSearch()
+  const { org } = useDashboard()
   const tiles = useTiles('snapshots', TILES)
   const navigate = Route.useNavigate()
   const [query, setQuery] = useState('')
+  const templates = useQuery(templatesQuery(org.id))
+  const machines = useQuery({
+    ...machinesQuery,
+    select: (all) => all.filter((m) => m.orgId === org.id && m.state !== 'deleted'),
+  })
+  const byId = useMemo(() => templatesById(templates.data), [templates.data])
+  const uses = useMemo(() => usesOf(machines.data), [machines.data])
 
   return (
     <Page>
@@ -89,32 +127,54 @@ function SnapshotsPage() {
         <FilterInput
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label={view === 'templates' ? 'Filter templates' : 'Filter snapshots'}
+          aria-label="Filter snapshots and templates"
         />
         <ToggleGroup
           type="single"
           variant="outline"
-          aria-label="View"
-          value={view}
+          aria-label="System"
+          value={system ?? 'all'}
+          className="w-full sm:w-auto [&>*]:flex-auto sm:[&>*]:flex-none"
           onValueChange={(next) => {
             if (!next) return
-            navigate({
-              search: next === 'templates' ? { view: 'templates' } : {},
-              replace: true,
-            })
+            navigate({ search: next === 'all' ? {} : { system: next as System }, replace: true })
           }}
         >
-          <ToggleGroupItem value="yours">Yours</ToggleGroupItem>
-          <ToggleGroupItem value="templates">Templates</ToggleGroupItem>
+          <ToggleGroupItem value="all">All</ToggleGroupItem>
+          {SYSTEMS.map((s) => (
+            <ToggleGroupItem key={s} value={s}>
+              {SYSTEM_LABEL[s]}
+            </ToggleGroupItem>
+          ))}
         </ToggleGroup>
+        <ToolbarEnd>
+          <TilesMenu tiles={tiles} />
+        </ToolbarEnd>
       </Toolbar>
       <Tiles tiles={tiles}>
         <Tile id="snapshots">
-          {view === 'templates' ? (
-            <TemplatesPanel query={query} onClear={() => setQuery('')} />
-          ) : (
-            <SnapshotsPanel query={query} onClear={() => setQuery('')} />
-          )}
+          <SnapshotsPanel
+            query={query}
+            system={system}
+            byId={byId}
+            uses={uses}
+            machines={machines.data}
+            onClear={() => {
+              setQuery('')
+              navigate({ search: {}, replace: true })
+            }}
+          />
+        </Tile>
+        <Tile id="templates">
+          <TemplatesPanel
+            query={query}
+            system={system}
+            uses={uses}
+            onClear={() => {
+              setQuery('')
+              navigate({ search: {}, replace: true })
+            }}
+          />
         </Tile>
       </Tiles>
     </Page>
@@ -126,15 +186,6 @@ const matches = (name: string, query: string) =>
 
 const storedOf = (s: Snapshot) => s.rootSizeBytes + (s.dataSizeBytes ?? 0)
 
-const SNAPSHOT_SORT = {
-  name: (s: Snapshot) => s.name,
-  template: (s: Snapshot) => s.template.id,
-  resources: (s: Snapshot) =>
-    s.defaultSpec ? s.defaultSpec.vcpus * 1e6 + s.defaultSpec.memMiB : undefined,
-  stored: storedOf,
-  created: (s: Snapshot) => timeValue(s.createdAt),
-}
-
 function NoMatch({ what, onClear }: { what: string; onClear: () => void }) {
   return (
     <Empty title={`No ${what} matches`}>
@@ -145,17 +196,52 @@ function NoMatch({ what, onClear }: { what: string; onClear: () => void }) {
   )
 }
 
-function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void }) {
+type Uses = ReadonlyMap<string, Use>
+type ById = ReturnType<typeof templatesById>
+
+const lastUsed = (uses: Uses, key: string) => timeValue(uses.get(key)?.last)
+
+function SnapshotsPanel({
+  query,
+  system,
+  byId,
+  uses,
+  machines,
+  onClear,
+}: {
+  query: string
+  system: System | undefined
+  byId: ById
+  uses: Uses
+  machines: Array<Machine> | undefined
+  onClear: () => void
+}) {
   const { org } = useDashboard()
   const snapshots = useQuery(snapshotsQuery)
   const [deleting, setDeleting] = useState<Snapshot | null>(null)
+  const names = useMemo(() => new Map((machines ?? []).map((m) => [m.id, m.name])), [machines])
+
+  const sort = useMemo(
+    () => ({
+      name: (s: Snapshot) => s.name,
+      system: (s: Snapshot) => SYSTEM_LABEL[systemOfSnapshot(s, byId)],
+      from: (s: Snapshot) => names.get(s.sourceMachineId) ?? '',
+      resources: (s: Snapshot) =>
+        s.defaultSpec ? s.defaultSpec.vcpus * 1e6 + s.defaultSpec.memMiB : undefined,
+      stored: storedOf,
+      used: (s: Snapshot) => lastUsed(uses, `s:${s.id}`),
+      created: (s: Snapshot) => timeValue(s.createdAt),
+    }),
+    [byId, names, uses],
+  )
 
   const yours = snapshots.data?.filter((s) => s.orgId === org.id)
-  const filtered = yours?.filter((s) => matches(s.name, query))
-  const { sorted, ...sortProps } = useSort(filtered, SNAPSHOT_SORT, {
-    key: 'created',
-    dir: 'desc',
-  })
+  const filtered = yours?.filter(
+    (s) =>
+      (matches(s.name, query) || matches(s.template.id, query)) &&
+      (!system || systemOfSnapshot(s, byId) === system),
+  )
+  const { sorted, ...sortProps } = useSort(filtered, sort, { key: 'created', dir: 'desc' })
 
   return (
     <>
@@ -173,16 +259,23 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
             <TableRow className={TABLE.headRow}>
               <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
               <SortHead
-                label="Template"
-                column="template"
-                className="hidden lg:table-cell"
-                style={share(55)}
+                label="System"
+                column="system"
+                className="hidden @lg/tile:table-cell"
+                style={share(40)}
+                {...sortProps}
+              />
+              <SortHead
+                label="From"
+                column="from"
+                className="hidden @xl/tile:table-cell"
+                style={share(70)}
                 {...sortProps}
               />
               <SortHead
                 label="Resources"
                 column="resources"
-                className="hidden md:table-cell"
+                className="hidden @4xl/tile:table-cell"
                 style={share(70)}
                 {...sortProps}
               />
@@ -190,11 +283,19 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
                 label="Stored"
                 column="stored"
                 numeric
-                className="hidden md:table-cell"
+                className="hidden @2xl/tile:table-cell"
                 style={share(35)}
                 {...sortProps}
               />
-              <SortHead label="Created" column="created" style={share(40)} {...sortProps} />
+              <SortHead
+                label="Last used"
+                column="used"
+                className="hidden @md/tile:table-cell"
+                title="When a machine was last made from it"
+                style={share(50)}
+                {...sortProps}
+              />
+              <SortHead label="Created" column="created" style={share(48)} {...sortProps} />
               <TableHead className={cn(TABLE.head, TABLE.actions)}>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -202,7 +303,14 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
           </TableHeader>
           <TableBody>
             {sorted.map((s) => (
-              <SnapshotRow key={s.id} snapshot={s} onDelete={() => setDeleting(s)} />
+              <SnapshotRow
+                key={s.id}
+                snapshot={s}
+                system={systemOfSnapshot(s, byId)}
+                from={names.get(s.sourceMachineId)}
+                use={uses.get(`s:${s.id}`)}
+                onDelete={() => setDeleting(s)}
+              />
             ))}
           </TableBody>
           <TableFooter>
@@ -210,11 +318,13 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
               <TableCell className={TABLE.foot}>
                 {countOf(sorted.length, yours.length, 'snapshot')}
               </TableCell>
-              <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
-              <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-              <TableCell className={cn(TABLE.foot, TABLE.num, 'hidden md:table-cell')}>
+              <TableCell className={cn(TABLE.foot, 'hidden @lg/tile:table-cell')} />
+              <TableCell className={cn(TABLE.foot, 'hidden @xl/tile:table-cell')} />
+              <TableCell className={cn(TABLE.foot, 'hidden @4xl/tile:table-cell')} />
+              <TableCell className={cn(TABLE.foot, TABLE.num, 'hidden @2xl/tile:table-cell')}>
                 {bytes(sorted.reduce((sum, s) => sum + storedOf(s), 0))}
               </TableCell>
+              <TableCell className={cn(TABLE.foot, 'hidden @md/tile:table-cell')} />
               <TableCell className={TABLE.foot} />
               <TableCell className={TABLE.foot} />
             </TableRow>
@@ -228,9 +338,16 @@ function SnapshotsPanel({ query, onClear }: { query: string; onClear: () => void
 
 function SnapshotRow({
   snapshot: s,
+  system,
+  from,
+  use,
   onDelete,
 }: {
   snapshot: Snapshot
+  system: System
+  /** The name of the machine it was saved from; absent: that machine is deleted. */
+  from: string | undefined
+  use: Use | undefined
   onDelete: () => void
 }) {
   const navigate = useNavigate()
@@ -249,20 +366,40 @@ function SnapshotRow({
           )}
         </span>
       </TableCell>
-      <TableCell
-        className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground lg:table-cell')}
-      >
-        {s.template.id}
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @lg/tile:table-cell')}>
+        {SYSTEM_LABEL[system]}
+      </TableCell>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden @xl/tile:table-cell')}>
+        {from ? (
+          <Link
+            to="/machines/$id"
+            params={{ id: s.sourceMachineId }}
+            title={`Open ${from}`}
+            className="rounded-sm hover:underline"
+          >
+            {from}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground" title="The machine it was saved from is deleted">
+            Deleted
+          </span>
+        )}
       </TableCell>
       <TableCell
-        className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}
+        className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @4xl/tile:table-cell')}
       >
         {s.defaultSpec && (
           <Resources spec={s.defaultSpec} diskGiB={s.defaultSpec.persistentDiskGiB} />
         )}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden md:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden @2xl/tile:table-cell')}>
         {bytes(storedOf(s))}
+      </TableCell>
+      <TableCell
+        className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @md/tile:table-cell')}
+        title={use ? `${use.count} ${use.count === 1 ? 'machine' : 'machines'} made from it` : undefined}
+      >
+        {use ? <Time iso={use.last} /> : <span className="text-subtle-foreground">Never</span>}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
         <Time iso={s.createdAt} />
@@ -274,9 +411,7 @@ function SnapshotRow({
             ready && (
               <RowButton
                 label={`New machine from ${s.name}`}
-                onClick={() =>
-                  navigate({ to: '/machines', search: { new: '1', snapshot: s.id } })
-                }
+                onClick={() => navigate({ to: '/machines/new', search: { snapshot: s.id } })}
               >
                 <Plus aria-hidden />
               </RowButton>
@@ -360,137 +495,121 @@ function DeleteSnapshot({
   )
 }
 
-const SYSTEMS: Record<NonNullable<Template['os']>, string> = {
-  linux: 'Linux',
-  macos: 'macOS',
-  windows: 'Windows',
-}
-
-const TEMPLATE_SORT = {
-  name: (t: Template) => t.id,
-  system: (t: Template) => SYSTEMS[t.os ?? 'linux'],
-  description: (t: Template) => t.description,
-  resources: (t: Template) => t.defaultSpec.vcpus * 1e6 + t.defaultSpec.memMiB,
-}
-
-function TemplatesPanel({ query, onClear }: { query: string; onClear: () => void }) {
+function TemplatesPanel({
+  query,
+  system,
+  uses,
+  onClear,
+}: {
+  query: string
+  system: System | undefined
+  uses: Uses
+  onClear: () => void
+}) {
   const { org } = useDashboard()
   const templates = useQuery(templatesQuery(org.id))
   const navigate = useNavigate()
 
-  const filtered = templates.data?.filter((t) => matches(t.id, query))
-  const { sorted, ...sortProps } = useSort(filtered, TEMPLATE_SORT, {
-    key: 'name',
-    dir: 'asc',
-  })
+  const sort = useMemo(
+    () => ({
+      name: (t: Template) => t.id,
+      system: (t: Template) => SYSTEM_LABEL[systemOfTemplate(t)],
+      resources: (t: Template) => t.defaultSpec.vcpus * 1e6 + t.defaultSpec.memMiB,
+      used: (t: Template) => lastUsed(uses, `t:${t.id}`),
+    }),
+    [uses],
+  )
+  const filtered = templates.data?.filter(
+    (t) =>
+      (matches(t.id, query) || matches(t.description ?? '', query)) &&
+      (!system || systemOfTemplate(t) === system),
+  )
+  const { sorted, ...sortProps } = useSort(filtered, sort, { key: 'name', dir: 'asc' })
 
-  return (
-    <>
-      {templates.isPending ? (
-        <Loading />
-      ) : templates.isError ? (
-        <ErrorNote error={templates.error} onRetry={() => templates.refetch()} />
-      ) : !templates.data || templates.data.length === 0 ? (
-        <Empty title="No templates" />
-      ) : !sorted || sorted.length === 0 ? (
-        <NoMatch what="template" onClear={onClear} />
-      ) : (
-        <Table className={TABLE.fixed}>
-          <TableHeader>
-            <TableRow className={TABLE.headRow}>
-              <SortHead label="Name" column="name" style={share(60)} {...sortProps} />
-              <SortHead label="System" column="system" style={share(35)} {...sortProps} />
-              <SortHead
-                label="Description"
-                column="description"
-                className="hidden sm:table-cell"
-                style={share(120)}
-                {...sortProps}
-              />
-              <SortHead
-                label="Resources"
-                column="resources"
-                className="hidden md:table-cell"
-                style={share(60)}
-                {...sortProps}
-              />
-              <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sorted.map((t) => {
-              const os = t.os ?? 'linux'
-              const creatable = os === 'linux' && !t.gpu && !t.pool
-              return (
-                <TableRow key={t.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                    <span title={t.id}>{t.id}</span>
-                  </TableCell>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
-                    {SYSTEMS[os]}
-                    {t.gpu && ' · GPU'}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'hidden text-muted-foreground sm:table-cell',
-                    )}
-                  >
-                    {t.description && <span title={t.description}>{t.description}</span>}
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}
-                  >
-                    <Resources spec={t.defaultSpec} diskGiB={t.defaultSpec.persistentDiskGiB} />
-                  </TableCell>
-                  <TableCell className={TABLE.cell}>
-                    <RowActions
-                      name={t.id}
-                      primary={
-                        creatable ? (
-                          <RowButton
-                            label={`New machine from ${t.id}`}
-                            onClick={() =>
-                              navigate({
-                                to: '/machines',
-                                search: { new: '1', template: t.id },
-                              })
-                            }
-                          >
-                            <Plus aria-hidden />
-                          </RowButton>
-                        ) : (
-                          // This dashboard cannot create it: the official dashboard can.
-                          <RowButton
-                            label={`Create ${t.id} in the official dashboard`}
-                            href="https://dashboard.instabox.sh/machines"
-                          >
-                            <ArrowUpRight aria-hidden />
-                          </RowButton>
-                        )
-                      }
-                    />
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-          <TableFooter>
-            <TableRow className={TABLE.headRow}>
-              <TableCell className={TABLE.foot}>
-                {countOf(sorted.length, templates.data.length, 'template')}
+  return templates.isPending ? (
+    <Loading />
+  ) : templates.isError ? (
+    <ErrorNote error={templates.error} onRetry={() => templates.refetch()} />
+  ) : !templates.data || templates.data.length === 0 ? (
+    <Empty title="No templates" />
+  ) : !sorted || sorted.length === 0 ? (
+    <NoMatch what="template" onClear={onClear} />
+  ) : (
+    <Table className={TABLE.fixed}>
+      <TableHeader>
+        <TableRow className={TABLE.headRow}>
+          <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+          <SortHead label="System" column="system" style={share(45)} {...sortProps} />
+          <SortHead
+            label="Resources"
+            column="resources"
+            className="hidden @2xl/tile:table-cell"
+            style={share(80)}
+            {...sortProps}
+          />
+          <SortHead
+            label="Last used"
+            column="used"
+            className="hidden @md/tile:table-cell"
+            title="When a machine of this workspace was last made from it"
+            style={share(55)}
+            {...sortProps}
+          />
+          <TableHead className={cn(TABLE.head, TABLE.actions)}>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {sorted.map((t) => {
+          const use = uses.get(`t:${t.id}`)
+          return (
+            <TableRow key={t.id} className={TABLE.row}>
+              <TableCell className={cn(TABLE.cell, TABLE.clip)} title={t.description ?? t.id}>
+                <span className="font-medium">{t.id}</span>
               </TableCell>
-              <TableCell className={TABLE.foot} />
-              <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
-              <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-              <TableCell className={TABLE.foot} />
+              <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
+                {SYSTEM_LABEL[systemOfTemplate(t)]}
+              </TableCell>
+              <TableCell
+                className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @2xl/tile:table-cell')}
+              >
+                <Resources spec={t.defaultSpec} diskGiB={t.defaultSpec.persistentDiskGiB} />
+              </TableCell>
+              <TableCell
+                className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @md/tile:table-cell')}
+                title={use ? `${use.count} ${use.count === 1 ? 'machine' : 'machines'} made from it` : undefined}
+              >
+                {use ? <Time iso={use.last} /> : <span className="text-subtle-foreground">Never</span>}
+              </TableCell>
+              <TableCell className={TABLE.cell}>
+                <RowActions
+                  name={t.id}
+                  primary={
+                    <RowButton
+                      label={`New machine from ${t.id}`}
+                      onClick={() => navigate({ to: '/machines/new', search: { template: t.id } })}
+                    >
+                      <Plus aria-hidden />
+                    </RowButton>
+                  }
+                />
+              </TableCell>
             </TableRow>
-          </TableFooter>
-        </Table>
-      )}
-    </>
+          )
+        })}
+      </TableBody>
+      <TableFooter>
+        <TableRow className={TABLE.headRow}>
+          <TableCell className={TABLE.foot}>
+            {countOf(sorted.length, templates.data.length, 'template')}
+          </TableCell>
+          <TableCell className={TABLE.foot} />
+          <TableCell className={cn(TABLE.foot, 'hidden @2xl/tile:table-cell')} />
+          <TableCell className={cn(TABLE.foot, 'hidden @md/tile:table-cell')} />
+          <TableCell className={TABLE.foot} />
+        </TableRow>
+      </TableFooter>
+    </Table>
   )
 }

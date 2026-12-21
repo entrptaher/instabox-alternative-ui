@@ -189,7 +189,7 @@ const REFRESH_TOAST = 'machines-refresh'
 // machines with a problem, and where the month's cost goes.
 const TILES = [
   { id: 'machines', title: 'Machines', size: 'fill', span: 9 },
-  { id: 'problems', title: 'Problems', size: 'fit', column: 1, span: 3, grow: true },
+  { id: 'problems', title: 'Problems', size: 'fill', column: 1, span: 3 },
   { id: 'cost', title: 'Cost by group', size: 'fit', column: 1, span: 3 },
 ] as const satisfies ReadonlyArray<TileSpec>
 
@@ -447,18 +447,35 @@ function MachinesPage() {
     // The number columns of a group row and of the foot row: vCPU, memory, disk, cost.
     const sums = (list: Array<FleetMachine>, cell: string) => (
       <>
-        <TableCell className={cn(cell, TABLE.num, 'hidden lg:table-cell')}>
-          {sum(list, (f) => f.machine.spec.vcpus)}
-        </TableCell>
-        <TableCell className={cn(cell, TABLE.num, 'hidden lg:table-cell')}>
-          {memLabel(sum(list, (f) => f.machine.spec.memMiB))}
-        </TableCell>
-        <TableCell className={cn(cell, TABLE.num, 'hidden md:table-cell')}>
-          {sum(list, (f) => f.machine.storage.sizeGiB)} GB
-        </TableCell>
-        <TableCell className={cn(cell, TABLE.num)}>
-          {usd(sum(list, (f) => f.cost ?? 0))}
-        </TableCell>
+        {show('vcpu') && (
+          <TableCell className={cn(cell, TABLE.num, 'hidden @3xl/tile:table-cell')}>
+            {sum(list, (f) => f.machine.spec.vcpus)}
+          </TableCell>
+        )}
+        {show('memory') && (
+          <TableCell className={cn(cell, TABLE.num, 'hidden @3xl/tile:table-cell')}>
+            {memLabel(sum(list, (f) => f.machine.spec.memMiB))}
+          </TableCell>
+        )}
+        {show('disk') && (
+          <TableCell className={cn(cell, TABLE.num, 'hidden @lg/tile:table-cell')}>
+            {sum(list, (f) => f.machine.storage.sizeGiB)} GB
+          </TableCell>
+        )}
+        {show('cost') && (
+          <TableCell className={cn(cell, TABLE.num)}>
+            {usd(sum(list, (f) => f.cost ?? 0))}
+          </TableCell>
+        )}
+      </>
+    )
+    // The empty cells of a group row and of the foot row, before the sums and after them.
+    const lead = (cell: string) => (
+      <>
+        {show('state') && <TableCell className={cn(cell, 'hidden @lg/tile:table-cell')} />}
+        {show('problem') && <TableCell className={cn(cell, 'hidden @2xl/tile:table-cell')} />}
+        {show('system') && <TableCell className={cn(cell, 'hidden @4xl/tile:table-cell')} />}
+        {show('template') && <TableCell className={cn(cell, 'hidden @6xl/tile:table-cell')} />}
       </>
     )
     const shown = grouped ? groups.flatMap((g) => g.machines) : rows
@@ -478,61 +495,85 @@ function MachinesPage() {
               </div>
             </TableHead>
             <SortHead label="Name" column="name" style={share(90)} {...sortProps} />
-            <SortHead
-              label="State"
-              column="state"
-              className="hidden md:table-cell"
-              style={share(42)}
-              {...sortProps}
-            />
-            <SortHead
-              label="Problem"
-              column="problem"
-              className="hidden lg:table-cell"
-              style={share(70)}
-              {...sortProps}
-            />
-            <TableHead
-              className={cn(TABLE.head, 'hidden min-[1440px]:table-cell')}
-              style={share(55)}
-            >
-              Template
-            </TableHead>
-            <TableHead
-              className={cn(TABLE.head, TABLE.num, 'hidden lg:table-cell')}
-              style={share(26)}
-            >
-              vCPU
-            </TableHead>
-            <TableHead
-              className={cn(TABLE.head, TABLE.num, 'hidden lg:table-cell')}
-              style={share(34)}
-            >
-              Memory
-            </TableHead>
-            <SortHead
-              label="Disk"
-              column="disk"
-              numeric
-              className="hidden md:table-cell"
-              style={share(32)}
-              {...sortProps}
-            />
-            <SortHead
-              label="Cost"
-              column="cost"
-              numeric
-              title="This month, at list prices"
-              style={share(34)}
-              {...sortProps}
-            />
-            <SortHead
-              label="Updated"
-              column="updated"
-              className="hidden min-[1200px]:table-cell"
-              style={share(44)}
-              {...sortProps}
-            />
+            {show('state') && (
+              <SortHead
+                label="State"
+                column="state"
+                className="hidden @lg/tile:table-cell"
+                style={share(42)}
+                {...sortProps}
+              />
+            )}
+            {show('problem') && (
+              <SortHead
+                label="Problem"
+                column="problem"
+                className="hidden @2xl/tile:table-cell"
+                style={share(70)}
+                {...sortProps}
+              />
+            )}
+            {show('system') && (
+              <TableHead
+                className={cn(TABLE.head, 'hidden @4xl/tile:table-cell')}
+                style={share(30)}
+              >
+                System
+              </TableHead>
+            )}
+            {show('template') && (
+              <TableHead
+                className={cn(TABLE.head, 'hidden @6xl/tile:table-cell')}
+                style={share(55)}
+              >
+                Template
+              </TableHead>
+            )}
+            {show('vcpu') && (
+              <TableHead
+                className={cn(TABLE.head, TABLE.num, 'hidden @3xl/tile:table-cell')}
+                style={share(26)}
+              >
+                vCPU
+              </TableHead>
+            )}
+            {show('memory') && (
+              <TableHead
+                className={cn(TABLE.head, TABLE.num, 'hidden @3xl/tile:table-cell')}
+                style={share(34)}
+              >
+                Memory
+              </TableHead>
+            )}
+            {show('disk') && (
+              <SortHead
+                label="Disk"
+                column="disk"
+                numeric
+                className="hidden @lg/tile:table-cell"
+                style={share(32)}
+                {...sortProps}
+              />
+            )}
+            {show('cost') && (
+              <SortHead
+                label="Cost"
+                column="cost"
+                numeric
+                title="This month, at list prices"
+                style={share(34)}
+                {...sortProps}
+              />
+            )}
+            {show('updated') && (
+              <SortHead
+                label="Updated"
+                column="updated"
+                className="hidden @4xl/tile:table-cell"
+                style={share(44)}
+                {...sortProps}
+              />
+            )}
             <TableHead className={cn(TABLE.head, TABLE.actions)}>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -574,11 +615,11 @@ function MachinesPage() {
                           count={g.machines.length}
                         />
                       </TableCell>
-                      <TableCell className={cn(TABLE.groupCell, 'hidden md:table-cell')} />
-                      <TableCell className={cn(TABLE.groupCell, 'hidden lg:table-cell')} />
-                      <TableCell className={cn(TABLE.groupCell, 'hidden min-[1440px]:table-cell')} />
+                      {lead(TABLE.groupCell)}
                       {sums(g.machines, cn(TABLE.groupCell, 'text-muted-foreground'))}
-                      <TableCell className={cn(TABLE.groupCell, 'hidden min-[1200px]:table-cell')} />
+                      {show('updated') && (
+                        <TableCell className={cn(TABLE.groupCell, 'hidden @4xl/tile:table-cell')} />
+                      )}
                       <TableCell className={TABLE.groupCell} />
                     </TableRow>
                     {open &&
@@ -586,6 +627,8 @@ function MachinesPage() {
                         <MachineRow
                           key={item.machine.id}
                           item={item}
+                          hidden={hidden}
+                          system={systemOfMachine(item.machine, byTemplate)}
                           selected={selectedIds.has(item.machine.id)}
                           pending={pending.has(item.machine.id)}
                           onSelect={selectOne}
@@ -600,6 +643,8 @@ function MachinesPage() {
                 <MachineRow
                   key={item.machine.id}
                   item={item}
+                  hidden={hidden}
+                  system={systemOfMachine(item.machine, byTemplate)}
                   selected={selectedIds.has(item.machine.id)}
                   pending={pending.has(item.machine.id)}
                   onSelect={selectOne}
@@ -616,11 +661,11 @@ function MachinesPage() {
                 ? `${own.length} machines`
                 : `${shown.length} of ${own.length} machines`}
             </TableCell>
-            <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-            <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
-            <TableCell className={cn(TABLE.foot, 'hidden min-[1440px]:table-cell')} />
+            {lead(TABLE.foot)}
             {sums(shown, TABLE.foot)}
-            <TableCell className={cn(TABLE.foot, 'hidden min-[1200px]:table-cell')} />
+            {show('updated') && (
+              <TableCell className={cn(TABLE.foot, 'hidden @4xl/tile:table-cell')} />
+            )}
             <TableCell className={TABLE.foot} />
           </TableRow>
         </TableFooter>
@@ -708,24 +753,69 @@ function MachinesPage() {
               value={group}
               onChange={(v) => setSearch({ group: v === 'none' ? undefined : v })}
             />
+            <ToolbarEnd>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  {/* A phone shows the name and the cost: no columns to choose. */}
+                  <Button variant="outline" className="max-md:hidden">
+                    <Columns3 aria-hidden />
+                    Columns
+                    {hidden.length > 0 && (
+                      <span className="text-xs font-normal text-subtle-foreground tabular-nums">
+                        {COLUMNS.length - COLUMNS.filter(([c]) => hidden.includes(c)).length}/{COLUMNS.length}
+                      </span>
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuLabel>Columns</DropdownMenuLabel>
+                  {COLUMNS.map(([c, label]) => (
+                    <DropdownMenuCheckboxItem
+                      key={c}
+                      checked={show(c)}
+                      // The menu stays open: the user often changes more than one column.
+                      onSelect={(e) => e.preventDefault()}
+                      onCheckedChange={(on) => toggleColumn(c, on === true)}
+                    >
+                      {label}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                  {hidden.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          setPrefs((p) => ({ ...p, machines: { ...p.machines, hidden: [] } }))
+                        }
+                      >
+                        Show every column
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <TilesMenu tiles={tiles} />
+            </ToolbarEnd>
           </>
         )}
       </Toolbar>
 
       <Tiles tiles={tiles}>
         <Tile id="machines">{content}</Tile>
+        <Tile
+          id="problems"
+          action={fleet.filter((f) => f.health.severity > 0).length || undefined}
+        >
+          <ProblemsTile fleet={fleet} loading={machines.isPending} />
+        </Tile>
+        <Tile id="cost" action={costGroupLabel(options, group)}>
+          <CostTile
+            fleet={fleet}
+            groupBy={costGroupOf(options, group)}
+            loading={machines.isPending || costs.isPending}
+          />
+        </Tile>
       </Tiles>
-
-      <CreateMachineDialog
-        org={org}
-        open={search.new === '1'}
-        onOpenChange={(open) =>
-          open
-            ? openCreate()
-            : setSearch({ new: undefined, template: undefined, snapshot: undefined })
-        }
-        initial={{ templateId: search.template, snapshotId: search.snapshot }}
-      />
       <DeleteMachinesDialog
         machines={toDelete}
         onClose={() => setToDelete(null)}
@@ -745,6 +835,8 @@ const CONTROLS = 'a, button, input, label, [role="checkbox"], [data-no-open]'
 
 const MachineRow = memo(function MachineRow({
   item,
+  hidden,
+  system,
   selected,
   pending,
   onSelect,
@@ -752,6 +844,8 @@ const MachineRow = memo(function MachineRow({
   onDelete,
 }: {
   item: FleetMachine
+  hidden: ReadonlyArray<string>
+  system: System
   selected: boolean
   pending: boolean
   onSelect: (id: string, on: boolean) => void
@@ -760,6 +854,7 @@ const MachineRow = memo(function MachineRow({
 }) {
   const navigate = useNavigate()
   const { machine, health, cost } = item
+  const show = (c: Column) => !hidden.includes(c)
   const [first, ...rest] = pending ? [] : actionsFor(machine)
   const FirstIcon = first ? ACTION_ICON[first] : null
 
@@ -801,7 +896,7 @@ const MachineRow = memo(function MachineRow({
             machine={machine}
             pending={pending}
             label={false}
-            className="flex-none md:hidden"
+            className="flex-none @lg/tile:hidden"
           />
           <Link
             to="/machines/$id"
@@ -813,46 +908,73 @@ const MachineRow = memo(function MachineRow({
           </Link>
         </div>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, 'hidden md:table-cell')}>
-        <StateDot machine={machine} pending={pending} />
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, 'hidden lg:table-cell')}>
-        <ProblemText findings={health.findings} />
-      </TableCell>
-      <TableCell
-        className={cn(
-          TABLE.cell,
-          TABLE.clip,
-          'hidden text-muted-foreground min-[1440px]:table-cell',
-        )}
-      >
-        {machine.template.id}
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden lg:table-cell')}>
-        {machine.spec.vcpus}
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden lg:table-cell')}>
-        {memLabel(machine.spec.memMiB)}
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden md:table-cell')}>
-        {machine.storage.sizeGiB} GB
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num)}>
-        {machine.free ? (
-          <span className="text-muted-foreground">Free</span>
-        ) : (
-          cost !== undefined && usd(cost)
-        )}
-      </TableCell>
-      <TableCell
-        className={cn(
-          TABLE.cell,
-          TABLE.clip,
-          'hidden text-muted-foreground min-[1200px]:table-cell',
-        )}
-      >
-        <Time iso={machine.updatedAt} />
-      </TableCell>
+      {show('state') && (
+        <TableCell className={cn(TABLE.cell, 'hidden @lg/tile:table-cell')}>
+          <StateDot machine={machine} pending={pending} />
+        </TableCell>
+      )}
+      {show('problem') && (
+        <TableCell className={cn(TABLE.cell, 'hidden @2xl/tile:table-cell')}>
+          <ProblemText findings={health.findings} />
+        </TableCell>
+      )}
+      {show('system') && (
+        <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @4xl/tile:table-cell')}>
+          {SYSTEM_LABEL[system]}
+          {system === 'gpu' && machine.spec.gpuType && (
+            <span className="text-subtle-foreground">
+              {' '}
+              {machine.spec.gpus ?? 1} × {machine.spec.gpuType.toUpperCase()}
+            </span>
+          )}
+        </TableCell>
+      )}
+      {show('template') && (
+        <TableCell
+          className={cn(
+            TABLE.cell,
+            TABLE.clip,
+            'hidden text-muted-foreground @6xl/tile:table-cell',
+          )}
+        >
+          {machine.template.id}
+        </TableCell>
+      )}
+      {show('vcpu') && (
+        <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden @3xl/tile:table-cell')}>
+          {machine.spec.vcpus}
+        </TableCell>
+      )}
+      {show('memory') && (
+        <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden @3xl/tile:table-cell')}>
+          {memLabel(machine.spec.memMiB)}
+        </TableCell>
+      )}
+      {show('disk') && (
+        <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden @lg/tile:table-cell')}>
+          {machine.storage.sizeGiB} GB
+        </TableCell>
+      )}
+      {show('cost') && (
+        <TableCell className={cn(TABLE.cell, TABLE.num)}>
+          {machine.free ? (
+            <span className="text-muted-foreground">Free</span>
+          ) : (
+            cost !== undefined && usd(cost)
+          )}
+        </TableCell>
+      )}
+      {show('updated') && (
+        <TableCell
+          className={cn(
+            TABLE.cell,
+            TABLE.clip,
+            'hidden text-muted-foreground @4xl/tile:table-cell',
+          )}
+        >
+          <Time iso={machine.updatedAt} />
+        </TableCell>
+      )}
       <TableCell className={TABLE.cell} data-no-open>
         <RowActions
           name={machine.name}
@@ -890,3 +1012,114 @@ const MachineRow = memo(function MachineRow({
     </TableRow>
   )
 })
+
+// ---------------------------------------------------------------------------
+// The side tiles: from the data the page already has, nothing read for them.
+
+/** The machines with a problem, the worst first: each name opens the machine. */
+function ProblemsTile({ fleet, loading }: { fleet: Array<FleetMachine>; loading: boolean }) {
+  const list = useMemo(
+    () =>
+      fleet
+        .filter((f) => f.health.severity > 0)
+        .sort(
+          (a, b) =>
+            b.health.severity - a.health.severity || a.machine.name.localeCompare(b.machine.name),
+        ),
+    [fleet],
+  )
+  if (loading) return <Loading />
+  if (list.length === 0) return <Empty title="No problems">Every machine is well.</Empty>
+  return (
+    <ul className="min-h-0 flex-1 divide-y divide-line-subtle overflow-y-auto">
+      {list.map(({ machine, health }) => (
+        <li key={machine.id}>
+          <Link
+            to="/machines/$id"
+            params={{ id: machine.id }}
+            className="flex min-h-(--row-h) flex-col justify-center gap-0.5 px-(--pad) py-2 hover:bg-accent/60 focus-visible:-outline-offset-2"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <StateDot machine={machine} label={false} className="flex-none" />
+              <span className="truncate font-medium">{machine.name}</span>
+            </span>
+            <span className="pl-4 text-xs">
+              <ProblemText findings={health.findings} />
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The grouping of the cost tile: the table's, else the first label shared by machines, else the template. */
+function costGroupOf(options: Array<{ value: string }>, group: string) {
+  if (group !== 'none') return group
+  return options.find((o) => o.value.startsWith('label:'))?.value ?? 'template'
+}
+
+function costGroupLabel(options: Array<{ value: string; short: string }>, group: string) {
+  const by = costGroupOf(options, group)
+  return `By ${options.find((o) => o.value === by)?.short.toLowerCase() ?? by}`
+}
+
+/** This month's cost of the workspace's machines by group, the largest first, with a way to Usage. */
+function CostTile({
+  fleet,
+  groupBy,
+  loading,
+}: {
+  fleet: Array<FleetMachine>
+  groupBy: string
+  loading: boolean
+}) {
+  const groups = useMemo(
+    () =>
+      groupFleet(fleet, groupBy)
+        .map((g) => ({
+          ...g,
+          cost: g.machines.reduce((s, f) => s + (f.cost ?? 0), 0),
+        }))
+        .sort((a, b) => b.cost - a.cost),
+    [fleet, groupBy],
+  )
+  if (loading) return <Loading />
+  const total = groups.reduce((s, g) => s + g.cost, 0)
+  if (groups.length === 0) return <Empty title="No machines" />
+  return (
+    <div className="flex flex-col">
+      <ul className="divide-y divide-line-subtle">
+        {groups.map((g) => (
+          <li key={g.key} className="grid min-h-(--row-h) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-(--pad) py-2">
+            <span className="min-w-0">
+              <span className="block truncate">{g.label}</span>
+              <span
+                aria-hidden
+                className="mt-1.5 block h-1 rounded-full bg-accent-strong"
+              >
+                <span
+                  className="block h-full rounded-full bg-muted-foreground/60"
+                  style={{ width: `${total > 0 ? (g.cost / total) * 100 : 0}%` }}
+                />
+              </span>
+            </span>
+            <span className="text-right tabular-nums">
+              {usd(g.cost)}
+              <span className="block text-xs text-muted-foreground">
+                {g.machines.length} {g.machines.length === 1 ? 'machine' : 'machines'}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Link
+        to="/usage"
+        className="flex h-(--head-h) items-center justify-between border-t border-border px-(--pad) text-xs text-muted-foreground hover:text-foreground"
+      >
+        <span>This month, at list prices</span>
+        <span className="tabular-nums">{usd(total)} · Open Usage</span>
+      </Link>
+    </div>
+  )
+}
