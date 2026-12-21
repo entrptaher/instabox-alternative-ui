@@ -111,6 +111,9 @@ const keys = (value: unknown): Array<string> =>
 const part = (value: unknown): Json =>
   value && typeof value === 'object' ? (value as Json) : {}
 
+/** Written into the cookie, so that a later reader can tell which defaults it was made with. */
+const STORED_VERSION = 2
+
 /** Any stored value becomes valid preferences: an unknown or damaged value is the default. */
 export function toPrefs(stored: unknown): Prefs {
   const s = part(stored)
@@ -132,7 +135,13 @@ export function toPrefs(stored: unknown): Prefs {
         : null,
     machines: {
       hidden: keys(machines.hidden),
-      refresh: one(machines.refresh, [5, 15, 30, 60, 0], d.machines.refresh),
+      // A cookie from before the live stream holds the old default of 5 s, which
+      // nobody chose: it becomes the new default. A cookie written since then
+      // carries `v`, and its 5 s is the user's own choice.
+      refresh:
+        s.v !== STORED_VERSION && machines.refresh === 5
+          ? d.machines.refresh
+          : one(machines.refresh, [5, 15, 30, 60, 0], d.machines.refresh),
     },
     machine: {
       open: one(machine.open, ['overview', 'last'], d.machine.open),
@@ -185,7 +194,7 @@ export function parsePrefs(cookies: string | null | undefined): Prefs {
 
 /** The whole `document.cookie` assignment that stores the preferences for a year. */
 export function prefsCookie(prefs: Prefs): string {
-  const value = encodeURIComponent(JSON.stringify(prefs))
+  const value = encodeURIComponent(JSON.stringify({ ...prefs, v: STORED_VERSION }))
   return `${PREFS_COOKIE}=${value}; Path=/; Max-Age=31536000; SameSite=Lax`
 }
 
