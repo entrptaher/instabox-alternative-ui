@@ -33,7 +33,7 @@ import { errorMessage } from '#/instabox/client'
 import { useMachinesAction } from '#/instabox/queries'
 import { stateLabel } from '#/lib/format'
 import { lifecycleOf } from '#/lib/health'
-import { setPrefs, usePref } from '#/lib/prefs'
+import { getPrefs, setPrefs, subscribePrefs, usePref } from '#/lib/prefs'
 import {
   TERMINAL_FONTS,
   TERMINAL_THEMES,
@@ -57,6 +57,8 @@ type Status =
   | { state: 'connecting' }
   | { state: 'open' }
   | { state: 'closed'; reason: string }
+  /** The bridge closed the connection after the keep time: the next look opens a new one, by itself. */
+  | { state: 'idle' }
 
 type Size = 'closed' | 'open' | 'full'
 
@@ -171,11 +173,13 @@ function useLook(preview: string | null): Look {
  * the pane can hide its tabs, and `data-side="right"` or `"left"` when it sits
  * beside the tabs, so the pane can put it there.
  *
- * One terminal and one connection live as long as the machine's page is open
- * and the machine runs. Closing, opening, maximising or moving the dock, and a
- * change of the terminal's look, only show, hide or restyle that terminal: a
- * new connection would replay the shell's output, which counts as activity on
- * the machine and restarts its idle time.
+ * One terminal and one connection per machine, which outlive the page:
+ * closing, opening, maximising or moving the dock, a change of the terminal's
+ * look, and a move to another page and back only show, hide or restyle that
+ * terminal. A new connection would replay the shell's output, which counts as
+ * activity on the machine and restarts its idle time. The bridge keeps the
+ * machine's connection while the terminal is not visible, for
+ * `prefs.terminal.keep`, and gives a refreshed page the screen as it was.
  */
 export function TerminalDock({
   machine,
@@ -197,7 +201,18 @@ export function TerminalDock({
   const setSide = (next: Side) =>
     setPrefs((prefs) => ({ ...prefs, dock: { ...prefs.dock, side: next } }))
 
-  const [status, setStatus] = useState<Status>({ state: 'connecting' })
+  const [status, setStatus] = useState<Status>(
+    () => heldTerminals.get(machine.id)?.status ?? { state: 'connecting' },
+  )
+  // "Connecting" shows only when a first connection takes longer than this:
+  // a second look attaches at once.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (status.state !== 'connecting') return
+    const timer = setTimeout(() => setSlow(true), 400)
+    return () => clearTimeout(timer)
+  }, [status])
   // While names are masked the machine's own screen would show real ones: an
   // invented session takes its place, and no connection is opened. The
   // machine's session itself goes on; it shows again when the mask is off.
@@ -257,7 +272,8 @@ export function TerminalDock({
   // The terminal is made the first time it shows, at its real size, and
   // then lives on, hidden while the dock is closed, until the machine stops
   // running or the page closes.
-  const [made, setMade] = useState(false)
+  // The terminal of an earlier page is still there: it shows at once.
+  const [made, setMade] = useState(() => isHeld(machine.id))
   if (shown && armed && !made) setMade(true)
   const mounted = running && made
 
@@ -393,7 +409,7 @@ export function TerminalDock({
             setAsked(true)
             setSize('open')
           }} />}
-          {mounted && status.state === 'connecting' && 'Connecting'}
+          {mounted && status.state === 'connecting' && slow && 'Connecting'}
           {mounted && status.state === 'closed' && (
             <>
               {status.reason}{' '}
@@ -511,6 +527,7 @@ export function TerminalDock({
               machineId={machine.id}
               attempt={attempt}
               look={look}
+              shown={shown}
               onStatus={setStatus}
               exitTo={firstButton}
             />
@@ -693,97 +710,103 @@ async function loadFont(look: Look) {
 
 interface Xterm {
   term: Terminal
+  /** The element the terminal lives in. It moves from page to page with the terminal. */
+  host: HTMLDivElement
   /** Fits the terminal to its box when the box has a size; false while it is hidden. */
   fit: () => boolean
   /** Called after each fit to a visible box. */
   fitted: Set<() => void>
+  dispose: () => void
 }
 
 /**
- * An xterm in `box`, in `look`, fitted to the box whenever the box has a size
- * (a hidden box has none: the terminal keeps its size and sends nothing). A
- * change of `look` restyles the same terminal and fits it again.
+ * An xterm in a new element inside `box`, in `look`, fitted to its element
+ * whenever the element has a size (a hidden or detached one has none: the
+ * terminal keeps its size and sends nothing). Null when `cancelled` turned
+ * true while xterm loaded.
  */
-function useXterm(
-  box: RefObject<HTMLDivElement | null>,
+async function createXterm(
+  box: HTMLElement,
   look: Look,
   input: boolean,
-): Xterm | null {
-  const [xterm, setXterm] = useState<Xterm | null>(null)
-  const first = useRef(look)
-
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    let disposed = false
-    let cleanup = () => {}
-    void (async () => {
-      const initial = first.current
-      const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
-        import('@xterm/xterm'),
-        import('@xterm/addon-fit'),
-        import('@xterm/addon-web-links'),
-        loadFont(initial),
-      ])
-      // Unmounted while xterm loaded (React strict mode does this once).
-      if (disposed) return
-      const term = new Terminal({
-        fontFamily: initial.fontFamily,
-        fontSize: initial.fontSize,
-        cursorStyle: initial.cursor,
-        cursorBlink: input && initial.blink,
-        scrollback: initial.scrollback,
-        disableStdin: !input,
-        theme: initial.theme,
-        // Some published palettes draw dim text in the ground's own colour
-        // (Solarized's bright black). The terminal lifts such text until it
-        // can be read; colours that already can are not changed.
-        minimumContrastRatio: 4.5,
-      })
-      const fitAddon: FitAddon = new FitAddon()
-      term.loadAddon(fitAddon)
-      // A link in the output opens in a new tab.
-      term.loadAddon(new WebLinksAddon())
-      term.open(el)
-      // The faster renderer where the browser has WebGL; the default one otherwise.
-      try {
-        const { WebglAddon } = await import('@xterm/addon-webgl')
-        if (disposed) return term.dispose()
-        const webgl = new WebglAddon()
-        webgl.onContextLoss(() => webgl.dispose())
-        term.loadAddon(webgl)
-      } catch {
-        // No WebGL: the DOM renderer stays.
-      }
-      const fitted = new Set<() => void>()
-      const fit = () => {
-        if (!el.isConnected || el.clientWidth === 0 || el.clientHeight === 0)
-          return false
-        fitAddon.fit()
-        fitted.forEach((f) => f())
-        return true
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const observer = new ResizeObserver(() => {
-        clearTimeout(timer)
-        timer = setTimeout(fit, 100)
-      })
-      observer.observe(el)
-      fit()
-      cleanup = () => {
-        clearTimeout(timer)
-        observer.disconnect()
-        term.dispose()
-      }
-      setXterm({ term, fit, fitted })
-    })()
-    return () => {
-      disposed = true
-      cleanup()
+  cancelled: () => boolean,
+): Promise<Xterm | null> {
+  const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
+    import('@xterm/xterm'),
+    import('@xterm/addon-fit'),
+    import('@xterm/addon-web-links'),
+    loadFont(look),
+  ])
+  // Unmounted while xterm loaded (React strict mode does this once).
+  if (cancelled()) return null
+  const host = document.createElement('div')
+  // `overflow-hidden`: xterm starts at 24 rows, taller than the dock. Without
+  // the clip its first size pushes the page, and the fit then measures that.
+  host.className = 'size-full overflow-hidden'
+  box.appendChild(host)
+  const term = new Terminal({
+    fontFamily: look.fontFamily,
+    fontSize: look.fontSize,
+    cursorStyle: look.cursor,
+    cursorBlink: input && look.blink,
+    scrollback: look.scrollback,
+    disableStdin: !input,
+    theme: look.theme,
+    // Some published palettes draw dim text in the ground's own colour
+    // (Solarized's bright black). The terminal lifts such text until it
+    // can be read; colours that already can are not changed.
+    minimumContrastRatio: 4.5,
+  })
+  const fitAddon: FitAddon = new FitAddon()
+  term.loadAddon(fitAddon)
+  // A link in the output opens in a new tab.
+  term.loadAddon(new WebLinksAddon())
+  term.open(host)
+  // The faster renderer where the browser has WebGL; the default one otherwise.
+  try {
+    const { WebglAddon } = await import('@xterm/addon-webgl')
+    if (cancelled()) {
+      term.dispose()
+      host.remove()
+      return null
     }
-    // One terminal for the life of the component; `look` is applied below.
-  }, [])
+    const webgl = new WebglAddon()
+    webgl.onContextLoss(() => webgl.dispose())
+    term.loadAddon(webgl)
+  } catch {
+    // No WebGL: the DOM renderer stays.
+  }
+  const fitted = new Set<() => void>()
+  const fit = () => {
+    if (!host.isConnected || host.clientWidth === 0 || host.clientHeight === 0)
+      return false
+    fitAddon.fit()
+    fitted.forEach((f) => f())
+    return true
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const observer = new ResizeObserver(() => {
+    clearTimeout(timer)
+    timer = setTimeout(fit, 100)
+  })
+  observer.observe(host)
+  fit()
+  return {
+    term,
+    host,
+    fit,
+    fitted,
+    dispose: () => {
+      clearTimeout(timer)
+      observer.disconnect()
+      term.dispose()
+      host.remove()
+    },
+  }
+}
 
+/** Gives `look` to a terminal that exists: the same terminal, restyled and fitted again. */
+function useLookOn(xterm: Xterm | null, look: Look, input: boolean) {
   useEffect(() => {
     if (!xterm) return
     const { term } = xterm
@@ -804,8 +827,6 @@ function useXterm(
       cancelled = true
     }
   }, [xterm, look, input])
-
-  return xterm
 }
 
 /** A short invented session for the invented machine name: what a masked screenshot shows. */
@@ -845,7 +866,23 @@ function MaskedTerminal({
   onStatus: (status: Status) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const xterm = useXterm(box, look, false)
+  const [xterm, setXterm] = useState<Xterm | null>(null)
+  const first = useRef(look)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let disposed = false
+    let made: Xterm | null = null
+    void createXterm(el, first.current, false, () => disposed).then((x) => {
+      made = x
+      if (x) setXterm(x)
+    })
+    return () => {
+      disposed = true
+      made?.dispose()
+    }
+  }, [])
+  useLookOn(xterm, look, false)
   useEffect(() => {
     onStatus({ state: 'open' })
     if (!xterm) return
@@ -856,130 +893,289 @@ function MaskedTerminal({
   return <div ref={box} className="size-full overflow-hidden" />
 }
 
+// ---------------------------------------------------------------------------
+// The live terminal of a machine. It outlives the page that shows it: a move
+// to the list and back shows the same terminal, with no redraw and nothing
+// sent to the machine. Its socket attaches to the bridge's kept connection
+// (src/server/ws-bridge.ts) and tells the bridge when the terminal is
+// visible; the bridge closes the machine's connection when it was not visible
+// for `prefs.terminal.keep`, and then this terminal goes too.
+
+/** Close codes of the bridge: not seen for the keep time; the machine no longer runs. */
+const CLOSE_NOT_SEEN = 4001
+const CLOSE_NOT_RUNNING = 4002
+
+interface Held {
+  machineId: string
+  xterm: Xterm
+  socket: WebSocket | null
+  status: Status
+  /** The dock shows it (a box with a size). */
+  shown: boolean
+  /** What the bridge was told last. */
+  told: boolean | null
+  /** A component holds it on screen. */
+  mounted: boolean
+  /** Where F6 sends the focus out of the terminal. */
+  exitTo: RefObject<HTMLButtonElement | null> | null
+  listeners: Set<(status: Status) => void>
+  connect: (fresh: boolean) => void
+  setShown: (shown: boolean) => void
+  dispose: () => void
+}
+
+const heldTerminals = new Map<string, Held>()
+
+/** Whether this machine's terminal is still open from an earlier page. */
+const isHeld = (machineId: string) => heldTerminals.has(machineId)
+
+function holdTerminal(machineId: string, xterm: Xterm): Held {
+  const { term } = xterm
+  // The size the machine knows.
+  let known = { cols: 0, rows: 0 }
+  let reason: string | null = null
+  const encoder = new TextEncoder()
+
+  const h: Held = {
+    machineId,
+    xterm,
+    socket: null,
+    status: { state: 'connecting' },
+    shown: false,
+    told: null,
+    mounted: true,
+    exitTo: null,
+    listeners: new Set(),
+    connect,
+    setShown,
+    dispose,
+  }
+
+  const setStatus = (status: Status) => {
+    h.status = status
+    h.listeners.forEach((l) => l(status))
+  }
+  const send = (data: string | Uint8Array<ArrayBuffer>) => {
+    if (h.socket?.readyState !== WebSocket.OPEN) return false
+    h.socket.send(data)
+    return true
+  }
+  const sendSize = () => {
+    if (term.cols === known.cols && term.rows === known.rows) return
+    const size = { cols: term.cols, rows: term.rows }
+    if (send(JSON.stringify({ type: 'resize', ...size }))) known = size
+  }
+  // Visible: the dock shows it and the tab is not hidden.
+  const tell = () => {
+    const visible = h.shown && document.visibilityState === 'visible'
+    if (visible === h.told) return
+    if (send(JSON.stringify({ type: 'visible', visible }))) h.told = visible
+  }
+
+  function connect(fresh: boolean) {
+    if (h.socket) {
+      h.socket.onclose = null
+      h.socket.close()
+    }
+    reason = null
+    setStatus({ state: 'connecting' })
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+    known = { cols: term.cols, rows: term.rows }
+    h.told = true
+    const query = new URLSearchParams({
+      cols: String(term.cols),
+      rows: String(term.rows),
+      session: 'main',
+      keep: String(getPrefs().terminal.keep),
+    })
+    if (fresh) query.set('fresh', '1')
+    const socket = new WebSocket(
+      `${scheme}://${location.host}/api/instabox-ws/v1/machines/${machineId}/terminal?${query}`,
+    )
+    h.socket = socket
+    socket.binaryType = 'arraybuffer'
+    socket.onopen = () => {
+      setStatus({ state: 'open' })
+      // Only when the size changed while the connection opened.
+      sendSize()
+      tell()
+      // Take the focus only from the dock itself: a machine opened from the
+      // list keeps the focus in the list.
+      if (xterm.host.closest('[data-dock]')?.contains(document.activeElement))
+        term.focus()
+    }
+    socket.onmessage = (e: MessageEvent<ArrayBuffer | string>) => {
+      if (typeof e.data !== 'string') {
+        term.write(new Uint8Array(e.data))
+        return
+      }
+      let msg: { type?: string; message?: unknown }
+      try {
+        msg = JSON.parse(e.data)
+      } catch {
+        return
+      }
+      // The machine's replay, or the bridge's screen after a refresh, follows.
+      if (msg.type === 'session') term.reset()
+      else if (msg.type === 'exit') reason = 'The shell exited.'
+      else if (msg.type === 'taken')
+        reason = 'This session was opened in another window.'
+      else if (msg.type === 'error')
+        reason = typeof msg.message === 'string' && msg.message ? msg.message : null
+    }
+    socket.onclose = (e) => {
+      if (h.socket !== socket) return
+      h.socket = null
+      // Not on screen: nothing to show it to. A later look opens it again.
+      if (!h.mounted) return dispose()
+      // Closed by the keep time, or the machine stopped: quietly; the next look connects again.
+      if (e.code === CLOSE_NOT_SEEN || e.code === CLOSE_NOT_RUNNING)
+        return setStatus({ state: 'idle' })
+      setStatus({ state: 'closed', reason: reason ?? 'Disconnected.' })
+    }
+  }
+
+  function setShown(shown: boolean) {
+    h.shown = shown
+    // Seen again after the keep time ended the connection: a new one.
+    if (shown && !h.socket && h.status.state === 'idle') {
+      if (xterm.fit()) connect(false)
+      return
+    }
+    tell()
+  }
+
+  function dispose() {
+    if (heldTerminals.get(machineId) === h) heldTerminals.delete(machineId)
+    subscriptions.forEach((s) => s.dispose())
+    document.removeEventListener('visibilitychange', tell)
+    stopPrefs()
+    xterm.fitted.delete(onFit)
+    if (h.socket) {
+      h.socket.onclose = null
+      h.socket.close()
+      h.socket = null
+    }
+    xterm.dispose()
+  }
+
+  // The keys: the terminal takes every key; F6 is the way out of it, for keyboard users.
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.key !== 'F6') return true
+    if (e.type === 'keydown') {
+      term.blur()
+      h.exitTo?.current?.focus()
+    }
+    return false
+  })
+  term.textarea?.setAttribute('aria-description', 'F6 leaves the terminal')
+
+  const subscriptions = [
+    term.onData((data) => send(encoder.encode(data))),
+    term.onBinary((data) =>
+      send(Uint8Array.from(data, (c) => c.charCodeAt(0) & 255)),
+    ),
+    term.onResize(sendSize),
+  ]
+  document.addEventListener('visibilitychange', tell)
+  // A new keep time in Preferences reaches the bridge at once.
+  let keep = getPrefs().terminal.keep
+  const stopPrefs = subscribePrefs(() => {
+    const next = getPrefs().terminal.keep
+    if (next === keep) return
+    keep = next
+    send(JSON.stringify({ type: 'keep', seconds: next }))
+  })
+
+  // The connection waits for the first visible size: a hidden terminal has none.
+  const onFit = () => {
+    if (!h.socket && h.status.state === 'connecting') connect(false)
+  }
+  xterm.fitted.add(onFit)
+  heldTerminals.set(machineId, h)
+  return h
+}
+
 function LiveTerminal({
   machineId,
   attempt,
   look,
+  shown,
   onStatus,
   exitTo,
 }: {
   machineId: string
+  /** A new value opens a new connection (Reconnect). */
   attempt: number
   look: Look
+  /** The dock shows the terminal. */
+  shown: boolean
   onStatus: (status: Status) => void
   /** Where F6 sends the focus out of the terminal. */
   exitTo: RefObject<HTMLButtonElement | null>
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const xterm = useXterm(box, look, true)
+  const [held, setHeld] = useState<Held | null>(null)
+  const first = useRef(look)
 
-  // The keys, once per terminal.
-  useEffect(() => {
-    if (!xterm) return
-    const { term } = xterm
-    // The terminal takes every key; F6 is the way out of it, for keyboard users.
-    term.attachCustomKeyEventHandler((e) => {
-      if (e.key !== 'F6') return true
-      if (e.type === 'keydown') {
-        term.blur()
-        exitTo.current?.focus()
-      }
-      return false
-    })
-    term.textarea?.setAttribute('aria-description', 'F6 leaves the terminal')
-  }, [xterm])
-
-  // The connection: one for each attempt, in the same terminal. It opens at
-  // the terminal's real size (the size goes in its address), and a resize is
-  // sent only when the visible size changes. Nothing is sent on a timer.
-  useEffect(() => {
-    if (!xterm) return
-    const { term } = xterm
+  // The terminal: the one of an earlier page, moved here; else a new one.
+  useLayoutEffect(() => {
     const el = box.current
-    let socket: WebSocket | null = null
-    let reason: string | null = null
-    // The size the machine knows.
-    let known = { cols: 0, rows: 0 }
-    onStatus({ state: 'connecting' })
-
-    const send = (data: string | Uint8Array<ArrayBuffer>) => {
-      if (socket?.readyState !== WebSocket.OPEN) return false
-      socket.send(data)
-      return true
+    if (!el) return
+    let gone = false
+    let mine: Held | null = null
+    const take = (h: Held) => {
+      mine = h
+      h.mounted = true
+      h.exitTo = exitTo
+      el.appendChild(h.xterm.host)
+      setHeld(h)
     }
-    const sendSize = () => {
-      if (term.cols === known.cols && term.rows === known.rows) return
-      const size = { cols: term.cols, rows: term.rows }
-      if (send(JSON.stringify({ type: 'resize', ...size }))) known = size
-    }
-
-    const open = () => {
-      const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      known = { cols: term.cols, rows: term.rows }
-      socket = new WebSocket(
-        `${scheme}://${location.host}/api/instabox-ws/v1/machines/${machineId}/terminal?cols=${term.cols}&rows=${term.rows}&session=main`,
-      )
-      socket.binaryType = 'arraybuffer'
-      socket.onopen = () => {
-        onStatus({ state: 'open' })
-        // Only when the size changed while the connection opened.
-        sendSize()
-        // Take the focus only from the dock itself: a machine opened from the
-        // list keeps the focus in the list.
-        if (el?.closest('[data-dock]')?.contains(document.activeElement))
-          term.focus()
-      }
-      socket.onmessage = (e: MessageEvent<ArrayBuffer | string>) => {
-        if (typeof e.data !== 'string') {
-          term.write(new Uint8Array(e.data))
-          return
-        }
-        let msg: { type?: string; message?: unknown }
-        try {
-          msg = JSON.parse(e.data)
-        } catch {
-          return
-        }
-        if (msg.type === 'session') term.reset()
-        else if (msg.type === 'exit') reason = 'The shell exited.'
-        else if (msg.type === 'taken')
-          reason = 'This session was opened in another window.'
-        else if (msg.type === 'error')
-          reason = typeof msg.message === 'string' && msg.message ? msg.message : null
-      }
-      socket.onclose = () => {
-        onStatus({ state: 'closed', reason: reason ?? 'Disconnected.' })
-      }
-    }
-
-    // The connection waits for the first visible size: a hidden terminal has none.
-    const onFit = () => {
-      if (!socket) open()
-    }
-    xterm.fitted.add(onFit)
-    if (xterm.fit()) onFit()
-
-    const encoder = new TextEncoder()
-    const subscriptions = [
-      term.onData((data) => send(encoder.encode(data))),
-      term.onBinary((data) =>
-        send(Uint8Array.from(data, (c) => c.charCodeAt(0) & 255)),
-      ),
-      term.onResize(sendSize),
-    ]
-
+    const earlier = heldTerminals.get(machineId)
+    if (earlier) take(earlier)
+    else
+      void createXterm(el, first.current, true, () => gone).then((x) => {
+        if (!x) return
+        if (gone) return x.dispose()
+        take(holdTerminal(machineId, x))
+        // The connection opens at the first visible size.
+        x.fit()
+      })
     return () => {
-      xterm.fitted.delete(onFit)
-      for (const s of subscriptions) s.dispose()
-      if (socket) {
-        socket.onclose = null
-        socket.close()
-      }
+      gone = true
+      if (!mine) return
+      const h: Held = mine
+      h.mounted = false
+      h.setShown(false)
+      h.xterm.host.remove()
+      // Nothing more to show on it: it goes now.
+      if (!h.socket) h.dispose()
     }
-    // `onStatus` is a state setter and `exitTo` a ref, both stable for the life of the dock.
-  }, [xterm, machineId, attempt])
+  }, [machineId])
 
-  // `overflow-hidden`: xterm starts at 24 rows, taller than the dock. Without
-  // the clip its first size pushes the page, and the fit then measures that.
+  useLookOn(held?.xterm ?? null, look, true)
+
+  useEffect(() => {
+    if (!held) return
+    onStatus(held.status)
+    held.listeners.add(onStatus)
+    return () => {
+      held.listeners.delete(onStatus)
+    }
+    // `onStatus` is a state setter, stable for the life of the dock.
+  }, [held])
+
+  useEffect(() => {
+    held?.setShown(shown)
+  }, [held, shown])
+
+  // Reconnect: a new connection in the same terminal.
+  const firstAttempt = useRef(attempt)
+  useEffect(() => {
+    if (!held || attempt === firstAttempt.current) return
+    firstAttempt.current = attempt
+    held.connect(true)
+  }, [held, attempt])
+
   return <div ref={box} className="size-full overflow-hidden" />
 }

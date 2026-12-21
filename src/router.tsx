@@ -2,6 +2,7 @@ import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { ApiError } from './instabox/client'
+import { startLive } from './instabox/live'
 import { holdUntilHydrated } from './lib/hydration'
 import { freezeNow, unfreezeNow } from './lib/now'
 import { routeTree } from './routeTree.gen'
@@ -63,6 +64,10 @@ export function getRouter() {
   // The queries the server read go to the browser with the page (and stream
   // when they finish later); the cache's provider wraps the app.
   setupRouterSsrQueryIntegration({ router, queryClient })
+
+  // In the browser: the live stream that keeps the cache current, from the
+  // end of hydration on (src/instabox/live.ts). The page itself never polls.
+  startLive(queryClient)
 
   // In the browser: a read that finished on the server after the HTML was
   // sent streams in, but it enters the cache only after hydration, for the

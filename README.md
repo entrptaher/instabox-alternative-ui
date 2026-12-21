@@ -68,8 +68,16 @@ Not built: the desktop (VNC) view of a machine, webhooks, CI jobs, billing and w
 
 ## How it works
 
-- `src/server/proxy.server.ts`: `/api/instabox/v1/...` is the instabox API's `/v1/...` with the sign-in attached. The browser never sees the token. The proxy refuses requests from other sites and from other local pages.
-- `src/server/ws-bridge.ts`: the same for the terminal's WebSocket. It never wakes a paused machine. It runs with `pnpm dev` and `pnpm preview`.
+- `src/server/proxy.server.ts`: `/api/instabox/v1/...` is the instabox API's `/v1/...` with the sign-in attached. The browser never sees the token. The proxy refuses requests from other sites and from other local pages, and only a `localhost` Host. While the server renders a page, the same code runs in the process, with no HTTP request.
+- **The mask.** With "Mask names" on, every answer passes `src/server/mask.ts` in the proxy: names, IDs and emails become invented ones that look real. The server turns the IDs of a request back, and it refuses every change while the mask is on.
+- **The wake guard.** Some reads run inside the machine (`processes`, `files`): the API first resumes a machine that paused itself. The proxy sends such a read only when the machine runs; for any other state it answers `409` itself.
+- **The live stream** (`src/server/live.server.ts`, `src/instabox/live.ts`). The pages do not poll. Each visible tab holds one event stream (`/api/live/stream`), and the local server is the one reader of the API for all tabs:
+  - it follows an operation with the API's long poll (`GET /v1/operations/{id}?wait=25s`), so the end of a pause or a resume shows at once;
+  - it reads the machine list every 2.5 s while a machine changes state, else at the pace in Preferences (default 30 s), and at once when a tab becomes visible;
+  - it reads nothing while no tab is visible. A hidden tab closes its stream.
+
+  The stream carries only what changed, and feeds the query cache, so the list, the open machine, the sidebar and the command menu change together. A machine's page takes its machine from the same list. With "Mask names" on, the stream passes the same mask. The stream reads only the machine list, machine records and operations: nothing that runs in a machine.
+- **The terminal's own connection** (`src/server/ws-bridge.ts`). The bridge owns the connection to the machine, one for each machine and session, and the browser's socket attaches to it. A refresh or a return attaches to the open connection and shows the screen as it was (the bridge keeps it in a headless terminal), with nothing sent to the machine: a new connection would replay the shell's output, and those bytes restart the machine's idle time. A resize goes to the machine only when the visible size changed. When the terminal is not visible for the time in Preferences ("Keep the connection", default 2 min), the bridge closes the connection; the shell on the machine keeps running. At most 4 connections stay open without a viewer, and never more than the API's 8. Every connection has `wake=0`, so it never wakes a paused machine. The bridge runs with `pnpm dev` and `pnpm preview`.
 - `src/server/credentials.server.ts`: reads the CLI's sign-in and asks the CLI to renew it.
 - `src/instabox/schema.d.ts`: the API's types, generated from its OpenAPI document. Run `pnpm gen:api` to update them.
 - `src/components/kit.tsx`: the few parts that every page is made of. `src/styles.css` holds the design tokens. `DESIGN.md` records the design rules; `PRODUCT.md` records the product.

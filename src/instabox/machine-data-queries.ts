@@ -40,8 +40,9 @@ export const metricsQuery = (id: string, range: MetricsRange) =>
         }),
       ),
     retry,
-    // Samples the host takes: reading them is not activity in the machine.
-    refetchInterval: 60_000,
+    // Samples the host takes every 30 s: reading them is not activity in the
+    // machine. Read again only while the chart is on screen and the tab visible.
+    refetchInterval: 30_000,
     refetchOnWindowFocus: false,
   })
 

@@ -356,6 +356,7 @@ function MachineFields({ detail }: { detail: CiJobDetail }) {
         {live ? (
           <Link
             to="/machines/$id"
+              preload={false}
             params={{ id: live.id }}
             className="truncate rounded-sm font-medium text-brand hover:underline"
           >

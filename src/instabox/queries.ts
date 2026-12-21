@@ -5,9 +5,10 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
+import { createIsomorphicFn } from '@tanstack/react-start'
 import { ApiError, api, retryRead, idempotencyKey, unwrap } from './client'
+import { LIVE_MACHINES, startLive } from './live'
 import { isBusy } from '#/lib/health'
-import { getPrefs } from '#/lib/prefs'
 import type { QueryClient } from '@tanstack/react-query'
 import type { Machine, Operation, Schemas } from './client'
 
@@ -45,38 +46,55 @@ export const orgQuery = (orgId: string) =>
     staleTime: 30_000,
   })
 
-async function listAllMachines() {
-  const machines: Array<Machine> = []
-  let cursor: string | undefined
-  for (let page = 0; page < 50; page++) {
-    const r = await unwrap(
-      api.GET('/v1/machines', { params: { query: { limit: 200, cursor } } }),
-    )
-    machines.push(...r.machines)
-    if (!r.nextCursor || r.nextCursor === cursor) return machines
-    cursor = r.nextCursor
-  }
-  throw new ApiError(0, {
-    error: { code: 'list_too_long', message: 'the machine list did not end after 50 pages' },
+// The machine list comes from this app's live hub (src/server/live.server.ts),
+// the one reader of the API for every tab: in process while the server
+// renders, else from `/api/live/machines`. `fresh`: the cache asked again
+// after a change, so the hub reads the API again.
+const readMachines = createIsomorphicFn()
+  .server((_fresh: boolean) =>
+    import('#/server/live.server').then((m) => m.machinesForRender()),
+  )
+  .client(async (fresh: boolean) => {
+    const response = await fetch(`${LIVE_MACHINES}${fresh ? '?fresh=1' : ''}`, {
+      cache: 'no-store',
+    })
+    return { status: response.status, body: (await response.json().catch(() => null)) as unknown }
   })
+
+async function listAllMachines(client: QueryClient): Promise<Array<Machine>> {
+  // In the browser, the stream that keeps this list current (and the rest).
+  startLive(client)
+  const fresh = client.getQueryData(['machines']) !== undefined
+  let answer: { status: number; body: unknown }
+  try {
+    answer = await readMachines(fresh)
+  } catch (e) {
+    throw new ApiError(0, {
+      error: {
+        code: 'network',
+        message: `network error: ${e instanceof Error ? e.message : String(e)}`,
+        retryable: true,
+      },
+    })
+  }
+  const machines = (answer.body as { machines?: unknown } | null)?.machines
+  if (answer.status !== 200 || !Array.isArray(machines))
+    throw new ApiError(answer.status || 502, answer.body)
+  return machines as Array<Machine>
 }
 
 /**
- * Every machine of every org of the account; pages filter by org. Read again
- * every 2.5 s while a machine changes state, else at the interval the user
- * chose in Preferences (none: only when asked). Polling stops while the tab
- * is hidden (React Query's default).
+ * Every machine of every org of the account; pages filter by org. The page
+ * never polls it: the live stream (src/instabox/live.ts) sets it whenever
+ * the hub sees a change, and a change the user makes reads it again.
  */
 export const machinesQuery = queryOptions({
   queryKey: ['machines'],
-  queryFn: listAllMachines,
+  queryFn: ({ client }) => listAllMachines(client),
   retry,
-  staleTime: 2_000,
-  refetchInterval: (query) => {
-    if (query.state.data?.some(isBusy)) return 2_500
-    const seconds = getPrefs().machines.refresh
-    return seconds > 0 ? seconds * 1000 : false
-  },
+  staleTime: Infinity,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
 })
 
 /** The public and private port URLs of every machine of the account. */

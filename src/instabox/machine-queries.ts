@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { ApiError, api, retryRead, idempotencyKey, unwrap } from './client'
-import { isBusy } from '#/lib/health'
+import { machinesQuery } from './queries'
 import type { Schemas } from './client'
 
 const retry = (failures: number, error: Error) =>
@@ -13,19 +13,18 @@ const retry = (failures: number, error: Error) =>
   // A deleted machine stays deleted.
   !(error instanceof ApiError && error.status === 404)
 
-/** One machine; read often while an operation runs. */
+/**
+ * One machine, from the machine list: no request of its own unless the list
+ * does not hold it (then its own read says whether it was deleted). The live
+ * stream (src/instabox/live.ts) keeps it current; the page never polls it.
+ */
 export const machineQuery = (id: string) =>
   queryOptions({
     queryKey: ['machine', id],
-    queryFn: () =>
+    queryFn: async ({ client }) =>
+      (await client.ensureQueryData(machinesQuery)).find((m) => m.id === id) ??
       unwrap(api.GET('/v1/machines/{id}', { params: { path: { id } } })),
     retry,
-    refetchInterval: (query) => {
-      // A deleted machine stays deleted: stop asking.
-      const error = query.state.error
-      if (error instanceof ApiError && error.status === 404) return false
-      return query.state.data && isBusy(query.state.data) ? 2_500 : 15_000
-    },
   })
 
 /**

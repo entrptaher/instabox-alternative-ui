@@ -24,11 +24,13 @@ import { Route as AppCiIndexRouteImport } from './routes/_app/ci.index'
 import { Route as AppCiJobRouteImport } from './routes/_app/ci.$job'
 import { Route as AppMachinesIndexRouteImport } from './routes/_app/machines.index'
 import { Route as AppMachinesIdRouteImport } from './routes/_app/machines.$id'
+import { Route as AppMachinesNewRouteImport } from './routes/_app/machines.new'
 import { Route as AppSupportIndexRouteImport } from './routes/_app/support.index'
 import { Route as AppSupportIdRouteImport } from './routes/_app/support.$id'
 import { Route as AppWebhooksIndexRouteImport } from './routes/_app/webhooks.index'
 import { Route as AppWebhooksIdRouteImport } from './routes/_app/webhooks.$id'
 import { Route as ApiInstaboxSplatRouteImport } from './routes/api/instabox/$'
+import { Route as ApiLiveSplatRouteImport } from './routes/api/live/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -104,6 +106,11 @@ const AppMachinesIdRoute = AppMachinesIdRouteImport.update({
   path: '/machines/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMachinesNewRoute = AppMachinesNewRouteImport.update({
+  id: '/machines/new',
+  path: '/machines/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSupportIndexRoute = AppSupportIndexRouteImport.update({
   id: '/support/',
   path: '/support/',
@@ -129,6 +136,11 @@ const ApiInstaboxSplatRoute = ApiInstaboxSplatRouteImport.update({
   path: '/api/instabox/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLiveSplatRoute = ApiLiveSplatRouteImport.update({
+  id: '/api/live/$',
+  path: '/api/live/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -143,9 +155,11 @@ export interface FileRoutesByFullPath {
   '/usage': typeof AppUsageRoute
   '/ci/$job': typeof AppCiJobRoute
   '/machines/$id': typeof AppMachinesIdRoute
+  '/machines/new': typeof AppMachinesNewRoute
   '/support/$id': typeof AppSupportIdRoute
   '/webhooks/$id': typeof AppWebhooksIdRoute
   '/api/instabox/$': typeof ApiInstaboxSplatRoute
+  '/api/live/$': typeof ApiLiveSplatRoute
   '/ci/': typeof AppCiIndexRoute
   '/machines/': typeof AppMachinesIndexRoute
   '/support/': typeof AppSupportIndexRoute
@@ -164,9 +178,11 @@ export interface FileRoutesByTo {
   '/usage': typeof AppUsageRoute
   '/ci/$job': typeof AppCiJobRoute
   '/machines/$id': typeof AppMachinesIdRoute
+  '/machines/new': typeof AppMachinesNewRoute
   '/support/$id': typeof AppSupportIdRoute
   '/webhooks/$id': typeof AppWebhooksIdRoute
   '/api/instabox/$': typeof ApiInstaboxSplatRoute
+  '/api/live/$': typeof ApiLiveSplatRoute
   '/ci': typeof AppCiIndexRoute
   '/machines': typeof AppMachinesIndexRoute
   '/support': typeof AppSupportIndexRoute
@@ -187,9 +203,11 @@ export interface FileRoutesById {
   '/_app/usage': typeof AppUsageRoute
   '/_app/ci/$job': typeof AppCiJobRoute
   '/_app/machines/$id': typeof AppMachinesIdRoute
+  '/_app/machines/new': typeof AppMachinesNewRoute
   '/_app/support/$id': typeof AppSupportIdRoute
   '/_app/webhooks/$id': typeof AppWebhooksIdRoute
   '/api/instabox/$': typeof ApiInstaboxSplatRoute
+  '/api/live/$': typeof ApiLiveSplatRoute
   '/_app/ci/': typeof AppCiIndexRoute
   '/_app/machines/': typeof AppMachinesIndexRoute
   '/_app/support/': typeof AppSupportIndexRoute
@@ -210,9 +228,11 @@ export interface FileRouteTypes {
     | '/usage'
     | '/ci/$job'
     | '/machines/$id'
+    | '/machines/new'
     | '/support/$id'
     | '/webhooks/$id'
     | '/api/instabox/$'
+    | '/api/live/$'
     | '/ci/'
     | '/machines/'
     | '/support/'
@@ -231,9 +251,11 @@ export interface FileRouteTypes {
     | '/usage'
     | '/ci/$job'
     | '/machines/$id'
+    | '/machines/new'
     | '/support/$id'
     | '/webhooks/$id'
     | '/api/instabox/$'
+    | '/api/live/$'
     | '/ci'
     | '/machines'
     | '/support'
@@ -253,9 +275,11 @@ export interface FileRouteTypes {
     | '/_app/usage'
     | '/_app/ci/$job'
     | '/_app/machines/$id'
+    | '/_app/machines/new'
     | '/_app/support/$id'
     | '/_app/webhooks/$id'
     | '/api/instabox/$'
+    | '/api/live/$'
     | '/_app/ci/'
     | '/_app/machines/'
     | '/_app/support/'
@@ -266,6 +290,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   ApiInstaboxSplatRoute: typeof ApiInstaboxSplatRoute
+  ApiLiveSplatRoute: typeof ApiLiveSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -375,6 +400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMachinesIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/machines/new': {
+      id: '/_app/machines/new'
+      path: '/machines/new'
+      fullPath: '/machines/new'
+      preLoaderRoute: typeof AppMachinesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/support/': {
       id: '/_app/support/'
       path: '/support'
@@ -410,6 +442,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInstaboxSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/live/$': {
+      id: '/api/live/$'
+      path: '/api/live/$'
+      fullPath: '/api/live/$'
+      preLoaderRoute: typeof ApiLiveSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -425,6 +464,7 @@ interface AppRouteChildren {
   AppUsageRoute: typeof AppUsageRoute
   AppCiJobRoute: typeof AppCiJobRoute
   AppMachinesIdRoute: typeof AppMachinesIdRoute
+  AppMachinesNewRoute: typeof AppMachinesNewRoute
   AppSupportIdRoute: typeof AppSupportIdRoute
   AppWebhooksIdRoute: typeof AppWebhooksIdRoute
   AppCiIndexRoute: typeof AppCiIndexRoute
@@ -445,6 +485,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppUsageRoute: AppUsageRoute,
   AppCiJobRoute: AppCiJobRoute,
   AppMachinesIdRoute: AppMachinesIdRoute,
+  AppMachinesNewRoute: AppMachinesNewRoute,
   AppSupportIdRoute: AppSupportIdRoute,
   AppWebhooksIdRoute: AppWebhooksIdRoute,
   AppCiIndexRoute: AppCiIndexRoute,
@@ -459,6 +500,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   ApiInstaboxSplatRoute: ApiInstaboxSplatRoute,
+  ApiLiveSplatRoute: ApiLiveSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

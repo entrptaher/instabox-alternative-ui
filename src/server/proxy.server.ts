@@ -113,8 +113,9 @@ const forbiddenHost = (host: string) =>
 // Refuses what this app's own pages never send. A page of another site cannot
 // pass: its request names another Origin and Sec-Fetch-Site, and the custom
 // header makes the browser ask first (a CORS preflight this server never
-// approves). The Host check stops DNS rebinding.
-function guard(request: Request): Response | null {
+// approves). The Host check stops DNS rebinding. The live stream
+// (src/server/live.server.ts) passes the same guard.
+export function guard(request: Request): Response | null {
   const host = hostOf(request)
   if (!hostAllowed(host)) return forbiddenHost(host)
   const site = request.headers.get('sec-fetch-site')
@@ -352,6 +353,30 @@ async function runs(machine: string): Promise<boolean> {
   stateSeen.set(machine, { running, at: Date.now() })
   return running
 }
+
+// ---------------------------------------------------------------------------
+// For the live hub (src/server/live.server.ts): it reads the machine list,
+// machine records and operations, never anything that runs in a machine.
+
+const HUB_READS = /^\/v1\/(?:machines(?:\?.*)?|machines\/[^/?]+|operations\/[^/?]+(?:\?.*)?)$/
+
+/** One read of the API for the live hub, with the sign-in and no mask. Only the list, a machine and an operation. */
+export function readForHub(path: string, signal?: AbortSignal): Promise<Response> {
+  if (!HUB_READS.test(path))
+    return Promise.resolve(errorResponse(404, 'not_found', 'the live hub does not read this path'))
+  return forward(new Request(`http://hub.invalid${PROXY_PREFIX}${path}`, { signal }), MASK_OFF)
+}
+
+/** A value as the mask of `state` shows it: the same mask as every answer of the proxy. */
+export async function maskForHub<T>(value: T, state: MaskState): Promise<T> {
+  if (!state.on) return value
+  const masker = maskerFor(state.seed)
+  await primed(masker)
+  return masker.json(value) as T
+}
+
+/** An error answer in the proxy's form. */
+export const errorAnswer = errorResponse
 
 // The API's answer to a request already allowed: the sign-in attached, renewed once on a 401.
 async function forward(request: Request, mask: MaskState): Promise<Response> {

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { loadMachines } from '#/instabox/loaders'
 import { renderNow } from '#/lib/now'
 import {
+  Columns3,
   Pause,
   Play,
   Plus,
@@ -39,17 +40,19 @@ import {
   ToolbarEnd,
   share,
 } from '#/components/kit'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
+import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import type { TileSpec } from '#/components/tiles'
-import {
-  CreateMachineDialog,
-  DeleteMachinesDialog,
-} from '#/components/machine-dialogs'
+import { DeleteMachinesDialog } from '#/components/machine-dialogs'
 import { Button } from '#/components/ui/button'
 import { Checkbox } from '#/components/ui/checkbox'
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import {
   Table,
@@ -66,6 +69,7 @@ import {
   actionsFor,
   machineCostsQuery,
   machinesQuery,
+  templatesQuery,
   useMachinesAction,
 } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
@@ -75,14 +79,18 @@ import {
   STATE_FILTERS,
   applyView,
   countFleet,
+  groupFleet,
   groupOptions,
   matchesQuery,
   toFleet,
 } from '#/lib/fleet'
 import { memLabel, usd } from '#/lib/format'
 import { saveMachinesView } from '#/lib/machines-view'
+import { setPrefs, usePref } from '#/lib/prefs'
+import { SYSTEM_LABEL, systemOfMachine, templatesById } from '#/lib/systems'
 import { cn } from '#/lib/utils'
 import type { ReactNode } from 'react'
+import type { System } from '#/lib/systems'
 import type { Machine } from '#/instabox/client'
 import type { MachineAction } from '#/instabox/queries'
 import type {
@@ -128,6 +136,15 @@ function validateSearch(search: Record<string, unknown>): MachinesSearch {
 }
 
 export const Route = createFileRoute('/_app/machines/')({
+  // An old link to the "New machine" dialog opens the page that took its place.
+  beforeLoad: ({ search }) => {
+    if (search.new === '1')
+      throw redirect({
+        to: '/machines/new',
+        search: { template: search.template, snapshot: search.snapshot },
+        replace: true,
+      })
+  },
   loader: loadMachines,
   validateSearch,
   head: () => ({ meta: [{ title: 'Machines · instabox' }] }),
@@ -168,10 +185,27 @@ const FILTERS: Array<{ value: StateFilter | 'all'; label: string }> = [
 
 const REFRESH_TOAST = 'machines-refresh'
 
-// One tile: the machines over the frame's width.
+// The machines over 9 columns; beside them what a user acts on: the
+// machines with a problem, and where the month's cost goes.
 const TILES = [
-  { id: 'machines', title: 'Machines', size: 'fill' },
+  { id: 'machines', title: 'Machines', size: 'fill', span: 9 },
+  { id: 'problems', title: 'Problems', size: 'fit', column: 1, span: 3, grow: true },
+  { id: 'cost', title: 'Cost by group', size: 'fit', column: 1, span: 3 },
 ] as const satisfies ReadonlyArray<TileSpec>
+
+/** The columns the user can hide; the name and the actions always show. */
+const COLUMNS = [
+  ['state', 'State'],
+  ['problem', 'Problem'],
+  ['system', 'System'],
+  ['template', 'Template'],
+  ['vcpu', 'vCPU'],
+  ['memory', 'Memory'],
+  ['disk', 'Disk'],
+  ['cost', 'Cost'],
+  ['updated', 'Updated'],
+] as const
+type Column = (typeof COLUMNS)[number][0]
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
@@ -188,6 +222,18 @@ function MachinesPage() {
 
   const machines = useQuery(machinesQuery)
   const costs = useQuery(machineCostsQuery(org.id))
+  const templates = useQuery(templatesQuery(org.id))
+  const byTemplate = useMemo(() => templatesById(templates.data), [templates.data])
+  const hidden = usePref('machines').hidden
+  const show = (c: Column) => !hidden.includes(c)
+  const toggleColumn = (c: Column, on: boolean) =>
+    setPrefs((p) => ({
+      ...p,
+      machines: {
+        ...p.machines,
+        hidden: on ? p.machines.hidden.filter((h) => h !== c) : [...p.machines.hidden, c],
+      },
+    }))
 
   const own = useMemo(
     () =>
@@ -364,7 +410,7 @@ function MachinesPage() {
     setSearch({ q: undefined, state: undefined })
   }
 
-  const openCreate = () => setSearch({ new: '1' })
+  const openCreate = () => navigate({ to: '/machines/new' })
 
   const sortProps = { sort, dir, onSort: toggleSort }
 

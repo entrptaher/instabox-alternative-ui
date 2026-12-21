@@ -20,8 +20,12 @@ export type Prefs = {
   machines: {
     /** The keys of the table columns the user has hidden. */
     hidden: Array<string>
-    /** Seconds between two reads of the list; 0: only when the user asks. */
-    refresh: 5 | 15 | 60 | 0
+    /**
+     * Seconds between two reads of the list by this app's server, while no
+     * machine changes state (then every 2.5 s) and a tab is visible; 0: only
+     * when a page opens or the user acts.
+     */
+    refresh: 5 | 15 | 30 | 60 | 0
   }
   machine: {
     /** What a machine opens on: its overview, or the view the user had last. */
@@ -43,6 +47,12 @@ export type Prefs = {
     scrollback: 1000 | 5000 | 20000
     /** `open`: connect when a running machine opens. `click`: wait for the user. */
     connect: 'open' | 'click'
+    /**
+     * Seconds the connection to the machine stays open while the terminal is
+     * not visible (the dock closed, another page, the tab hidden, a refresh);
+     * 0: it closes at once. The shell on the machine keeps running in every case.
+     */
+    keep: 0 | 30 | 120 | 600 | 1800
   }
   desktop: {
     /** False: the desktop is shown view-only until the user takes control. */
@@ -65,7 +75,7 @@ export const DEFAULT_PREFS: Prefs = {
   sidebar: 'open',
   time: 'relative',
   workspace: null,
-  machines: { hidden: [], refresh: 5 },
+  machines: { hidden: [], refresh: 30 },
   machine: { open: 'overview', hidden: [] },
   dock: { side: 'auto' },
   terminal: {
@@ -76,6 +86,7 @@ export const DEFAULT_PREFS: Prefs = {
     blink: true,
     scrollback: 5000,
     connect: 'open',
+    keep: 120,
   },
   desktop: { control: false },
   mask: false,
@@ -118,7 +129,7 @@ export function toPrefs(stored: unknown): Prefs {
         : null,
     machines: {
       hidden: keys(machines.hidden),
-      refresh: one(machines.refresh, [5, 15, 60, 0], d.machines.refresh),
+      refresh: one(machines.refresh, [5, 15, 30, 60, 0], d.machines.refresh),
     },
     machine: {
       open: one(machine.open, ['overview', 'last'], d.machine.open),
@@ -136,6 +147,7 @@ export function toPrefs(stored: unknown): Prefs {
       blink: typeof terminal.blink === 'boolean' ? terminal.blink : d.terminal.blink,
       scrollback: one(terminal.scrollback, [1000, 5000, 20000], d.terminal.scrollback),
       connect: one(terminal.connect, ['open', 'click'], d.terminal.connect),
+      keep: one(terminal.keep, [0, 30, 120, 600, 1800], d.terminal.keep),
     },
     desktop: {
       control: typeof desktop.control === 'boolean' ? desktop.control : d.desktop.control,
@@ -216,7 +228,8 @@ if (channel)
     )
   }
 
-function subscribe(listener: () => void) {
+/** Calls `listener` after every change of the preferences in this tab. */
+export function subscribePrefs(listener: () => void) {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -354,7 +367,7 @@ export const PrefsProvider = Rendered.Provider
 
 export function usePrefs(): Prefs {
   const rendered = useContext(Rendered)
-  return useSyncExternalStore(subscribe, read, () => rendered)
+  return useSyncExternalStore(subscribePrefs, read, () => rendered)
 }
 
 export function usePref<K extends keyof Prefs>(key: K): Prefs[K] {

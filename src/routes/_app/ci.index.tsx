@@ -678,7 +678,7 @@ const median = (values: Array<number | undefined>) => {
 // The columns that hide on a narrow window, the widest first to go.
 const COL = {
   repo: 'hidden 2xl:table-cell',
-  branch: 'hidden lg:table-cell',
+  branch: 'hidden xl:table-cell',
   commit: 'hidden min-[1800px]:table-cell',
   actor: 'hidden min-[1800px]:table-cell',
   size: 'hidden md:table-cell',
@@ -1019,7 +1019,8 @@ function JobRow({ job, live }: { job: CiJob; live: Set<string> }) {
           </DropdownMenuItem>
           {machine && (
             <DropdownMenuItem asChild>
-              <Link to="/machines/$id" params={{ id: machine }}>
+              <Link to="/machines/$id"
+              preload={false} params={{ id: machine }}>
                 Open machine
               </Link>
             </DropdownMenuItem>

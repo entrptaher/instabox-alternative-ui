@@ -147,6 +147,7 @@ function PreferencesPage() {
               options={[
                 ['5', '5 s'],
                 ['15', '15 s'],
+                ['30', '30 s'],
                 ['60', '1 min'],
                 ['0', 'Off'],
               ]}
@@ -275,6 +276,20 @@ function PreferencesPage() {
                 ['click', 'When I click'],
               ]}
               onChange={(connect) => changeTerminal({ connect })}
+            />
+            <Choice
+              id="pref-keep"
+              label="Keep the connection"
+              hint="While the terminal is not visible, its connection stays open this long, so that a refresh or a return shows the same screen with no new connection."
+              value={String(t.keep)}
+              options={[
+                ['0', 'Close at once'],
+                ['30', '30 s'],
+                ['120', '2 min'],
+                ['600', '10 min'],
+                ['1800', '30 min'],
+              ]}
+              onChange={(v) => changeTerminal({ keep: Number(v) as Terminal['keep'] })}
             />
           </SettingRows>
         </Tile>
