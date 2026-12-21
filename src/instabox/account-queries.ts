@@ -1,0 +1,118 @@
+// The workspace's API keys, Secrets and members, and the changes made to them.
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { ApiError, api, unwrap } from './client'
+import type { Schemas } from './client'
+
+export type ApiKey = Schemas['APIKey']
+export type Secret = Schemas['Secret']
+export type OrgMember = Schemas['OrgMember']
+
+const retry = (failures: number, error: Error) =>
+  failures < 2 && (!(error instanceof ApiError) || error.retryable)
+
+export const keysQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: ['keys', orgId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/orgs/{id}/keys', { params: { path: { id: orgId } } }),
+      ).then((r) => r.keys),
+    retry,
+  })
+
+export function useCreateKey() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      orgId,
+      body,
+    }: {
+      orgId: string
+      body: Schemas['CreateWorkspaceAPIKeyRequest']
+    }) =>
+      unwrap(
+        api.POST('/v1/orgs/{id}/keys', {
+          params: { path: { id: orgId } },
+          body,
+        }),
+      ),
+    onSettled: (_data, _error, { orgId }) =>
+      queryClient.invalidateQueries({ queryKey: ['keys', orgId] }),
+  })
+}
+
+export function useRevokeKey() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ orgId, keyId }: { orgId: string; keyId: string }) =>
+      unwrap(
+        api.DELETE('/v1/orgs/{id}/keys/{keyId}', {
+          params: { path: { id: orgId, keyId } },
+        }),
+      ),
+    onSettled: (_data, _error, { orgId }) =>
+      queryClient.invalidateQueries({ queryKey: ['keys', orgId] }),
+  })
+}
+
+export const secretsQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: ['secrets', orgId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/orgs/{id}/secrets', { params: { path: { id: orgId } } }),
+      ).then((r) => r.items),
+    retry,
+  })
+
+export function usePutSecret() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      orgId,
+      name,
+      body,
+    }: {
+      orgId: string
+      name: string
+      body: Schemas['PutSecretRequest']
+    }) =>
+      unwrap(
+        api.PUT('/v1/orgs/{id}/secrets/{name}', {
+          params: { path: { id: orgId, name } },
+          body,
+        }),
+      ),
+    onSettled: (_data, _error, { orgId }) =>
+      queryClient.invalidateQueries({ queryKey: ['secrets', orgId] }),
+  })
+}
+
+export function useDeleteSecret() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ orgId, name }: { orgId: string; name: string }) =>
+      unwrap(
+        api.DELETE('/v1/orgs/{id}/secrets/{name}', {
+          params: { path: { id: orgId, name } },
+        }),
+      ),
+    onSettled: (_data, _error, { orgId }) =>
+      queryClient.invalidateQueries({ queryKey: ['secrets', orgId] }),
+  })
+}
+
+export const membersQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: ['members', orgId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/orgs/{id}/members', { params: { path: { id: orgId } } }),
+      ).then((r) => r.members),
+    retry,
+    staleTime: 60_000,
+  })

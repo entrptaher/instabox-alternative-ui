@@ -1,0 +1,13 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+.env
+.nitro
+.tanstack
+.output
+
+# Review screenshots show the real account; decision-page state is per session.
+.impeccable/review/
+.impeccable/questions/

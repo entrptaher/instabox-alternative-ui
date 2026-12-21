@@ -1,0 +1,130 @@
+{
+  "title": "Choose the visual world",
+  "question": "The roll assigned Rounds for the instabox dashboard. Keep it, take an alternate, or re-roll. Every card keeps the same working shell: a side rail, a filterable fleet table, bulk actions, cost and problems in view.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Rounds",
+      "kicker": "THE ROLL",
+      "lineage": "hospital observation charts and ward boards",
+      "thesis": "Every machine gets a row of vitals on one fixed scale, and the list puts the machine that needs you first.",
+      "palette": ["#0E5A4B", "#F7F9F8", "#10201C", "#F6D54A", "#F08A24", "#D6362B"],
+      "materials": ["ruled chart grid", "early-warning colour bands", "theatre-green rail", "legibility-first sans"],
+      "viewport": "A green rail with the workspace and the areas Machines, Problems and Usage; a ruled fleet table sorted by warning score, each row with five vitals cells (memory, health, cost, disk, locks), the cost of this month and one-click SSH.",
+      "risk": "A medical reading can feel cold, and the warning score is our own formula, so each cell must explain itself.",
+      "raised": [
+        { "from": "challenger-bitmap-specimen", "raise": "One face on a strict size ladder: the warning score is the only large numeral on the page." },
+        { "from": "challenger-grid-specimen", "raise": "The chart grid is drawn: every column sits on one module with visible hairline rules." },
+        { "from": "challenger-ticket-wallet", "raise": "Nothing disappears: a state change is written on the row in place, and a deleted machine stays as a struck row until you dismiss it." },
+        { "from": "challenger-botanical-folio", "raise": "One fixed scale and order for every vital, so rows compare by eye down a column." }
+      ]
+    },
+    {
+      "id": "model-pick",
+      "label": "Timetable",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "railway timetables and station departure sheets",
+      "thesis": "Every row leads with time: running since, idle for, pauses at, deletes on.",
+      "palette": ["#0B2A5B", "#FFFFFF", "#0A0F1A", "#FFD200", "#D52B1E"],
+      "materials": ["condensed grotesk with tabular numerals", "rail-blue rail", "departure-yellow Next column"],
+      "viewport": "A blue rail; a fleet table ordered by the next event, with a yellow Next column of countdowns and red delay marks for problems.",
+      "risk": "Also the most familiar reading: a status board is where most dashboards of this category land, and a problem with no time attached sinks in the order."
+    },
+    {
+      "id": "challenger-terminal-yellow",
+      "label": "Terminal Wayfinding",
+      "verdict": "competitive",
+      "lineage": "international airport sign systems",
+      "thesis": "One yellow band signs every decision: where you are, what is selected, what you can do next.",
+      "palette": ["#FFCC00", "#0B0B0B", "#FFFFFF", "#E6E6E6"],
+      "materials": ["saturated yellow bands", "black humanist sans", "white pictograms on black squares"],
+      "viewport": "A sticky yellow band over a black-on-white fleet table; the band changes from counts to bulk actions when rows are selected.",
+      "case": "Wins identification: everyone reads airport signs. Loses clarity: the grammar signs routes, not sick machines.",
+      "risk": "Saturated yellow tires the eye over a working day, and signage gives dense data no help.",
+      "hero": "https://impeccable.style/worlds/cards/wayfinding-cartography-signage-terminal-yellow-wayfinding-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/wayfinding-cartography-signage-terminal-yellow-wayfinding.webp"
+    },
+    {
+      "id": "challenger-datamatics",
+      "label": "Datamatics",
+      "verdict": "competitive",
+      "lineage": "Ryoji Ikeda's data-sublime fields",
+      "thesis": "Pure black and white at data density; a machine with a problem inverts its whole row.",
+      "palette": ["#000000", "#FFFFFF"],
+      "materials": ["one monospace face", "hairline rules", "barcode activity strips"],
+      "viewport": "A full-width monospace table with a barcode of run and pause periods per machine; problem rows show in negative.",
+      "case": "Wins identification: developers are at home in dense monochrome data. Loses clarity: one bit of colour gives one level of urgency.",
+      "risk": "Monospace everywhere slows the reading of names and labels, and the barcode needs data that the list call does not return.",
+      "hero": "https://impeccable.style/worlds/cards/ikeda-datamatics-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/ikeda-datamatics.webp"
+    },
+    {
+      "id": "challenger-bitmap-specimen",
+      "label": "Bitmap Specimen",
+      "verdict": "declined",
+      "lineage": "Emigre bitmap type specimens",
+      "thesis": "Coarse pixel letterforms at poster scale over dense columns.",
+      "palette": ["#F2F0E9", "#0B0B0B", "#00D9C0"],
+      "materials": ["bitmap display type", "halftone texture"],
+      "viewport": "Machine counts in towering pixel numerals over a dense table.",
+      "case": "Loses both: pixel display type slows a scan of 25 rows, and the link to developers is only the pixel cliché.",
+      "kept": "One form on a strict ladder of sizes.",
+      "risk": "Poster-scale type spends the space the data needs.",
+      "hero": "https://impeccable.style/worlds/cards/emigre-bitmap-specimen-hero.webp"
+    },
+    {
+      "id": "challenger-grid-specimen",
+      "label": "Grid Specimen",
+      "verdict": "declined",
+      "lineage": "Wim Crouwel gridded type specimens",
+      "thesis": "Everything is built cell by cell on a visible construction grid.",
+      "palette": ["#FFFFFF", "#9DB7E8", "#E4002B", "#111111"],
+      "materials": ["construction-grid hairlines", "grid-built numerals"],
+      "viewport": "The fleet as a matrix of cells on visible blue gridlines.",
+      "case": "Loses both: the grid is honest for a table, but it says nothing about state, and the reference is a designer's, not this user's.",
+      "kept": "The layout grid stays visible as part of the design.",
+      "risk": "Monumental letterforms have no job on a working screen.",
+      "hero": "https://impeccable.style/worlds/cards/crouwel-grid-specimen-hero.webp"
+    },
+    {
+      "id": "challenger-ticket-wallet",
+      "label": "Ticket Wallet",
+      "verdict": "declined",
+      "lineage": "jet-age airline ticket wallets",
+      "thesis": "Each machine is a coupon, and every state stamps itself on it.",
+      "palette": ["#14285A", "#C8102E", "#FAFAF7", "#5B3A8E"],
+      "materials": ["coupon stock", "carbon numerals", "rubber stamps"],
+      "viewport": "A stack of ruled coupons, one per machine, with stamped states.",
+      "case": "Loses both: coupons make cards the page structure, which is worse than rows for 25 machines, and the nostalgia is not this user's.",
+      "kept": "Nothing disappears, it cancels: states stamp themselves on the record.",
+      "risk": "Stamps and stubs become a costume on a table.",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-jet-age-ticket-wallet-hero.webp"
+    },
+    {
+      "id": "challenger-botanical-folio",
+      "label": "Botanical Folio",
+      "verdict": "declined",
+      "lineage": "botanical plates of one plant through its seasons",
+      "thesis": "Every machine is shown through its life stages at one exact scale.",
+      "palette": ["#F3EBD8", "#3E6B3A", "#B8261B", "#5A5A58"],
+      "materials": ["cream plate ground", "sepia hairlines", "engraved italics"],
+      "viewport": "A stage strip per machine, from created to deleted, on one baseline.",
+      "case": "Loses both: a developer does not see sandboxes as plants, and plates cannot carry 25 dense rows.",
+      "kept": "The same exact scale and ground for every plate, so change compares directly.",
+      "risk": "Cream plates and italics are decoration on a working screen.",
+      "hero": "https://impeccable.style/worlds/cards/editorial-sequence-montage-botanical-folio-season-hero.webp"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code" },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "The dark developer console that every cloud product ships, at full craft.",
+    "palette": ["#0A0A0A", "#1F1F23", "#FAFAFA", "#3B82F6"],
+    "materials": ["near-black ground", "grey hairline borders", "status dots"],
+    "viewport": "A sidebar, a table with status dots and one accent colour.",
+    "risk": "Indistinguishable from Vercel, Railway and the official dashboard by design."
+  },
+  "steer": true
+}

@@ -1,0 +1,12 @@
+{
+  "seedKey": "70a67868",
+  "scope": "direction",
+  "mode": "operate",
+  "printedBy": "impeccable concept-seed --scope direction --mode operate",
+  "assignedIndex": 4,
+  "assignedCandidate": "Rounds (hospital observation charts and ward boards)",
+  "choice": "canon",
+  "choiceReason": "The user gave the choice to Claude and named context.dev as the design they like. The roll's standing exit was taken. After two rejected builds the user pinned the direction in words: context.dev's design system (colour structure, format, borders, backgrounds), converted to the instabox brand.",
+  "choiceRecorded": "impeccable concept-seed --kind canon --from 70a67868 --scope direction --mode operate (answered: choice recorded)",
+  "date": "2026-12-21"
+}

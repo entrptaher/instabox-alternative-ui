@@ -1,0 +1,375 @@
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute } from '@tanstack/react-router'
+import { loadSecrets } from '#/instabox/loaders'
+import { Plus } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import {
+  Block,
+  Blocks,
+  Empty,
+  ErrorNote,
+  FilterInput,
+  Loading,
+  Page,
+  PageHeader,
+  Panel,
+  RowActions,
+  Spinner,
+  TABLE,
+  Time,
+  Toolbar,
+  share,
+} from '#/components/kit'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '#/components/ui/alert-dialog'
+import { Button } from '#/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '#/components/ui/dialog'
+import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
+import { Input } from '#/components/ui/input'
+import { Label } from '#/components/ui/label'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '#/components/ui/table'
+import {
+  secretsQuery,
+  useDeleteSecret,
+  usePutSecret,
+} from '#/instabox/account-queries'
+import { errorMessage } from '#/instabox/client'
+import { useDashboard } from '#/lib/dashboard'
+import { cn } from '#/lib/utils'
+import type { FormEvent, MouseEvent } from 'react'
+import type { Secret } from '#/instabox/account-queries'
+import type { Org } from '#/instabox/client'
+
+export const Route = createFileRoute('/_app/secrets')({
+  loader: loadSecrets,
+  head: () => ({ meta: [{ title: 'Secrets · instabox' }] }),
+  component: SecretsPage,
+})
+
+function SecretsPage() {
+  const { org } = useDashboard()
+  const secrets = useQuery(secretsQuery(org.id))
+  const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState<Secret | null>(null)
+  const [query, setQuery] = useState('')
+
+  const q = query.trim().toLowerCase()
+  const shown = secrets.data?.filter((s) => s.name.toLowerCase().includes(q))
+
+  return (
+    <Page>
+      <PageHeader title="Secrets">
+        <Button onClick={() => setCreating(true)}>
+          <Plus aria-hidden />
+          New secret
+        </Button>
+      </PageHeader>
+      <Toolbar>
+        <FilterInput
+          aria-label="Filter secrets"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </Toolbar>
+      <Blocks>
+        <Block>
+          <Panel>
+            {secrets.isPending ? (
+              <Loading />
+            ) : secrets.isError ? (
+              <ErrorNote error={secrets.error} onRetry={() => secrets.refetch()} />
+            ) : secrets.data.length === 0 ? (
+              <Empty title="No secrets">
+                A secret's value goes only to the hosts you name, never onto a
+                machine's disk.
+              </Empty>
+            ) : !shown || shown.length === 0 ? (
+              <Empty title="No secret matches">
+                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
+                  Clear filter
+                </Button>
+              </Empty>
+            ) : (
+              <Table className={TABLE.fixed}>
+                <TableHeader>
+                  <TableRow className={TABLE.headRow}>
+                    <TableHead className={TABLE.head} style={share(100)}>
+                      Name
+                    </TableHead>
+                    <TableHead className={TABLE.head} style={share(110)}>
+                      Delivered to
+                    </TableHead>
+                    <TableHead
+                      className={cn(TABLE.head, 'hidden md:table-cell')}
+                      style={share(45)}
+                    >
+                      Updated
+                    </TableHead>
+                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((s) => (
+                    <TableRow key={s.id} className={TABLE.row}>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'font-mono font-medium')}
+                      >
+                        <span title={s.name}>{s.name}</span>
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}
+                      >
+                        <span title={deliveredTo(s)}>{deliveredTo(s)}</span>
+                      </TableCell>
+                      <TableCell
+                        className={cn(
+                          TABLE.cell,
+                          TABLE.clip,
+                          'hidden text-muted-foreground md:table-cell',
+                        )}
+                      >
+                        <Time iso={s.updatedAt} />
+                      </TableCell>
+                      <TableCell className={TABLE.cell}>
+                        <RowActions name={s.name}>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setDeleting(s)}
+                          >
+                            Delete…
+                          </DropdownMenuItem>
+                        </RowActions>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Panel>
+        </Block>
+      </Blocks>
+
+      <CreateSecretDialog
+        org={org}
+        open={creating}
+        onOpenChange={setCreating}
+      />
+      <DeleteSecretDialog
+        org={org}
+        secret={deleting}
+        onClose={() => setDeleting(null)}
+      />
+    </Page>
+  )
+}
+
+// An env secret is the machine's environment variable; a proxy secret is
+// added to HTTPS requests to its hosts, `*` being every public host.
+function deliveredTo(s: Secret) {
+  if (s.delivery === 'env') return 'Environment'
+  if (s.hosts.includes('*')) return 'Any host'
+  return s.hosts.join(', ')
+}
+
+function CreateSecretDialog({
+  org,
+  open,
+  onOpenChange,
+}: {
+  org: Org
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>New secret</DialogTitle>
+        </DialogHeader>
+        {/* The form unmounts when the dialog closes, so the value goes with it. */}
+        <CreateSecretForm org={org} onDone={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CreateSecretForm({ org, onDone }: { org: Org; onDone: () => void }) {
+  const put = usePutSecret()
+  const [name, setName] = useState('')
+  const [value, setValue] = useState('')
+  const [hosts, setHosts] = useState('')
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!name) return
+    const list = hosts
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean)
+    put.mutate(
+      {
+        orgId: org.id,
+        name,
+        body: {
+          delivery: 'proxy',
+          // Proxy delivery needs hosts; `*` is every public HTTPS host.
+          hosts: list.length > 0 ? list : ['*'],
+          value,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast(`Saved ${name}`)
+          onDone()
+        },
+        onError: (error) =>
+          toast.error(`Could not save ${name}`, {
+            description: errorMessage(error),
+          }),
+      },
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <div className="grid gap-2">
+        <Label htmlFor="secret-name">Name</Label>
+        <Input
+          id="secret-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          autoFocus
+          pattern="[A-Za-z_][A-Za-z0-9_]{0,127}"
+          placeholder="OPENAI_API_KEY"
+          autoComplete="off"
+          spellCheck={false}
+          className="font-mono"
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="secret-value">Value</Label>
+        <Input
+          id="secret-value"
+          type="password"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          className="font-mono"
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="secret-hosts">Hosts</Label>
+        <Input
+          id="secret-hosts"
+          value={hosts}
+          onChange={(e) => setHosts(e.target.value)}
+          placeholder="api.example.com"
+          aria-describedby="secret-hosts-help"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {/* An empty field sends the secret to every host: say so. */}
+        <p id="secret-hosts-help" className="text-xs text-muted-foreground">
+          Separate with commas. Empty: every HTTPS host.
+        </p>
+      </div>
+      <DialogFooter className="pt-2">
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={!name || put.isPending}
+          aria-busy={put.isPending}
+        >
+          {put.isPending && <Spinner />}
+          Save secret
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function DeleteSecretDialog({
+  org,
+  secret,
+  onClose,
+}: {
+  org: Org
+  secret: Secret | null
+  onClose: () => void
+}) {
+  const remove = useDeleteSecret()
+  // The last secret stays on screen while the dialog fades out.
+  const [shown, setShown] = useState<Secret | null>(null)
+  if (secret && secret !== shown) setShown(secret)
+
+  const confirm = async (e: MouseEvent) => {
+    // The dialog stays open until the API has answered.
+    e.preventDefault()
+    if (!shown) return
+    try {
+      await remove.mutateAsync({ orgId: org.id, name: shown.name })
+      toast(`Deleted ${shown.name}`)
+    } catch (error) {
+      toast.error(`Could not delete ${shown.name}`, {
+        description: errorMessage(error),
+      })
+    }
+    onClose()
+  }
+
+  return (
+    <AlertDialog
+      open={!!secret}
+      onOpenChange={(next) => !next && !remove.isPending && onClose()}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="wrap-anywhere">
+            Delete {shown?.name}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>Machines stop receiving it.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={remove.isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={remove.isPending}
+            aria-busy={remove.isPending}
+            onClick={confirm}
+          >
+            {remove.isPending && <Spinner />}
+            Delete secret
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

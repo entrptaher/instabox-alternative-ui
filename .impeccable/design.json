@@ -1,0 +1,534 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-21T11:50:34.190Z",
+  "title": "Design System: instabox-alternative-ui",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Frame Black",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Window Graphite",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Window Graphite (card)",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "popover": {
+        "role": "neutral",
+        "displayName": "Raised Graphite",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "accent": {
+        "role": "neutral",
+        "displayName": "Raised Graphite (hover)",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "accent-strong": {
+        "role": "neutral",
+        "displayName": "Pressed Graphite",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Rule Grey",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "line-subtle": {
+        "role": "neutral",
+        "displayName": "Faint Rule",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ],
+        "canonical": "#ffffff12"
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ],
+        "canonical": "#ffffff26"
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Muted Grey",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "subtle-foreground": {
+        "role": "neutral",
+        "displayName": "Subtle Grey",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "primary": {
+        "role": "neutral",
+        "displayName": "Paper White (main-action pill)",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "Frame Black (pill text)",
+        "tonalRamp": [
+          "#0c0c0d",
+          "#151517",
+          "#1c1c1e",
+          "#212124",
+          "#2a2a2d",
+          "#3a3a3e",
+          "#929299",
+          "#f4f4f5"
+        ]
+      },
+      "brand": {
+        "role": "primary",
+        "displayName": "instabox Mint",
+        "tonalRamp": [
+          "oklch(25% 0.05 160)",
+          "oklch(35% 0.08 160)",
+          "oklch(45% 0.11 160)",
+          "oklch(55% 0.13 160)",
+          "oklch(65% 0.15 160)",
+          "oklch(76.5% 0.16 160)",
+          "oklch(86% 0.11 160)",
+          "oklch(95% 0.04 160)"
+        ],
+        "canonical": "#3ecf8e"
+      },
+      "urgent": {
+        "role": "tertiary",
+        "displayName": "Soft Red",
+        "tonalRamp": [
+          "oklch(22% 0.03 18)",
+          "oklch(32% 0.07 18)",
+          "oklch(42% 0.1 20)",
+          "oklch(52% 0.14 22)",
+          "oklch(62% 0.16 22)",
+          "oklch(71% 0.166 22)",
+          "oklch(82% 0.1 20)",
+          "oklch(94% 0.03 18)"
+        ]
+      },
+      "destructive-text": {
+        "role": "tertiary",
+        "displayName": "Soft Red (destructive text)",
+        "tonalRamp": [
+          "oklch(22% 0.03 18)",
+          "oklch(32% 0.07 18)",
+          "oklch(42% 0.1 20)",
+          "oklch(52% 0.14 22)",
+          "oklch(62% 0.16 22)",
+          "oklch(71% 0.166 22)",
+          "oklch(82% 0.1 20)",
+          "oklch(94% 0.03 18)"
+        ]
+      },
+      "destructive-soft": {
+        "role": "tertiary",
+        "displayName": "Red Well",
+        "tonalRamp": [
+          "oklch(22% 0.03 18)",
+          "oklch(32% 0.07 18)",
+          "oklch(42% 0.1 20)",
+          "oklch(52% 0.14 22)",
+          "oklch(62% 0.16 22)",
+          "oklch(71% 0.166 22)",
+          "oklch(82% 0.1 20)",
+          "oklch(94% 0.03 18)"
+        ]
+      },
+      "destructive-line": {
+        "role": "tertiary",
+        "displayName": "Red Line",
+        "tonalRamp": [
+          "oklch(22% 0.03 18)",
+          "oklch(32% 0.07 18)",
+          "oklch(42% 0.1 20)",
+          "oklch(52% 0.14 22)",
+          "oklch(62% 0.16 22)",
+          "oklch(71% 0.166 22)",
+          "oklch(82% 0.1 20)",
+          "oklch(94% 0.03 18)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The page title and the page's one key figure. One for each page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The machine name in the workspace header; every dialog and sheet title."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All UI text and data, 13px on 20px. Inputs go to 16px below 768px."
+      },
+      "body-strong": {
+        "displayName": "Body Strong",
+        "purpose": "Buttons, a machine name in a table, the current list item, the active nav item."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table headers, section titles, group rows, tooltips, the terminal bar, counts."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "IDs, template references, SSH commands, files, logs and the terminal."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 0 0 1px var(--hairline), 0 1px 1px #0000000d, 0 2px 4px #0000000f, 0 4px 14px -4px #0000001a",
+        "purpose": "Every panel, and the app window on the frame. The hairline ring is the edge; no border."
+      },
+      {
+        "name": "raised",
+        "value": "0 0 0 1px var(--hairline), 0 4px 12px -2px #00000066, 0 12px 32px -8px #00000080",
+        "purpose": "Menus, selects, popovers, tooltips, dialogs and the command menu."
+      },
+      {
+        "name": "scrim",
+        "value": "rgb(0 0 0 / 0.6)",
+        "purpose": "The overlay behind a dialog or alert dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "transition: color, background-color 150ms",
+        "purpose": "Hover and active fills of buttons, rows and items. Colour only."
+      },
+      {
+        "name": "overlay-enter",
+        "value": "fade-in + zoom-in-95, 200ms (dialogs); fade + zoom 95 + 8px slide (menus, tooltips)",
+        "purpose": "Menus, tooltips and dialogs appearing."
+      },
+      {
+        "name": "changing-dot",
+        "value": "animate-pulse",
+        "purpose": "The state dot while an action on the machine is under way."
+      },
+      {
+        "name": "tooltip-delay",
+        "value": "200ms",
+        "purpose": "Delay before any tooltip opens."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation and transition 0.01ms; spinners keep turning at 1s",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Main-action pill",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The white pill: the one main action of a view, such as New machine, or Start in the workspace header.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>New machine</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; padding: 0 16px 0 12px; border: none; background: var(--primary); color: var(--primary-foreground); } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary) 90%, transparent); } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Outline pill",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Every secondary action: Pause, Stop, Clear filters, Try again, bulk actions.",
+      "html": "<button class=\"ds-btn-outline\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/></svg>Pause</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; padding: 0 16px 0 12px; border: 1px solid var(--input); background: transparent; color: var(--foreground); } .ds-btn-outline:hover { background: var(--accent); color: var(--accent-foreground); } .ds-btn-outline:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost icon button",
+      "kind": "button",
+      "refersTo": "button-ghost-icon",
+      "description": "An icon-only row action (the first action, More); it always has an aria-label and a tooltip.",
+      "html": "<button class=\"ds-btn-icon\" aria-label=\"More for storefront-pr-482\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/></svg></button>",
+      "css": ".ds-btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; border-radius: 9999px; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-btn-icon:hover { background: var(--accent); color: var(--foreground); } .ds-btn-icon:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+    },
+    {
+      "name": "Destructive confirm",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Only the confirm button of a destructive dialog; it names the verb and the object.",
+      "html": "<button class=\"ds-btn-destructive\">Delete machine</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; border: 1px solid var(--destructive-line); background: var(--destructive-soft); color: var(--destructive-text); } .ds-btn-destructive:hover { background: color-mix(in srgb, var(--destructive-soft) 80%, transparent); } .ds-btn-destructive:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A darker well with a search icon; the same on every list page.",
+      "html": "<label class=\"ds-filter\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-input\" type=\"search\" placeholder=\"Filter\" aria-label=\"Filter machines\"></label>",
+      "css": ".ds-filter { position: relative; display: block; width: 256px; } .ds-filter svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; } .ds-input { width: 100%; height: 32px; padding: 4px 12px 4px 36px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); color: var(--foreground); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; caret-color: var(--brand); transition: border-color 150ms; } .ds-input::placeholder { color: var(--subtle-foreground); } .ds-input:focus { outline: none; } .ds-input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; } .ds-input[aria-invalid=\"true\"] { border-color: var(--destructive-line); }"
+    },
+    {
+      "name": "State filter",
+      "kind": "chip",
+      "refersTo": "toggle-on",
+      "description": "A segmented pill control; one item is always chosen; counts follow labels in subtle figures.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"State\"><button class=\"ds-seg-item\" aria-checked=\"true\" role=\"radio\">All <span>24</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Running <span>3</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Paused <span>15</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Problems <span>8</span></button></div>",
+      "css": ".ds-seg { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 2px; border: 1px solid var(--input); border-radius: 9999px; } .ds-seg-item { display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border: none; border-radius: 9999px; background: transparent; color: var(--muted-foreground); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 450; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-seg-item span { font-size: 12px; font-weight: 400; color: var(--subtle-foreground); font-variant-numeric: tabular-nums; } .ds-seg-item:hover { background: var(--accent); color: var(--foreground); } .ds-seg-item[aria-checked=\"true\"] { background: var(--accent-strong); color: var(--foreground); } .ds-seg-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+    },
+    {
+      "name": "Machines panel",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The signature: a card with a hairline ring and soft shadow holding one-line rows; each fact has its own column; numbers right-aligned.",
+      "html": "<div class=\"ds-panel\"><table class=\"ds-table\"><thead><tr><th>Name</th><th>State</th><th>Problem</th><th class=\"ds-num\">Memory</th><th class=\"ds-num\">Cost</th><th>Updated</th></tr></thead><tbody><tr><td class=\"ds-name\">storefront-pr-482</td><td><span class=\"ds-dot ds-dot-running\"></span>Running</td><td class=\"ds-problem\">2 OOM kills, last 6h ago <span>+1</span></td><td class=\"ds-num\">16 GB</td><td class=\"ds-num\">$11.57</td><td class=\"ds-muted\">20m ago</td></tr><tr><td class=\"ds-name\">docs-build</td><td><span class=\"ds-dot ds-dot-paused\"></span>Paused</td><td></td><td class=\"ds-num\">4 GB</td><td class=\"ds-num\">$0.88</td><td class=\"ds-muted\">1d ago</td></tr><tr><td class=\"ds-name\">infra-sandbox</td><td><span class=\"ds-dot ds-dot-stopped\"></span>Stopped</td><td></td><td class=\"ds-num\">8 GB</td><td class=\"ds-num\">$0.44</td><td class=\"ds-muted\">12d ago</td></tr><tr><td class=\"ds-name\">data-backfill</td><td><span class=\"ds-dot ds-dot-error\"></span>Error</td><td class=\"ds-problem\">Error: host_oom</td><td class=\"ds-num\">16 GB</td><td class=\"ds-num\">$10.92</td><td class=\"ds-muted\">5h ago</td></tr></tbody></table></div>",
+      "css": ".ds-panel { overflow: hidden; border-radius: var(--radius); background: var(--card); box-shadow: var(--card-shadow); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; color: var(--foreground); } .ds-table { width: 100%; border-collapse: collapse; } .ds-table th { height: 36px; padding: 0 12px; text-align: left; font-size: 12px; font-weight: 450; color: var(--muted-foreground); border-bottom: 1px solid var(--border); } .ds-table td { height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line-subtle); white-space: nowrap; } .ds-table th:first-child, .ds-table td:first-child { padding-left: 16px; } .ds-table th:last-child, .ds-table td:last-child { padding-right: 16px; } .ds-table tbody tr:last-child td { border-bottom: none; } .ds-table tbody tr { cursor: pointer; transition: background-color 150ms; } .ds-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 60%, transparent); } .ds-name { font-weight: 450; } .ds-num { text-align: right !important; font-variant-numeric: tabular-nums; } .ds-muted { color: var(--muted-foreground); } .ds-problem span { color: var(--subtle-foreground); } .ds-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 9999px; vertical-align: 0; box-sizing: border-box; } .ds-dot-running { background: var(--brand); } .ds-dot-paused { background: var(--subtle-foreground); } .ds-dot-stopped { border: 1px solid var(--subtle-foreground); } .ds-dot-error { background: var(--urgent); }"
+    },
+    {
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "menu",
+      "description": "Row menu and select content: raised colour, 10px corners, raised shadow; a destructive item last, in red, ending in an ellipsis.",
+      "html": "<div class=\"ds-menu\" role=\"menu\"><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Resume</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Copy SSH command</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Copy ID</div><div class=\"ds-menu-sep\"></div><div class=\"ds-menu-item ds-menu-danger\" role=\"menuitem\" tabindex=\"0\">Delete…</div></div>",
+      "css": ".ds-menu { min-width: 176px; padding: 4px; border-radius: var(--radius-window); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--card-shadow-raised); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; } .ds-menu-item { padding: 6px 8px; border-radius: 6px; cursor: default; } .ds-menu-item:hover, .ds-menu-item:focus { outline: none; background: var(--accent-strong); } .ds-menu-danger { color: var(--destructive-text); } .ds-menu-sep { height: 1px; margin: 4px -4px; background: var(--border); }"
+    },
+    {
+      "name": "Rail",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "The 48px icon rail on the frame; the active item has the raised fill; every item has a tooltip.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Main\"><a class=\"ds-rail-item\" href=\"#\" aria-label=\"Search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></a><a class=\"ds-rail-item\" href=\"#\" aria-current=\"page\" aria-label=\"Machines\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/></svg></a><a class=\"ds-rail-item\" href=\"#\" aria-label=\"Snapshots\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/></svg></a></nav>",
+      "css": ".ds-rail { display: flex; flex-direction: column; gap: 4px; width: 48px; padding: 8px; box-sizing: border-box; background: var(--sidebar); } .ds-rail-item { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 6px; color: var(--sidebar-foreground); transition: background-color 150ms, color 150ms; } .ds-rail-item:hover { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); } .ds-rail-item[aria-current=\"page\"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); } .ds-rail-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lit Window",
+    "overview": "The dashboard is one rounded window that sits on a near-black frame. The frame holds only the 48px icon rail. All content is in the window, and inside the window the content sits in cards that a hairline ring and a soft shadow separate from the window, not a border. The structure is context.dev's dashboard system. The colour is the instabox brand: black, white, greys and one mint green. There is one theme, dark, because the user reads the dashboard in short looks beside a dark editor.\n\nThe density is that of an operator's console. The base text is 13px on a 20px line, a table row is 40px, and a machine is always one line. Data comes through structure: a datum gets a column, a group or a field, never a chip, a caption or a second line. Colour does one job each: green says \"running\", \"link\", \"focus\" or \"checked\"; red says \"error\" or \"this destroys\". All other state is a dot shape, a grey step or a word.\n\nThe layout is the product's own. The Machines table has a column for each fact (state, problem, template, vCPU, memory, disk, cost, updated). An open machine is a workspace: the machine list stays at the left, tabs are across the top, and a terminal is docked under the tabs. The user rejected two earlier builds: an expressive one with \"too much text and color variation\", and one that copied the official dashboard's layout.",
+    "keyCharacteristics": [
+      "Three layers: frame, window, card. Depth comes from a hairline ring and a soft shadow.",
+      "Pills for buttons and segmented controls; 8px wells for fields; 10px menus; 12px window and dialogs.",
+      "Rethink Sans at two weights only, 400 and 450. Titles are light and tightly tracked.",
+      "One brand colour, the instabox green, and red only for failure and destruction.",
+      "One line for each row; numbers right-aligned in tabular figures.",
+      "The words are part of the system: one word for one meaning, sentence case, short formats."
+    ],
+    "rules": [
+      {
+        "name": "The One Green Rule",
+        "body": "Green means running, link, focus or checked. It never decorates, never fills a button, and never marks success in prose.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Loss Rule",
+        "body": "Red appears only for a machine in the error state and for an action that destroys. A problem that is not an error is told by its words and by text weight (foreground for severity 2 and 3, muted for severity 1), not by colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Grey Steps Rule",
+        "body": "Hierarchy in text uses three greys: foreground, muted, subtle. Do not add a fourth.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Weights Rule",
+        "body": "Use 400 and 450 only. There is no semibold, no bold and no uppercase label anywhere in the build.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every number that can stand above another number (cost, size, vCPU, count) uses tabular figures and, in a table or a numeric field, aligns right.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ring Not Border Rule",
+        "body": "A container's edge is the hairline ring in its shadow, never a CSS border. Borders are for lines inside a container: under a header, between rows, between the list and the pane.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put every new datum in a column, a group or a field row.",
+      "Do build every page from the kit: Page, PageHeader with at most one Figure, Toolbar with the main action in ToolbarEnd, one Panel, SectionTitle over further panels.",
+      "Do use the white pill for the one main action of a view and outline pills for the rest.",
+      "Do separate a card from the window with the Card shadow (hairline ring plus soft shadow).",
+      "Do keep text at 13px on 20px, labels at 12px, titles at 18px and 24px with negative tracking, and weights at 400 and 450.",
+      "Do right-align numbers in tabular figures.",
+      "Do give every icon-only button an aria-label and a tooltip with the same words.",
+      "Do keep a destructive action behind a confirmation whose filled red button names the verb and the object.",
+      "Do use the words and formats above exactly: Paused, Resume, Delete/Revoke/Unpublish, \"1d ago\", \"After 5 min idle\"."
+    ],
+    "donts": [
+      "Don't add a chip, a badge, a caption or a second line to a row or a field to carry data.",
+      "Don't use green for anything but running, link, focus and checked, or red for anything but error and destruction.",
+      "Don't draw a CSS border around a card, a menu or a dialog; the hairline ring is the edge.",
+      "Don't use a square or 6px button; buttons are pills.",
+      "Don't use semibold, bold or uppercase text.",
+      "Don't add a light theme; the build fixes <html class=\"dark\">.",
+      "Don't add motion for show. Menus and dialogs fade and zoom from 95%; a changing machine's dot pulses; a spinner turns, also under reduced motion. Nothing else moves.",
+      "Don't write \"sandbox\", \"org\", \"suspended\", \"yesterday\" or a long date in a cell.",
+      "Don't take context.dev's own marks (dot patterns, pixel font) or the InstaBox striped cube logo."
+    ]
+  }
+}

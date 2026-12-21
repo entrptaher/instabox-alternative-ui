@@ -2,4 +2,83 @@
 
 # instabox-alternative-ui
 
-Created in [T3 Code](https://t3.codes).
+An alternative dashboard for [instabox](https://instabox.sh). It runs on your computer and forwards every request to the official instabox API, so nothing of the service is reimplemented.
+
+![The Machines page](assets/screenshot-machines.png)
+
+The screenshots show invented data.
+
+## Run it
+
+1. Sign in with the instabox CLI: `instabox login`
+2. Install the dependencies: `pnpm install`
+3. Start the app: `pnpm dev`
+4. Open `http://localhost:3000`
+
+The dashboard uses the sign-in of the instabox CLI. It reads `~/.config/instabox/credentials.json` and never writes it. When the access token is about to expire, the server runs `instabox whoami`, and the CLI renews the token. To use another account, run `instabox login` again; the page continues by itself.
+
+Environment variables, all optional:
+
+| Variable | Meaning |
+| - | - |
+| `INSTABOX_API_KEY` | An API key (`ibk_...`) to use in place of the CLI sign-in. A key cannot use every route. |
+| `INSTABOX_API_URL` | The API to forward to. Default: `https://api.instabox.sh`. |
+| `INSTABOX_CLI` | The command of the instabox CLI. Default: `instabox`. |
+| `INSTABOX_UI_ALLOWED_HOSTS` | More host names the server answers on, comma separated. Default: `localhost` only. |
+
+## What is in it
+
+### Machines
+
+One line for each machine, with a column for each fact: state, problem, template, vCPU, memory, disk, cost of the month, last update.
+
+- The **Problem** column shows what the API knows is wrong: out-of-memory kills, an error, a start lock, a planned deletion, auto-pause that is off.
+- Filter by text, by state, or to the machines that have a problem. Sort by a column. Group by a label; each group shows the sum of its cost.
+- Start, resume, pause, stop and delete one machine or the selected machines. A delete asks first.
+
+![The Machines page, grouped by a label](assets/screenshot-machines-grouped.png)
+
+### One machine
+
+A machine opens as a workspace. The machine list stays at the left, with the same filter, order and groups as the table. The terminal stays docked under the tabs; drag its edge to change its height.
+
+| Tab | Content |
+| - | - |
+| Details | The problems first, then the specification, the cost, the SSH command and the labels. |
+| Metrics | CPU, memory, network and disk I/O for the last hour or the last 24 hours. |
+| Ports | The published ports, with their URLs and access. Publish and unpublish. |
+| Files | A file browser for a running machine. |
+| Logs | The operations on the machine and its console. |
+| Settings | Name, auto-pause, delete. |
+
+![A machine: the list, its details and the terminal](assets/screenshot-machine.png)
+
+![A machine: metrics](assets/screenshot-machine-metrics.png)
+
+### The account
+
+- **Snapshots** and templates. Create a machine from either.
+- **Usage**: the cost of the month by part, the limits, and the cost of each machine, deleted machines included.
+- **API keys**, **Secrets**, **Members**.
+- A command menu: Cmd+K.
+
+![Usage](assets/screenshot-usage.png)
+
+Not built: the desktop (VNC) view of a machine, webhooks, CI jobs, billing and workspace settings. The sidebar links to the official dashboard for these.
+
+## How it works
+
+- `src/server/proxy.server.ts`: `/api/instabox/v1/...` is the instabox API's `/v1/...` with the sign-in attached. The browser never sees the token. The proxy refuses requests from other sites and from other local pages.
+- `src/server/ws-bridge.ts`: the same for the terminal's WebSocket. It never wakes a paused machine. It runs with `pnpm dev` and `pnpm preview`.
+- `src/server/credentials.server.ts`: reads the CLI's sign-in and asks the CLI to renew it.
+- `src/instabox/schema.d.ts`: the API's types, generated from its OpenAPI document. Run `pnpm gen:api` to update them.
+- `src/components/kit.tsx`: the few parts that every page is made of. `src/styles.css` holds the design tokens. `DESIGN.md` records the design rules; `PRODUCT.md` records the product.
+
+## Scripts
+
+| Command | What it does |
+| - | - |
+| `pnpm dev` | Starts the app on port 3000. |
+| `pnpm build` | Makes a production build. |
+| `pnpm typecheck` | Checks the types. |
+| `pnpm gen:api` | Generates the API types again. |

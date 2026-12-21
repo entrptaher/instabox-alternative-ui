@@ -1,0 +1,206 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/rethink-sans";
+
+@custom-variant dark (&:is(.dark *));
+
+/* One theme: dark. The dashboard is read in short looks beside a dark editor,
+   and instabox itself is black and white. `<html class="dark">` is fixed. */
+:root {
+  color-scheme: dark;
+  /* Corners: 8px cards, 10px menus and popovers, 12px the app window and dialogs.
+     Buttons are pills; fields are 8px. */
+  --radius: 0.5rem;
+  --radius-window: 0.625rem;
+  --radius-shell: 0.75rem;
+
+  /* Density (`data-density` on <html>). Every kind of row (a table row, a
+     label and value row) has the row height, so blocks side by side keep one
+     rhythm; a head, foot or group row has the head height. */
+  --row-h: 2.75rem;
+  --head-h: 2.25rem;
+
+  /* Three layers: the frame (behind everything) < the canvas (the app window) <
+     the surface (cards). A card differs from the canvas by its hairline ring. */
+  --background: #0c0c0d;
+  --canvas: #151517;
+  --card: #151517;
+  --card-foreground: #f4f4f5;
+  --popover: #1c1c1e;
+  --popover-foreground: #f4f4f5;
+  --foreground: #f4f4f5;
+  --muted-foreground: #b8b8bd;
+  --subtle-foreground: #929299;
+
+  --border: #2a2a2d;
+  --line-subtle: #212124;
+  --line-strong: #3a3a3e;
+  --hairline: #ffffff12;
+  --input: #ffffff26;
+
+  --muted: #1c1c1e;
+  --secondary: #1c1c1e;
+  --accent: #1c1c1e;
+  --accent-strong: #2a2a2d;
+  --accent-foreground: #f4f4f5;
+  --secondary-foreground: #f4f4f5;
+  --primary: #f4f4f5;
+  --primary-foreground: #0c0c0d;
+
+  /* The instabox green: links, focus, a checked control, the selection, and a
+     running machine. Red is for failure and for an action that destroys. */
+  --brand: #3ecf8e;
+  --select: #3ecf8e;
+  --ring: #3ecf8e;
+  --clear: #3ecf8e;
+  --watch: #fbbf24;
+  --urgent: #f87171;
+  --destructive: #f87171;
+  --destructive-text: #f87171;
+  --destructive-soft: #2d1b1d;
+  --destructive-line: #70343b;
+
+  --card-shadow: 0 0 0 1px var(--hairline), 0 1px 1px #0000000d, 0 2px 4px #0000000f, 0 4px 14px -4px #0000001a;
+  --card-shadow-raised: 0 0 0 1px var(--hairline), 0 4px 12px -2px #00000066, 0 12px 32px -8px #00000080;
+
+  /* The rail sits on the frame. */
+  --sidebar: #0c0c0d;
+  --sidebar-foreground: #b8b8bd;
+  --sidebar-primary: #f4f4f5;
+  --sidebar-primary-foreground: #0c0c0d;
+  --sidebar-accent: #1c1c1e;
+  --sidebar-accent-foreground: #f4f4f5;
+  --sidebar-border: transparent;
+  --sidebar-ring: #3ecf8e;
+}
+
+:root[data-density="compact"] {
+  --row-h: 2.25rem;
+  --head-h: 2rem;
+}
+
+@theme inline {
+  --font-sans: "Rethink Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-weight-medium: 450;
+
+  /* One size for UI and data: 13px on a 20px line. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-window: var(--radius-window);
+  --radius-shell: var(--radius-shell);
+
+  --shadow-card: var(--card-shadow);
+  --shadow-raised: var(--card-shadow-raised);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-canvas: var(--canvas);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-text: var(--destructive-text);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-line: var(--destructive-line);
+  --color-border: var(--border);
+  --color-line-subtle: var(--line-subtle);
+  --color-line-strong: var(--line-strong);
+  --color-hairline: var(--hairline);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-select: var(--select);
+  --color-clear: var(--clear);
+  --color-watch: var(--watch);
+  --color-urgent: var(--urgent);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  /* One focus style for every focusable thing: a green outline, no glow. */
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    caret-color: var(--brand);
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 30%, transparent);
+    color: var(--foreground);
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* A spinner says that something is still under way; it keeps turning. */
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
