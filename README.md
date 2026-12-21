@@ -51,9 +51,9 @@ A machine opens as a workspace. The machine list stays at the left, with the sam
 | Logs | The operations on the machine and its console. |
 | Settings | Name, auto-pause, delete. |
 
-![A machine: the list, its details and the terminal](assets/screenshot-machine.png)
+![A machine: the list, its overview and the terminal](assets/screenshot-machine.png)
 
-![A machine: metrics](assets/screenshot-machine-metrics.png)
+![Create a machine](assets/screenshot-new-machine.png)
 
 ### The account
 
