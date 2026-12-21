@@ -1,36 +1,38 @@
-// New machine (page type 4, made of tiles): the system in the toolbar; the
-// size as cards with their price; the template or snapshot, searchable; the
-// name, how many, and the outbound network; the advanced settings; and a
-// review that follows every choice, with the price while it runs and a month
-// at the chosen auto-pause. After the create the review follows the
-// operation's steps, and the new machine opens when it is ready.
+// New machine: a flow of four steps (`Steps`) beside the price. The system and
+// what it starts from; the size; the name; the options. Every step has a good
+// value, so the machine can be created from any of them: a closed step is one
+// line with its choice, and the price follows each change. After the create,
+// the steps of the operation take the flow's place, and the machine opens when
+// it is ready.
 import { useQuery, useQueries } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Check, Minus, Plus, Rocket, X } from 'lucide-react'
+import { Minus, Plus, X } from 'lucide-react'
 import { RadioGroup } from 'radix-ui'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type * as React from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
+  CARD,
+  Card,
   Empty,
   ErrorNote,
   Field,
   Fields,
   FilterInput,
   Hint,
-  Kbd,
   Page,
   PageHeader,
   SettingRow,
   SettingRows,
+  Skeleton,
   SkeletonFields,
   SkeletonRows,
   Spinner,
   Time,
-  Toolbar,
-  ToolbarEnd,
 } from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
+import { Step, StepMark, Steps, useStep } from '#/components/steps'
 import { Button } from '#/components/ui/button'
 import { Checkbox } from '#/components/ui/checkbox'
 import { Input } from '#/components/ui/input'
@@ -69,13 +71,18 @@ import { cn } from '#/lib/utils'
 import type { CreateResult, Rates } from '#/instabox/create-queries'
 import type { Machine, MachineSpec, Org, Schemas, Template } from '#/instabox/client'
 import type { Snapshot } from '#/instabox/snapshot-usage-queries'
+import type { StepState } from '#/components/steps'
 import type { System } from '#/lib/systems'
-import type { TileSpec } from '#/components/tiles'
+
+const STEP_IDS = ['system', 'size', 'name', 'options'] as const
+type StepId = (typeof STEP_IDS)[number]
 
 interface NewMachineSearch {
   template?: string
   snapshot?: string
   system?: System
+  /** The open step: the browser's Back goes one step back. */
+  step?: StepId
 }
 
 export const Route = createFileRoute('/_app/machines/new')({
@@ -83,23 +90,12 @@ export const Route = createFileRoute('/_app/machines/new')({
     template: typeof search.template === 'string' && search.template ? search.template : undefined,
     snapshot: typeof search.snapshot === 'string' && search.snapshot ? search.snapshot : undefined,
     system: SYSTEMS.includes(search.system as System) ? (search.system as System) : undefined,
+    step: STEP_IDS.includes(search.step as StepId) ? (search.step as StepId) : undefined,
   }),
   loader: loadNewMachine,
   head: () => ({ meta: [{ title: 'New machine · instabox' }] }),
   component: NewMachinePage,
 })
-
-// Three columns on a wide frame, read from the left to the right as the
-// decisions come: the size, the name and network, the labels and secrets;
-// the template or snapshot; the review, then how it pauses and its disk.
-const TILES = [
-  { id: 'size', title: 'Size', size: 'fit', span: 4 },
-  { id: 'machine', title: 'Name and network', size: 'fit', span: 4 },
-  { id: 'extras', title: 'Labels and secrets', size: 'fit', span: 4 },
-  { id: 'source', title: 'Template or snapshot', size: 'fit', column: 1, span: 4, grow: true },
-  { id: 'review', title: 'Review', size: 'fit', column: 2, span: 4 },
-  { id: 'advanced', title: 'Pause, runtime and disk', size: 'fit', column: 2, span: 4 },
-] as const satisfies ReadonlyArray<TileSpec>
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 const LABEL_KEY = /^[A-Za-z0-9_.-]{1,64}$/
@@ -146,7 +142,14 @@ function NewMachinePage() {
   const search = Route.useSearch()
   const navigate = useNavigate()
   const mask = usePref('mask')
-  const tiles = useTiles('newmachine', TILES)
+  // A link that names a template or a snapshot has made the first decision.
+  const step = search.step ?? (search.template || search.snapshot ? 'size' : 'system')
+  const setStep = (id: string) =>
+    navigate({
+      to: '/machines/new',
+      search: (prev) => ({ ...prev, step: id as StepId }),
+      resetScroll: false,
+    })
 
   const detail = useQuery(orgQuery(listed.id))
   const org: Org = detail.data ?? listed
@@ -215,7 +218,8 @@ function NewMachinePage() {
     [system, org, chosenTemplate, chosenSnapshot],
   )
   const [chosenSize, setChosenSize] = useState<string | null>(null)
-  const size = sizes.find((s) => s.key === chosenSize) ?? sizes[0]
+  const size =
+    sizes.find((s) => s.key === chosenSize) ?? sizes.find((s) => s.isDefault) ?? sizes[0]
   const [gpuCount, setGpuCount] = useState(1)
   const counts = size?.gpu?.counts ?? [1]
   const gpus = counts.includes(gpuCount) ? gpuCount : counts[0]
@@ -244,7 +248,7 @@ function NewMachinePage() {
   const create = useCreateMachines()
   const [results, setResults] = useState<Array<CreateResult> | null>(null)
 
-  const nameError = name && !NAME.test(name) ? 'Use 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit.' : null
+  const nameError = name && !NAME.test(name) ? 'Use lowercase letters, digits and hyphens, 63 at most.' : null
   const names = count > 1 && name ? Array.from({ length: count }, (_, i) => `${name}-${i + 1}`) : name ? [name] : []
   // Once created, the new machines are in the list: their names are not a fault then.
   const taken = results ? undefined : names.find((n) => machines.data?.some((m) => m.name === n))
@@ -258,25 +262,26 @@ function NewMachinePage() {
   const limits = org.limits
   const machineCount = org.usage?.machines ?? machines.data?.length ?? 0
   const overLimit = Boolean(limits?.maxMachines && machineCount + count > limits.maxMachines)
-
-  const blocked: string | null = mask
-    ? 'Nothing can be created while names are masked.'
+  /** What stops the create, in a sentence, and the step where it is changed. */
+  const blocked: { text: string; step?: StepId; fix?: string } | null = mask
+    ? { text: 'Names are hidden. Show them to create a machine.' }
     : !chosenTemplate && !chosenSnapshot
       ? templates.isPending
-        ? 'The templates are loading.'
-        : `This workspace has no ${SYSTEM_LABEL[system]} template.`
+        ? { text: 'Loading the templates.' }
+        : { text: `This workspace has no ${SYSTEM_LABEL[system]} template.`, step: 'system', fix: 'Choose another system' }
       : !size
-        ? 'This workspace has no size for it.'
+        ? { text: 'This workspace has no size for it.', step: 'system', fix: 'Choose another template' }
         : nameError
-          ? 'The name is not valid.'
+          ? { text: 'The name is not valid.', step: 'name', fix: 'Change the name' }
           : taken
-            ? `A machine named ${taken} exists.`
+            ? { text: `A machine named ${taken} exists.`, step: 'name', fix: 'Change the name' }
             : badLabel
-              ? 'A label key is not valid.'
+              ? { text: 'A label is not valid.', step: 'options', fix: 'Change the label' }
               : overLimit
-                ? `The plan has at most ${limits!.maxMachines} ${limits!.maxMachines === 1 ? 'machine' : 'machines'}; this workspace has ${machineCount}.`
+                ? { text: `Your plan allows ${counted(limits!.maxMachines!, 'machine')}, and you have ${machineCount}.` }
                 : system === 'macos' && chosenTemplate?.minimumLease && !lease
-                  ? 'Accept the Mac lease first.'
+                  ? // The checkbox over the button says it.
+                    { text: '' }
                   : null
 
   const body = (n: string | undefined): Schemas['CreateMachineRequest'] => {
@@ -338,105 +343,28 @@ function NewMachinePage() {
     setSystem(next)
     setSource(null)
     setChosenSize(null)
-    navigate({ to: '/machines/new', search: next === 'linux' ? {} : { system: next }, replace: true })
+    navigate({
+      to: '/machines/new',
+      search: { system: next === 'linux' ? undefined : next, step: search.step },
+      replace: true,
+      resetScroll: false,
+    })
   }
 
   const loading = templates.isPending || (detail.isPending && !detail.data)
-  const total = size ? price(system, size, gpus, chosenTemplate, rates, free).total : null
+  const cost = size ? price(system, size, gpus, chosenTemplate, rates, free) : null
+  const total = cost?.total ?? null
+  const extras = [
+    networkAllowed && network === 'restricted' && 'limited internet',
+    labels.some(([k]) => k) && counted(labels.filter(([k]) => k).length, 'label'),
+    chosenSecrets.size > 0 && counted(chosenSecrets.size, 'secret'),
+  ].filter(Boolean)
 
   return (
     <Page>
       <PageHeader title="New machine" />
-      <Toolbar>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="System"
-          value={system}
-          onValueChange={(v) => v && changeSystem(v as System)}
-          className="w-full sm:w-auto [&>*]:flex-auto sm:[&>*]:flex-none"
-        >
-          {SYSTEMS.map((s) => {
-            const Icon = SYSTEM_ICON[s]
-            return (
-              <ToggleGroupItem key={s} value={s} aria-label={SYSTEM_LABEL[s]}>
-                <Icon aria-hidden />
-                {SYSTEM_LABEL[s]}
-              </ToggleGroupItem>
-            )
-          })}
-        </ToggleGroup>
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
-      </Toolbar>
-
-      <Tiles tiles={tiles}>
-        <Tile id="size">
-          {loading ? (
-            <SkeletonCards />
-          ) : templates.isError ? (
-            <ErrorNote error={templates.error} onRetry={() => templates.refetch()} />
-          ) : (
-            <SizeTile
-              system={system}
-              org={org}
-              me={me}
-              template={chosenTemplate}
-              snapshot={chosenSnapshot}
-              sizes={sizes}
-              value={size?.key}
-              onChange={setChosenSize}
-              rates={rates}
-              gpus={gpus}
-              onGpus={setGpuCount}
-              queue={queue}
-              onQueue={setQueue}
-            />
-          )}
-        </Tile>
-
-        <Tile id="machine">
-          <MachineTile
-            name={name}
-            onName={setName}
-            nameError={nameError ?? (taken ? `A machine named ${taken} exists in this workspace.` : null)}
-            count={count}
-            onCount={setCount}
-            names={names}
-            network={network}
-            onNetwork={setNetwork}
-            allow={allow}
-            onAllow={setAllow}
-            networkAllowed={networkAllowed}
-            networkReason={
-              !me.networkPolicy
-                ? 'This instabox server offers no network policies.'
-                : `Only a Linux machine takes a network policy; a ${SYSTEM_LABEL[system]} machine connects anywhere.`
-            }
-            onSubmit={submit}
-          />
-        </Tile>
-
-        <Tile id="source">
-          <SourceTile
-            tab={sourceTab}
-            onTab={setSourceTab}
-            system={system}
-            templates={ofSystem}
-            templatesState={templates}
-            snapshots={snapshotsOfSystem}
-            snapshotsState={snapshots}
-            machines={machines.data ?? []}
-            value={chosenSnapshot ? { kind: 'snapshot', id: chosenSnapshot.id } : chosenTemplate ? { kind: 'template', id: chosenTemplate.id } : null}
-            onChange={(s) => {
-              setSource(s)
-              setChosenSize(null)
-            }}
-          />
-        </Tile>
-
-        <Tile id="review" action={started.length > 0 ? undefined : total !== null ? perHour(total) : undefined}>
+      <Blocks>
+        <Block span={8}>
           {started.length > 0 ? (
             <Progress
               results={results!}
@@ -446,87 +374,170 @@ function NewMachinePage() {
                 create.reset()
               }}
             />
-          ) : loading ? (
-            <SkeletonFields rows={8} />
           ) : (
-            <Review
-              system={system}
-              template={chosenTemplate}
-              snapshot={chosenSnapshot}
-              size={size}
-              gpus={gpus}
-              diskGiB={diskGiB}
-              names={names}
+            <Steps value={step} onChange={setStep} label="New machine">
+              <Step
+                id="system"
+                title="System and template"
+                summary={`${SYSTEM_LABEL[system]} · ${chosenSnapshot?.name ?? chosenTemplate?.id ?? 'no template'}`}
+                error={!templates.isPending && !chosenTemplate && !chosenSnapshot}
+              >
+                <SystemStep
+                  system={system}
+                  onSystem={changeSystem}
+                  tab={sourceTab}
+                  onTab={setSourceTab}
+                  templates={ofSystem}
+                  templatesState={templates}
+                  snapshots={snapshotsOfSystem}
+                  snapshotsState={snapshots}
+                  machines={machines.data ?? []}
+                  value={
+                    chosenSnapshot
+                      ? { kind: 'snapshot', id: chosenSnapshot.id }
+                      : chosenTemplate
+                        ? { kind: 'template', id: chosenTemplate.id }
+                        : null
+                  }
+                  onChange={(s) => {
+                    setSource(s)
+                    setChosenSize(null)
+                  }}
+                />
+              </Step>
+              <Step
+                id="size"
+                title="Size"
+                summary={
+                  size
+                    ? `${size.gpu ? `${gpus} × ${size.gpu.model} · ` : ''}${specLabel({ vcpus: size.spec.vcpus * (size.gpu ? gpus : 1), memMiB: size.spec.memMiB * (size.gpu ? gpus : 1) })} · ${diskGiB} GB disk`
+                    : undefined
+                }
+              >
+                {loading ? (
+                  <SkeletonCards />
+                ) : templates.isError ? (
+                  <ErrorNote error={templates.error} onRetry={() => templates.refetch()} />
+                ) : (
+                  <SizeStep
+                    system={system}
+                    org={org}
+                    me={me}
+                    template={chosenTemplate}
+                    snapshot={chosenSnapshot}
+                    sizes={sizes}
+                    value={size?.key}
+                    onChange={setChosenSize}
+                    rates={rates}
+                    gpus={gpus}
+                    onGpus={setGpuCount}
+                    queue={queue}
+                    onQueue={setQueue}
+                    baseDisk={baseDisk}
+                    disk={diskGiB}
+                    onDisk={setDisk}
+                  />
+                )}
+              </Step>
+              <Step
+                id="name"
+                title="Name"
+                summary={
+                  names.length > 1
+                    ? `${names[0]} to ${names[names.length - 1]}`
+                    : (names[0] ?? (count > 1 ? `${count} machines, automatic names` : 'Automatic'))
+                }
+                error={Boolean(nameError || taken)}
+              >
+                <NameStep
+                  name={name}
+                  onName={setName}
+                  error={nameError ?? (taken ? `A machine named ${taken} exists.` : null)}
+                  count={count}
+                  onCount={setCount}
+                  names={names}
+                />
+              </Step>
+              <Step
+                id="options"
+                title="Options"
+                summary={[
+                  system === 'macos'
+                    ? 'No auto-pause'
+                    : idle === 0 && !free
+                      ? 'Never pauses'
+                      : `Pauses ${autoPauseLabel(free ? 1800 : idle).toLowerCase()}`,
+                  ...extras,
+                ].join(' · ')}
+                error={Boolean(badLabel)}
+              >
+                <OptionsStep
+                  free={free}
+                  system={system}
+                  network={network}
+                  onNetwork={setNetwork}
+                  allow={allow}
+                  onAllow={setAllow}
+                  networkAllowed={networkAllowed}
+                  idle={idle}
+                  onIdle={setIdle}
+                  idleChoices={idleChoices}
+                  maxRun={maxRun}
+                  onMaxRun={setMaxRun}
+                  labels={labels}
+                  onLabels={setLabels}
+                  secrets={secrets}
+                  chosenSecrets={chosenSecrets}
+                  onSecrets={setChosenSecrets}
+                />
+              </Step>
+            </Steps>
+          )}
+        </Block>
+        <Block span={4} className="@3xl/page:sticky @3xl/page:top-8">
+          {loading ? (
+            <div className={CARD}>
+              <SkeletonFields rows={5} />
+            </div>
+          ) : (
+            <PriceCard
+              price={cost}
               count={count}
-              network={networkAllowed ? network : 'open'}
               idle={free ? 1800 : idle}
+              diskGiB={diskGiB}
               rates={rates}
               useHours={useHours}
               onUseHours={setUseHours}
-              org={org}
-              machineCount={machineCount}
-              lease={lease}
-              onLease={setLease}
-              blocked={blocked}
-              mask={mask}
-              pending={create.isPending}
-              refused={refused?.error}
-              stopped={stopped}
-              onStopped={setStopped}
-              onCreate={submit}
-            />
+              macLease={system === 'macos' ? chosenTemplate?.minimumLease : undefined}
+            >
+              {started.length === 0 && (
+                <CreatePart
+                  org={org}
+                  count={count}
+                  macLease={system === 'macos' ? chosenTemplate?.minimumLease : undefined}
+                  lease={lease}
+                  onLease={setLease}
+                  blocked={blocked}
+                  onFix={blocked?.step && blocked.step !== step ? () => setStep(blocked.step!) : undefined}
+                  mask={mask}
+                  overLimit={overLimit}
+                  pending={create.isPending}
+                  refused={refused?.error}
+                  stopped={stopped}
+                  onStopped={setStopped}
+                  onCreate={submit}
+                />
+              )}
+            </PriceCard>
           )}
-        </Tile>
-
-        <Tile id="advanced">
-          <AdvancedTile
-            part="lifecycle"
-            org={org}
-            free={free}
-            system={system}
-            idle={idle}
-            onIdle={setIdle}
-            idleChoices={idleChoices}
-            maxRun={maxRun}
-            onMaxRun={setMaxRun}
-            baseDisk={baseDisk}
-            disk={diskGiB}
-            onDisk={setDisk}
-            labels={labels}
-            onLabels={setLabels}
-            secrets={secrets}
-            chosenSecrets={chosenSecrets}
-            onSecrets={setChosenSecrets}
-          />
-        </Tile>
-        <Tile id="extras">
-          <AdvancedTile
-            part="extras"
-            org={org}
-            free={free}
-            system={system}
-            idle={idle}
-            onIdle={setIdle}
-            idleChoices={idleChoices}
-            maxRun={maxRun}
-            onMaxRun={setMaxRun}
-            baseDisk={baseDisk}
-            disk={diskGiB}
-            onDisk={setDisk}
-            labels={labels}
-            onLabels={setLabels}
-            secrets={secrets}
-            chosenSecrets={chosenSecrets}
-            onSecrets={setChosenSecrets}
-          />
-        </Tile>
-      </Tiles>
+        </Block>
+      </Blocks>
 
       {/* On a phone the price and the create stay at the foot of the screen. */}
       {started.length === 0 && (
         <div className="sticky bottom-0 z-20 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 md:hidden">
           <span className="min-w-0 truncate tabular-nums">
-            {total !== null ? `${perHour(total)} while it runs` : 'No price from the API'}
+            {total !== null ? perHour(total * count) : 'No price yet'}
           </span>
           <Button disabled={Boolean(blocked) || create.isPending} aria-busy={create.isPending} onClick={submit}>
             {create.isPending && <Spinner />}
@@ -538,8 +549,10 @@ function NewMachinePage() {
   )
 }
 
-/** "$0.034/hr", or "Free" for a machine that is never billed. */
-const perHour = (amount: number) => (amount === 0 ? 'Free' : `${hourly(amount)}/hr`)
+const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** "$0.034 an hour", or "Free" for a machine that is never billed. */
+const perHour = (amount: number) => (amount === 0 ? 'Free' : `${hourly(amount)} an hour`)
 
 const createLabel = (count: number) => (count > 1 ? `Create ${count} machines` : 'Create machine')
 
@@ -574,16 +587,19 @@ function sizesFor(
   if (template.pool) return [template.defaultSpec, ...(template.sizes ?? [])].map((s, i) => option(s, i))
   if (template.ownSize) return [option(template.defaultSpec, 0)]
   const plan = org.allowedSpecs ?? []
-  return plan.map((s, i) =>
-    option({ ...s, persistentDiskGiB: snapshot?.defaultSpec?.persistentDiskGiB ?? s.persistentDiskGiB }, i),
-  )
+  // The API's first size is its default; the cards go from the smallest to the largest.
+  return plan
+    .map((s, i) =>
+      option({ ...s, persistentDiskGiB: snapshot?.defaultSpec?.persistentDiskGiB ?? s.persistentDiskGiB }, i),
+    )
+    .sort((a, b) => a.spec.vcpus - b.spec.vcpus || a.spec.memMiB - b.spec.memMiB)
 }
 
 interface Price {
   parts: Array<{ label: string; amount: number | null }>
   total: number | null
-  /** What the price is made of, in one sentence. */
-  note: string
+  /** What a user must know about the price that its lines do not say. */
+  note?: string
 }
 
 function price(
@@ -599,18 +615,15 @@ function price(
     return {
       parts: [],
       total: 0,
-      note: 'A machine of the free plan is never billed; its running time a month is limited.',
+      note: 'The free plan limits the hours a machine runs in a month.',
     }
   const n = size.gpu ? gpus : 1
   const vcpus = size.spec.vcpus * n
   const memGiB = (size.spec.memMiB * n) / 1024
   if (system === 'macos' && template?.minimumLease) {
     const lease = template.minimumLease
-    return {
-      parts: [{ label: 'Mac lease', amount: lease.hourUSD }],
-      total: lease.hourUSD,
-      note: `The Mac's price per hour is all in: its vCPUs and memory are not billed on top.`,
-    }
+    // The lease's minimum is beside its checkbox, where the user accepts it.
+    return { parts: [{ label: 'Mac lease', amount: lease.hourUSD }], total: lease.hourUSD }
   }
   const compute: Price['parts'] = [
     { label: `${vcpus} vCPU`, amount: rates ? vcpus * rates.vcpuHour : null },
@@ -631,9 +644,7 @@ function price(
   return {
     parts,
     total,
-    note: rates
-      ? `vCPU and memory at this month's rates: ${hourly(rates.vcpuHour)} a vCPU-hour, ${hourly(rates.memGiBHour)} a GB-hour.`
-      : 'The API gives no vCPU or memory price until this workspace has run a machine this month.',
+    note: rates ? undefined : 'The price shows after the first machine of the month has run.',
   }
 }
 
@@ -647,9 +658,205 @@ function idleOptions(me: Schemas['Me'], org: Org): Array<number> {
 }
 
 // ---------------------------------------------------------------------------
-// The size tile.
+// The parts of a step.
 
-function SizeTile({
+/** A choice among cards: the template, the snapshot, the size. */
+const CHOICE =
+  'group/choice relative flex min-w-0 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]'
+
+function Dot() {
+  return (
+    <span
+      aria-hidden
+      className="mt-0.5 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]/choice:border-brand group-data-[state=checked]/choice:bg-brand"
+    >
+      <span className="size-1.5 rounded-full bg-background opacity-0 group-data-[state=checked]/choice:opacity-100" />
+    </span>
+  )
+}
+
+interface ListState {
+  isPending: boolean
+  isError: boolean
+  error: unknown
+  refetch: () => unknown
+}
+
+/** Past this many, a list has a filter. */
+const FILTER_FROM = 9
+
+function SystemStep({
+  system,
+  onSystem,
+  tab,
+  onTab,
+  templates,
+  templatesState,
+  snapshots,
+  snapshotsState,
+  machines,
+  value,
+  onChange,
+}: {
+  system: System
+  onSystem: (s: System) => void
+  tab: 'templates' | 'snapshots'
+  onTab: (tab: 'templates' | 'snapshots') => void
+  templates: Array<Template>
+  templatesState: ListState
+  snapshots: Array<Snapshot>
+  snapshotsState: ListState
+  machines: Array<Machine>
+  value: Source | null
+  onChange: (s: Source) => void
+}) {
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const machineName = useMemo(() => new Map(machines.map((m) => [m.id, m.name])), [machines])
+  // The default template first, then those this workspace uses most.
+  const sorted = useMemo(() => {
+    const uses = new Map<string, number>()
+    for (const m of machines) uses.set(m.template.id, (uses.get(m.template.id) ?? 0) + 1)
+    return templates
+      .map((t) => ({ t, uses: uses.get(t.id) ?? 0 }))
+      .sort((a, b) => Number(b.t.default ?? false) - Number(a.t.default ?? false) || b.uses - a.uses)
+  }, [templates, machines])
+
+  const ofTemplates = tab === 'templates'
+  const all = ofTemplates ? templates.length : snapshots.length
+  const state = ofTemplates ? templatesState : snapshotsState
+  const choices = ofTemplates
+    ? sorted
+        .filter(({ t }) => !q || t.id.includes(q) || (t.description ?? '').toLowerCase().includes(q))
+        .map(({ t, uses }) => ({
+          kind: 'template' as const,
+          id: t.id,
+          title: t.id,
+          detail: t.description,
+          side: uses > 0 ? counted(uses, 'machine') : undefined,
+        }))
+    : snapshots
+        .filter((s) => !q || s.name.toLowerCase().includes(q) || s.template.id.includes(q))
+        .map((s) => ({
+          kind: 'snapshot' as const,
+          id: s.id,
+          title: s.name,
+          detail: machineName.has(s.sourceMachineId) ? `From ${machineName.get(s.sourceMachineId)}` : s.template.id,
+          side: <Time iso={s.createdAt} />,
+        }))
+  const pick = (v: string) => {
+    const at = v.indexOf(':')
+    onChange({ kind: v.slice(0, at) as Source['kind'], id: v.slice(at + 1) })
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-3 px-(--pad) pt-1 pb-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          aria-label="System"
+          value={system}
+          onValueChange={(v) => {
+            if (!v) return
+            setQuery('')
+            onSystem(v as System)
+          }}
+          className="w-full @lg/step:w-auto [&>*]:flex-auto"
+        >
+          {SYSTEMS.map((s) => {
+            const Icon = SYSTEM_ICON[s]
+            return (
+              <ToggleGroupItem key={s} value={s} aria-label={SYSTEM_LABEL[s]}>
+                <Icon aria-hidden className="@max-md/step:hidden" />
+                {SYSTEM_LABEL[s]}
+              </ToggleGroupItem>
+            )
+          })}
+        </ToggleGroup>
+        {(snapshots.length > 0 || !ofTemplates) && (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="Start from"
+            value={tab}
+            onValueChange={(v) => {
+              if (!v) return
+              setQuery('')
+              onTab(v as typeof tab)
+            }}
+            className="w-full @lg/step:w-auto [&>*]:flex-auto"
+          >
+            <ToggleGroupItem value="templates">Templates</ToggleGroupItem>
+            <ToggleGroupItem value="snapshots">
+              Your snapshots
+              <span className="text-xs font-normal text-subtle-foreground tabular-nums">{snapshots.length}</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
+      </div>
+      {all >= FILTER_FROM && (
+        <FilterInput
+          aria-label={ofTemplates ? 'Filter templates' : 'Filter snapshots'}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="sm:w-full"
+        />
+      )}
+      {state.isPending ? (
+        <SkeletonRows rows={4} />
+      ) : state.isError ? (
+        <ErrorNote error={state.error} onRetry={() => state.refetch()} />
+      ) : choices.length === 0 ? (
+        <Empty
+          title={
+            all > 0
+              ? 'Nothing matches'
+              : ofTemplates
+                ? `No ${SYSTEM_LABEL[system]} template`
+                : `No ${SYSTEM_LABEL[system]} snapshot`
+          }
+        >
+          {all > 0 && (
+            <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
+              Clear the filter
+            </Button>
+          )}
+        </Empty>
+      ) : (
+        <RadioGroup.Root
+          aria-label={ofTemplates ? 'Template' : 'Snapshot'}
+          value={value ? `${value.kind}:${value.id}` : ''}
+          onValueChange={pick}
+          onKeyDownCapture={arrowKeys(pick)}
+          // The list scrolls inside the step; the margin keeps the focus ring whole.
+          className="-m-1 grid max-h-[26rem] grid-cols-1 gap-2 overflow-y-auto p-1 @xl/step:grid-cols-2"
+        >
+          {choices.map((c) => (
+            <RadioGroup.Item key={c.id} value={`${c.kind}:${c.id}`} className={cn(CHOICE, 'items-start gap-3')}>
+              <Dot />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="truncate font-medium">{c.title}</span>
+                  {c.side && (
+                    <span className="flex-none text-xs text-subtle-foreground tabular-nums">{c.side}</span>
+                  )}
+                </span>
+                {c.detail && (
+                  <span className="block truncate text-xs text-muted-foreground" title={c.detail}>
+                    {c.detail}
+                  </span>
+                )}
+              </span>
+            </RadioGroup.Item>
+          ))}
+        </RadioGroup.Root>
+      )}
+    </div>
+  )
+}
+
+function SizeStep({
   system,
   org,
   me,
@@ -663,6 +870,9 @@ function SizeTile({
   onGpus,
   queue,
   onQueue,
+  baseDisk,
+  disk,
+  onDisk,
 }: {
   system: System
   org: Org
@@ -677,7 +887,11 @@ function SizeTile({
   onGpus: (n: number) => void
   queue: boolean
   onQueue: (on: boolean) => void
+  baseDisk: number
+  disk: number
+  onDisk: (g: number) => void
 }) {
+  const id = useId()
   if (!template)
     return (
       <Empty title={`No ${SYSTEM_LABEL[system]} template`}>
@@ -686,109 +900,115 @@ function SizeTile({
     )
   const chosen = sizes.find((s) => s.key === value)
   const larger = (me.plans ?? []).filter((p) => p.maxVCPUs > (org.limits?.maxVCPUs ?? Infinity))
+  const maxDisk = org.limits?.maxDiskGiB || 1024
+  const disks = [baseDisk, 50, 100, 200, 500, 1024].filter((g, i) => i === 0 || (g > baseDisk && g <= maxDisk))
+  // It tells the sizes apart only when some of them start faster than others.
+  const someFast = sizes.some((s) => s.fast) && sizes.some((s) => !s.fast)
   return (
-    <div className="flex flex-col gap-3 p-(--pad)">
-      <RadioGroup.Root
-        aria-label="Size"
-        value={value}
-        onValueChange={onChange}
-        onKeyDownCapture={arrowKeys(onChange)}
-        className="grid grid-cols-1 gap-2 @xs/tile:grid-cols-2"
-      >
-        {sizes.map((s) => {
-          const p = price(system, s, s.gpu ? gpus : 1, template, rates, org.tier === 'free')
-          return (
-            <RadioGroup.Item
-              key={s.key}
-              value={s.key}
-              className="group/size flex min-h-24 flex-col gap-1 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]"
-            >
-              <span className="flex items-start justify-between gap-2">
-                <span className="min-w-0 font-medium">
-                  {s.gpu ? s.gpu.model : specLabel(s.spec)}
+    <div>
+      <div className="grid gap-3 px-(--pad) pt-1 pb-3">
+        <RadioGroup.Root
+          aria-label="Size"
+          value={value}
+          onValueChange={onChange}
+          onKeyDownCapture={arrowKeys(onChange)}
+          className={cn(
+            'grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2',
+            sizes.length === 1 && 'max-w-64',
+          )}
+        >
+          {sizes.map((s) => {
+            const p = perSize(system, s, s.gpu ? gpus : 1, template, rates, org.tier === 'free')
+            const note = s.gpu
+              ? s.gpu.queued
+                ? `${s.gpu.queued} waiting`
+                : undefined
+              : someFast && s.fast
+                ? 'Starts faster'
+                : undefined
+            return (
+              <RadioGroup.Item key={s.key} value={s.key} className={cn(CHOICE, 'flex-col gap-2')}>
+                <span className="flex w-full items-start justify-between gap-2">
+                  <span className="min-w-0 font-medium">{s.gpu ? s.gpu.model : specLabel(s.spec)}</span>
+                  <Dot />
                 </span>
-                <span
-                  aria-hidden
-                  className="mt-0.5 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]/size:border-brand group-data-[state=checked]/size:bg-brand"
-                >
-                  <span className="size-1.5 rounded-full bg-background opacity-0 group-data-[state=checked]/size:opacity-100" />
-                </span>
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {s.gpu ? (
-                  <>
-                    <span className="block">{s.gpu.memGiB} GB GPU memory</span>
-                    <span className="block">{specLabel(s.spec)} a GPU</span>
-                  </>
-                ) : (
-                  `${s.spec.persistentDiskGiB} GB disk`
+                {s.gpu && (
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {s.gpu.memGiB} GB, with {specLabel(s.spec)}
+                  </span>
                 )}
-              </span>
-              <span className="mt-auto flex items-end justify-between gap-2 pt-1">
-                <span className="text-xs text-muted-foreground">
-                  {availability(s)}
+                <span className="mt-auto flex w-full flex-wrap items-baseline justify-between gap-x-2 text-muted-foreground tabular-nums">
+                  <span>{p === null ? 'No price yet' : p === 0 ? 'Free' : `${hourly(p)}/hr`}</span>
+                  {note && <span className="text-xs">{note}</span>}
                 </span>
-                <span className="text-right tabular-nums">
-                  {p.total === 0 ? (
-                    'Free'
-                  ) : p.total !== null ? (
-                    <>
-                      {hourly(p.total)}
-                      <span className="text-xs text-muted-foreground">/hr</span>
-                    </>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">No price</span>
-                  )}
-                </span>
-              </span>
-            </RadioGroup.Item>
-          )
-        })}
-      </RadioGroup.Root>
-
-      {chosen?.gpu && (
+              </RadioGroup.Item>
+            )
+          })}
+        </RadioGroup.Root>
+        <SizeHint system={system} template={template} snapshot={snapshot} org={org} larger={larger} />
+      </div>
+      <div className="border-t border-line-subtle">
         <SettingRows>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-muted-foreground">GPUs</span>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              aria-label="GPUs"
-              value={String(gpus)}
-              onValueChange={(v) => v && onGpus(Number(v))}
+          {chosen?.gpu && (
+            <SettingRow label="GPUs">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                aria-label="GPUs"
+                value={String(gpus)}
+                onValueChange={(v) => v && onGpus(Number(v))}
+              >
+                {(chosen.gpu.counts ?? [1]).map((n) => (
+                  <ToggleGroupItem key={n} value={String(n)} className="tabular-nums">
+                    {n}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </SettingRow>
+          )}
+          {chosen?.gpu && (chosen.gpu.queued ?? 0) > 0 && (
+            <SettingRow
+              label="Wait for a free GPU"
+              htmlFor={`${id}-queue`}
+              hint={`${chosen.gpu.queued} others wait for a ${chosen.gpu.model}. Without this, the machine is not created.`}
             >
-              {(chosen.gpu.counts ?? [1]).map((n) => (
-                <ToggleGroupItem key={n} value={String(n)} className="tabular-nums">
-                  {n}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
+              <Checkbox id={`${id}-queue`} checked={queue} onCheckedChange={(v) => onQueue(v === true)} />
+            </SettingRow>
+          )}
+          <SettingRow
+            label="Disk"
+            htmlFor={disks.length > 1 ? `${id}-disk` : undefined}
+            hint={disks.length > 1 ? 'You can grow it later.' : undefined}
+          >
+            {disks.length > 1 ? (
+              <Select value={String(disk)} onValueChange={(v) => onDisk(Number(v))}>
+                <SelectTrigger id={`${id}-disk`} className="w-full sm:w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {disks.map((g) => (
+                    <SelectItem key={g} value={String(g)}>
+                      {g} GB
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Fixed>{disk} GB</Fixed>
+            )}
+          </SettingRow>
         </SettingRows>
-      )}
-      {chosen?.gpu && (chosen.gpu.queued ?? 0) > 0 && (
-        <label className="flex items-start gap-2">
-          <Checkbox checked={queue} onCheckedChange={(v) => onQueue(v === true)} className="mt-0.5" />
-          <span>
-            Wait in line for a GPU
-            <Hint>
-              {chosen.gpu.queued} requests for a {chosen.gpu.model} wait now: without a place in line the
-              create is refused.
-            </Hint>
-          </span>
-        </label>
-      )}
-      <SizeHint system={system} template={template} snapshot={snapshot} org={org} larger={larger} />
+      </div>
     </div>
   )
 }
 
-function availability(s: SizeOption) {
-  if (s.gpu) {
-    const queued = s.gpu.queued ?? 0
-    return queued > 0 ? `${queued} in line` : s.gpu.queued === 0 ? 'No line' : ''
-  }
-  return s.fast ? 'Starts fast' : s.isDefault ? 'Default' : ''
+/** The price of a size's card. */
+const perSize = (...args: Parameters<typeof price>) => price(...args).total
+
+/** A setting that this plan or system does not change: its value, as text. */
+function Fixed({ children }: { children: React.ReactNode }) {
+  return <span className="text-muted-foreground tabular-nums">{children}</span>
 }
 
 function SizeHint({
@@ -804,115 +1024,86 @@ function SizeHint({
   org: Org
   larger: Array<Schemas['PlanOffer']>
 }) {
-  if (system === 'macos' && template.minimumLease)
+  const plans = (words: string) => (
+    <Link to="/billing" className="text-brand hover:underline">
+      {words}
+    </Link>
+  )
+  if (system === 'gpu' && org.tier === 'free') return <Hint>GPU machines need a paid plan. {plans('Plans')}</Hint>
+  if (snapshot?.sizeLocked) return <Hint>This snapshot keeps the size it was saved with.</Hint>
+  if (template.ownSize) return <Hint>This template has one size.</Hint>
+  if (system === 'linux' && larger.length > 0) {
+    const top = larger[larger.length - 1]
     return (
       <Hint>
-        A macOS machine leases a whole Mac for at least {template.minimumLease.hours} hours:{' '}
-        {usd(template.minimumLease.minimumUSD)}, whatever the machine does.
+        Up to {top.maxVCPUs} vCPU on the {capitalize(top.tier)} plan. {plans('Plans')}
       </Hint>
     )
-  if (system === 'gpu' && org.tier === 'free')
-    return (
-      <Hint>
-        GPU machines are for paid plans. <Link to="/billing" className="text-brand hover:underline">Change the plan</Link>
-      </Hint>
-    )
-  if (snapshot?.sizeLocked)
-    return <Hint>A machine from this snapshot keeps the size of the machine it was saved from.</Hint>
-  if (template.ownSize) return <Hint>This template has its own size.</Hint>
-  if (system === 'linux' && larger.length > 0)
-    return (
-      <Hint>
-        Up to {larger[larger.length - 1].maxVCPUs} vCPU with the {capitalize(larger[larger.length - 1].tier)} plan.{' '}
-        <Link to="/billing" className="text-brand hover:underline">
-          Plans
-        </Link>
-      </Hint>
-    )
+  }
   return null
 }
 
 function SkeletonCards() {
   return (
-    <div aria-hidden className="grid grid-cols-1 gap-2 p-(--pad) @xs/tile:grid-cols-2">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-24 rounded-lg bg-background shadow-[inset_0_0_0_1px_var(--color-input)]" />
+    <div aria-hidden className="grid grid-cols-2 gap-2 px-(--pad) pt-1 pb-3 @xl/step:grid-cols-4">
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-20 rounded-lg" />
       ))}
     </div>
   )
 }
 
-// ---------------------------------------------------------------------------
-// Name, count and the outbound network.
-
-function MachineTile({
+function NameStep({
   name,
   onName,
-  nameError,
+  error,
   count,
   onCount,
   names,
-  network,
-  onNetwork,
-  allow,
-  onAllow,
-  networkAllowed,
-  networkReason,
-  onSubmit,
 }: {
   name: string
   onName: (v: string) => void
-  nameError: string | null
+  error: string | null
   count: number
   onCount: (n: number) => void
   names: Array<string>
-  network: 'open' | 'restricted'
-  onNetwork: (v: 'open' | 'restricted') => void
-  allow: string
-  onAllow: (v: string) => void
-  networkAllowed: boolean
-  networkReason: string
-  onSubmit: () => void
 }) {
   const id = useId()
+  const { next } = useStep()
   return (
     <SettingRows>
-      <div className="grid gap-2 px-(--pad) py-3">
-        <label htmlFor={`${id}-name`} className="font-medium">
-          Name <span className="font-normal text-subtle-foreground">optional</span>
-        </label>
-        <Input
-          id={`${id}-name`}
-          value={name}
-          onChange={(e) => onName(e.target.value.toLowerCase())}
-          onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
-          placeholder="The API names it box-…"
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={Boolean(nameError)}
-          aria-describedby={nameError ? `${id}-name-error` : undefined}
-        />
-        {nameError && (
-          <p id={`${id}-name-error`} className="text-xs text-destructive-text">
-            {nameError}
-          </p>
-        )}
-      </div>
       <SettingRow
-        label="How many"
-        hint={
-          count > 1
-            ? names.length > 0
-              ? `${names[0]} to ${names[names.length - 1]}`
-              : 'Each gets a name from the API.'
-            : undefined
-        }
+        label="Name"
+        htmlFor={`${id}-name`}
+        hint={error ? undefined : names.length > 1 ? `${names[0]} to ${names[names.length - 1]}` : 'Empty: it gets a name by itself.'}
       >
+        <div className="w-full sm:w-72">
+          <Input
+            id={`${id}-name`}
+            value={name}
+            onChange={(e) => onName(e.target.value.toLowerCase())}
+            // ⌘↵ creates; Enter alone goes to the next step.
+            onKeyDown={(e) => e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !error && next?.()}
+            placeholder="my-machine"
+            data-step-focus
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-name-error` : undefined}
+          />
+          {error && (
+            <p id={`${id}-name-error`} className="mt-1.5 text-xs text-destructive-text">
+              {error}
+            </p>
+          )}
+        </div>
+      </SettingRow>
+      <SettingRow label="How many">
         <div className="flex items-center gap-1">
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label="One machine less"
+            aria-label="One less"
             disabled={count <= 1}
             onClick={() => onCount(count - 1)}
           >
@@ -924,7 +1115,7 @@ function MachineTile({
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label="One machine more"
+            aria-label="One more"
             disabled={count >= MAX_COUNT}
             onClick={() => onCount(count + 1)}
           >
@@ -932,257 +1123,9 @@ function MachineTile({
           </Button>
         </div>
       </SettingRow>
-      <SettingRow
-        label="Outbound network"
-        htmlFor={`${id}-net`}
-        hint={
-          networkAllowed
-            ? network === 'open'
-              ? 'The machine can connect anywhere. You can limit it later in its settings.'
-              : 'The machine connects only to the hosts and address ranges you list, from its first boot.'
-            : networkReason
-        }
-      >
-        <Select
-          value={networkAllowed ? network : 'open'}
-          onValueChange={(v) => onNetwork(v as 'open' | 'restricted')}
-          disabled={!networkAllowed}
-        >
-          <SelectTrigger id={`${id}-net`} className="w-full sm:w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value="open">Open</SelectItem>
-            <SelectItem value="restricted">Restricted</SelectItem>
-          </SelectContent>
-        </Select>
-      </SettingRow>
-      {networkAllowed && network === 'restricted' && (
-        <div className="grid gap-2 px-(--pad) py-3">
-          <label htmlFor={`${id}-allow`} className="font-medium">
-            Allowed hosts
-          </label>
-          <textarea
-            id={`${id}-allow`}
-            value={allow}
-            onChange={(e) => onAllow(e.target.value)}
-            rows={3}
-            spellCheck={false}
-            placeholder={'github.com\n*.npmjs.org\n140.82.112.0/20'}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none placeholder:text-subtle-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          />
-          <Hint>One name or address range a line. With none, the machine connects to nothing.</Hint>
-        </div>
-      )}
     </SettingRows>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Template or snapshot.
-
-function SourceTile({
-  tab,
-  onTab,
-  system,
-  templates,
-  templatesState,
-  snapshots,
-  snapshotsState,
-  machines,
-  value,
-  onChange,
-}: {
-  tab: 'templates' | 'snapshots'
-  onTab: (tab: 'templates' | 'snapshots') => void
-  system: System
-  templates: Array<Template>
-  templatesState: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }
-  snapshots: Array<Snapshot>
-  snapshotsState: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }
-  machines: Array<Machine>
-  value: Source | null
-  onChange: (s: Source) => void
-}) {
-  const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
-
-  // How many machines each source made, and the newest: what "last used" means here.
-  const use = useMemo(() => {
-    const map = new Map<string, { count: number; last: string }>()
-    for (const m of machines) {
-      for (const key of [`t:${m.template.id}`, m.snapshot ? `s:${m.snapshot.id}` : null]) {
-        if (!key) continue
-        const was = map.get(key)
-        map.set(key, {
-          count: (was?.count ?? 0) + 1,
-          last: !was || m.createdAt > was.last ? m.createdAt : was.last,
-        })
-      }
-    }
-    return map
-  }, [machines])
-  const machineName = useMemo(() => new Map(machines.map((m) => [m.id, m.name])), [machines])
-
-  const shownTemplates = templates.filter(
-    (t) => !q || t.id.includes(q) || (t.description ?? '').toLowerCase().includes(q),
-  )
-  const shownSnapshots = snapshots.filter(
-    (s) => !q || s.name.toLowerCase().includes(q) || s.template.id.includes(q),
-  )
-  const radioValue = value ? `${value.kind}:${value.id}` : ''
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-col gap-2 border-b border-border px-(--pad) py-2.5 @md/tile:flex-row">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="Start from"
-          value={tab}
-          onValueChange={(v) => v && onTab(v as typeof tab)}
-          className="w-full flex-none @md/tile:w-auto [&>*]:flex-auto"
-        >
-          <ToggleGroupItem value="templates">
-            Templates
-            <span className="text-xs font-normal text-subtle-foreground tabular-nums">{templates.length}</span>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="snapshots">
-            Snapshots
-            <span className="text-xs font-normal text-subtle-foreground tabular-nums">{snapshots.length}</span>
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <FilterInput
-          aria-label={tab === 'templates' ? 'Search templates' : 'Search snapshots'}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 sm:w-full @md/tile:flex-1"
-        />
-      </div>
-      <div className="max-h-[36rem] min-h-44 flex-1 overflow-y-auto">
-        {tab === 'templates' ? (
-          templatesState.isPending ? (
-            <SkeletonRows rows={5} />
-          ) : templatesState.isError ? (
-            <ErrorNote error={templatesState.error} onRetry={() => templatesState.refetch()} />
-          ) : shownTemplates.length === 0 ? (
-            <Empty title={templates.length ? 'No template matches' : `No ${SYSTEM_LABEL[system]} template`}>
-              {templates.length > 0 && (
-                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                  Clear the search
-                </Button>
-              )}
-            </Empty>
-          ) : (
-            <RadioGroup.Root
-              aria-label="Template"
-              value={radioValue}
-              onValueChange={(v) => onChange({ kind: 'template', id: v.slice('template:'.length) })}
-              onKeyDownCapture={arrowKeys((v) => onChange({ kind: 'template', id: v.slice('template:'.length) }))}
-              className="divide-y divide-line-subtle"
-            >
-              {shownTemplates.map((t) => {
-                const u = use.get(`t:${t.id}`)
-                return (
-                  <SourceRow
-                    key={t.id}
-                    value={`template:${t.id}`}
-                    title={t.id}
-                    detail={t.description}
-                    meta={
-                      u ? `${u.count} ${u.count === 1 ? 'machine' : 'machines'}` : t.default ? 'Default' : undefined
-                    }
-                    time={u?.last}
-                  />
-                )
-              })}
-            </RadioGroup.Root>
-          )
-        ) : snapshotsState.isPending ? (
-          <SkeletonRows rows={5} />
-        ) : snapshotsState.isError ? (
-          <ErrorNote error={snapshotsState.error} onRetry={() => snapshotsState.refetch()} />
-        ) : shownSnapshots.length === 0 ? (
-          <Empty title={snapshots.length ? 'No snapshot matches' : `No ${SYSTEM_LABEL[system]} snapshot`}>
-            {snapshots.length > 0 ? (
-              <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                Clear the search
-              </Button>
-            ) : (
-              'Save one from a machine’s page.'
-            )}
-          </Empty>
-        ) : (
-          <RadioGroup.Root
-            aria-label="Snapshot"
-            value={radioValue}
-            onValueChange={(v) => onChange({ kind: 'snapshot', id: v.slice('snapshot:'.length) })}
-            onKeyDownCapture={arrowKeys((v) => onChange({ kind: 'snapshot', id: v.slice('snapshot:'.length) }))}
-            className="divide-y divide-line-subtle"
-          >
-            {shownSnapshots.map((s) => {
-              const u = use.get(`s:${s.id}`)
-              const from = machineName.get(s.sourceMachineId)
-              return (
-                <SourceRow
-                  key={s.id}
-                  value={`snapshot:${s.id}`}
-                  title={s.name}
-                  detail={`${s.template.id}${from ? ` · from ${from}` : ''}`}
-                  meta={u ? `${u.count} ${u.count === 1 ? 'machine' : 'machines'}` : undefined}
-                  time={u?.last ?? s.createdAt}
-                />
-              )
-            })}
-          </RadioGroup.Root>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function SourceRow({
-  value,
-  title,
-  detail,
-  meta,
-  time,
-}: {
-  value: string
-  title: string
-  detail?: string
-  meta?: string
-  time?: string
-}) {
-  return (
-    <RadioGroup.Item
-      value={value}
-      className="group/src flex w-full items-center gap-3 px-(--pad) py-2 text-left transition-colors hover:bg-accent/60 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand data-[state=checked]:bg-accent"
-    >
-      <span
-        aria-hidden
-        className="flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]/src:border-brand group-data-[state=checked]/src:bg-brand"
-      >
-        <span className="size-1.5 rounded-full bg-background opacity-0 group-data-[state=checked]/src:opacity-100" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{title}</span>
-        {detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}
-      </span>
-      <span className="flex-none text-right text-xs text-muted-foreground tabular-nums">
-        {meta && <span className="block">{meta}</span>}
-        {time && (
-          <span className="block text-subtle-foreground">
-            <Time iso={time} />
-          </span>
-        )}
-      </span>
-    </RadioGroup.Item>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Advanced settings.
 
 const MAX_RUN = [
   [-1, 'No limit'],
@@ -1193,38 +1136,37 @@ const MAX_RUN = [
   [1440, '24 hours'],
 ] as const
 
-function AdvancedTile({
-  part,
-  org,
+function OptionsStep({
   free,
   system,
+  network,
+  onNetwork,
+  allow,
+  onAllow,
+  networkAllowed,
   idle,
   onIdle,
   idleChoices,
   maxRun,
   onMaxRun,
-  baseDisk,
-  disk,
-  onDisk,
   labels,
   onLabels,
   secrets,
   chosenSecrets,
   onSecrets,
 }: {
-  /** `lifecycle`: auto-pause, max runtime, disk. `extras`: labels and secrets. */
-  part: 'lifecycle' | 'extras'
-  org: Org
   free: boolean
   system: System
+  network: 'open' | 'restricted'
+  onNetwork: (v: 'open' | 'restricted') => void
+  allow: string
+  onAllow: (v: string) => void
+  networkAllowed: boolean
   idle: number
   onIdle: (s: number) => void
   idleChoices: Array<number>
   maxRun: number
   onMaxRun: (m: number) => void
-  baseDisk: number
-  disk: number
-  onDisk: (g: number) => void
   labels: Array<[string, string]>
   onLabels: (l: Array<[string, string]>) => void
   secrets: { data?: Array<Schemas['Secret']>; isPending: boolean; isError: boolean; error: unknown }
@@ -1232,99 +1174,105 @@ function AdvancedTile({
   onSecrets: (s: ReadonlySet<string>) => void
 }) {
   const id = useId()
-  const maxDisk = org.limits?.maxDiskGiB || 1024
-  const disks = [baseDisk, 50, 100, 200, 500, 1024].filter((g, i) => i === 0 || (g > baseDisk && g <= maxDisk))
-  const secretsWork = system !== 'windows'
-  if (part === 'lifecycle')
-    return (
+  return (
     <SettingRows>
       <SettingRow
         label="Auto-pause"
-        htmlFor={`${id}-idle`}
+        htmlFor={free || system === 'macos' ? undefined : `${id}-idle`}
         hint={
           system === 'macos'
-            ? 'A macOS machine cannot pause: stop it to end its run.'
-            : free
-              ? 'A machine of the free plan pauses after 30 min idle.'
-              : 'Idle: no agent at work, no terminal or SSH traffic, no CPU load.'
+            ? 'A Mac cannot pause. Stop it when you are done.'
+            : 'A paused machine costs no compute, and resumes where it was.'
         }
       >
-        <Select value={String(free ? 1800 : idle)} onValueChange={(v) => onIdle(Number(v))} disabled={free || system === 'macos'}>
-          <SelectTrigger id={`${id}-idle`} className="w-full sm:w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {(free ? [1800] : idleChoices).map((s) => (
-              <SelectItem key={s} value={String(s)}>
-                {autoPauseLabel(s)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {system === 'macos' ? (
+          <Fixed>Off</Fixed>
+        ) : free ? (
+          <Fixed>{autoPauseLabel(1800)}</Fixed>
+        ) : (
+          <Select value={String(idle)} onValueChange={(v) => onIdle(Number(v))}>
+            <SelectTrigger id={`${id}-idle`} className="w-full sm:w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {idleChoices.map((s) => (
+                <SelectItem key={s} value={String(s)}>
+                  {autoPauseLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </SettingRow>
       <SettingRow
         label="Max runtime"
-        htmlFor={`${id}-run`}
-        hint={free ? 'The free plan sets it: 2 to 8 hours, growing with use.' : 'The machine pauses after this much running, idle or not.'}
+        htmlFor={free ? undefined : `${id}-run`}
+        hint="Ends a run after this long, also while it works."
       >
-        <Select value={String(maxRun)} onValueChange={(v) => onMaxRun(Number(v))} disabled={free}>
-          <SelectTrigger id={`${id}-run`} className="w-full sm:w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {MAX_RUN.map(([m, label]) => (
-              <SelectItem key={m} value={String(m)}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {free ? (
+          <Fixed>2 to 8 hours</Fixed>
+        ) : (
+          <Select value={String(maxRun)} onValueChange={(v) => onMaxRun(Number(v))}>
+            <SelectTrigger id={`${id}-run`} className="w-full sm:w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {MAX_RUN.map(([m, label]) => (
+                <SelectItem key={m} value={String(m)}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </SettingRow>
       <SettingRow
-        label="Disk"
-        htmlFor={`${id}-disk`}
-        hint={
-          disks.length > 1
-            ? disk > baseDisk
-              ? `It is made at ${baseDisk} GB and grows to ${disk} GB once it runs.`
-              : `Up to ${maxDisk} GB on this plan.`
-            : free
-              ? 'The disk of the free plan does not grow.'
-              : undefined
-        }
+        label="Internet access"
+        htmlFor={networkAllowed ? `${id}-net` : undefined}
+        hint={networkAllowed ? undefined : 'Only a Linux machine can limit it.'}
       >
-        <Select value={String(disk)} onValueChange={(v) => onDisk(Number(v))} disabled={disks.length < 2}>
-          <SelectTrigger id={`${id}-disk`} className="w-full sm:w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {disks.map((g) => (
-              <SelectItem key={g} value={String(g)}>
-                {g} GB
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingRow>
-    </SettingRows>
-    )
-  return (
-    <SettingRows>
-      <div className="grid gap-2 px-(--pad) py-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium">Labels</span>
-          <Button variant="ghost" size="sm" onClick={() => onLabels([...labels, ['', '']])}>
-            <Plus aria-hidden />
-            Add a label
-          </Button>
-        </div>
-        {labels.length === 0 ? (
-          <Hint>Labels group machines in the list and in Usage.</Hint>
+        {networkAllowed ? (
+          <Select value={network} onValueChange={(v) => onNetwork(v as 'open' | 'restricted')}>
+            <SelectTrigger id={`${id}-net`} className="w-full sm:w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="open">Anywhere</SelectItem>
+              <SelectItem value="restricted">Only listed hosts</SelectItem>
+            </SelectContent>
+          </Select>
         ) : (
-          labels.map(([k, v], i) => (
+          <Fixed>Anywhere</Fixed>
+        )}
+      </SettingRow>
+      {networkAllowed && network === 'restricted' && (
+        <div className="grid gap-2 px-(--pad) py-3">
+          <label htmlFor={`${id}-allow`} className="font-medium">
+            Hosts it can reach
+          </label>
+          <textarea
+            id={`${id}-allow`}
+            value={allow}
+            onChange={(e) => onAllow(e.target.value)}
+            rows={3}
+            spellCheck={false}
+            placeholder={'github.com\n*.npmjs.org\n140.82.112.0/20'}
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none placeholder:text-subtle-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          />
+          <Hint>One host or address range on each line. Empty: no internet.</Hint>
+        </div>
+      )}
+      <SettingRow label="Labels" hint="To group machines in lists and in Usage.">
+        <Button variant="outline" onClick={() => onLabels([...labels, ['', '']])}>
+          Add label
+        </Button>
+      </SettingRow>
+      {labels.length > 0 && (
+        <div className="grid gap-2 px-(--pad) py-3">
+          {labels.map(([k, v], i) => (
             <div key={i} className="flex items-center gap-2">
               <Input
-                aria-label={`Key of label ${i + 1}`}
+                aria-label={`Label ${i + 1}: key`}
                 placeholder="app"
                 value={k}
                 aria-invalid={Boolean(k) && !LABEL_KEY.test(k)}
@@ -1332,7 +1280,7 @@ function AdvancedTile({
                 className="min-w-0 flex-1 font-mono"
               />
               <Input
-                aria-label={`Value of label ${i + 1}`}
+                aria-label={`Label ${i + 1}: value`}
                 placeholder="storefront"
                 value={v}
                 onChange={(e) => onLabels(labels.map((l, j) => (j === i ? [l[0], e.target.value] : l)))}
@@ -1348,265 +1296,141 @@ function AdvancedTile({
                 <X aria-hidden />
               </Button>
             </div>
-          ))
-        )}
-      </div>
-      <div className="grid gap-2 px-(--pad) py-3">
-        <span className="font-medium">Secrets</span>
-        {!secretsWork ? (
-          <Hint>A Windows machine takes no secrets.</Hint>
-        ) : secrets.isPending ? (
-          <SkeletonRows rows={2} />
-        ) : secrets.isError ? (
-          <Hint>{errorMessage(secrets.error)}</Hint>
-        ) : !secrets.data?.length ? (
-          <Hint>
-            This workspace has no secrets. <Link to="/secrets" className="text-brand hover:underline">Add one</Link>
-          </Hint>
-        ) : (
-          <ul className="grid gap-1.5">
-            {secrets.data.map((s) => (
-              <li key={s.id}>
-                <label className="flex items-center gap-2">
-                  <Checkbox
-                    checked={chosenSecrets.has(s.name)}
-                    onCheckedChange={(on) => {
-                      const next = new Set(chosenSecrets)
-                      if (on === true) next.add(s.name)
-                      else next.delete(s.name)
-                      onSecrets(next)
-                    }}
-                  />
-                  <span className="min-w-0 flex-1 truncate font-mono">{s.name}</span>
-                  <span className="flex-none text-xs text-muted-foreground">
-                    {s.delivery === 'env' ? 'Variable' : s.hosts.length ? s.hosts[0] + (s.hosts.length > 1 ? ` +${s.hosts.length - 1}` : '') : 'Proxy'}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
+      <SecretsPart system={system} secrets={secrets} chosen={chosenSecrets} onChange={onSecrets} />
     </SettingRows>
   )
 }
 
-// ---------------------------------------------------------------------------
-// The review, the create, and what the API answered.
-
-function Review({
+function SecretsPart({
   system,
-  template,
-  snapshot,
-  size,
-  gpus,
-  diskGiB,
-  names,
+  secrets,
+  chosen,
+  onChange,
+}: {
+  system: System
+  secrets: { data?: Array<Schemas['Secret']>; isPending: boolean; isError: boolean; error: unknown }
+  chosen: ReadonlySet<string>
+  onChange: (s: ReadonlySet<string>) => void
+}) {
+  if (system === 'windows')
+    return (
+      <SettingRow label="Secrets">
+        <Fixed>Not on Windows</Fixed>
+      </SettingRow>
+    )
+  if (!secrets.data?.length)
+    return (
+      <SettingRow label="Secrets" hint={secrets.isError ? errorMessage(secrets.error) : undefined}>
+        {secrets.isPending ? (
+          <Skeleton className="h-3 w-24" />
+        ) : (
+          !secrets.isError && (
+            <Button variant="outline" asChild>
+              <Link to="/secrets">New secret</Link>
+            </Button>
+          )
+        )}
+      </SettingRow>
+    )
+  return (
+    <fieldset className="px-(--pad) py-3">
+      <legend className="float-left mb-2 w-full font-medium">Secrets</legend>
+      <ul className="clear-both grid gap-x-6 @xl/step:grid-cols-2">
+        {secrets.data.map((s) => (
+          <li key={s.id} className="min-w-0">
+            <label className="flex min-h-8 items-center gap-2">
+              <Checkbox
+                checked={chosen.has(s.name)}
+                onCheckedChange={(on) => {
+                  const next = new Set(chosen)
+                  if (on === true) next.add(s.name)
+                  else next.delete(s.name)
+                  onChange(next)
+                }}
+              />
+              <span className="min-w-0 flex-1 truncate font-mono">{s.name}</span>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                {s.delivery === 'env'
+                  ? 'Variable'
+                  : s.hosts.length
+                    ? s.hosts[0] + (s.hosts.length > 1 ? ` +${s.hosts.length - 1}` : '')
+                    : ''}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// The price, the create, and what the API answered.
+
+function PriceCard({
+  price: p,
   count,
-  network,
   idle,
+  diskGiB,
   rates,
   useHours,
   onUseHours,
-  org,
-  machineCount,
-  lease,
-  onLease,
-  blocked,
-  mask,
-  pending,
-  refused,
-  stopped,
-  onStopped,
-  onCreate,
+  macLease,
+  children,
 }: {
-  system: System
-  template: Template | undefined
-  snapshot: Snapshot | undefined
-  size: SizeOption | undefined
-  gpus: number
-  diskGiB: number
-  names: Array<string>
+  price: Price | null
   count: number
-  network: 'open' | 'restricted'
   idle: number
+  diskGiB: number
   rates: Rates | null
   useHours: string
   onUseHours: (v: string) => void
-  org: Org
-  machineCount: number
-  lease: boolean
-  onLease: (v: boolean) => void
-  blocked: string | null
-  mask: boolean
-  pending: boolean
-  refused: unknown
-  stopped: boolean
-  onStopped: (v: boolean) => void
-  onCreate: () => void
+  macLease?: Template['minimumLease']
+  children?: React.ReactNode
 }) {
-  const id = useId()
-  const SystemIcon = SYSTEM_ICON[system]
-  const p = size ? price(system, size, gpus, template, rates, org.tier === 'free') : null
-  const limits = org.limits
   // A month: the hours of use on working days, then the idle time until it pauses; always on without auto-pause.
   const always = idle === 0 || useHours === '24'
   const hours = always ? MONTH_HOURS : DAYS * (Number(useHours) + idle / 3600)
-  const lease24 = system === 'macos' && template?.minimumLease
-  const monthCompute = p?.total != null ? p.total * hours * count : null
-  const monthDisk = rates?.diskGiBHour != null ? diskGiB * rates.diskGiBHour * MONTH_HOURS * count : null
-  const [showStopped, setShowStopped] = useState(false)
-
+  const total = p?.total ?? null
+  const compute = total !== null ? total * hours * count : null
+  const disk = rates?.diskGiBHour != null ? diskGiB * rates.diskGiBHour * MONTH_HOURS * count : 0
   return (
-    <div className="flex flex-col">
-      <Fields className="[--field-label:7rem]">
-        <Field label="System">
-          <SystemIcon aria-hidden className="size-4 flex-none text-muted-foreground" />
-          {SYSTEM_LABEL[system]}
-        </Field>
-        <Field label={snapshot ? 'Snapshot' : 'Template'}>
-          <span className="truncate">{snapshot?.name ?? template?.id ?? '—'}</span>
-        </Field>
-        <Field label="Size">
-          <span className="truncate tabular-nums" title={size ? specLabel(size.spec) : undefined}>
-            {size
-              ? `${size.gpu ? `${gpus} × ${size.gpu.type.toUpperCase()} · ` : ''}${specLabel({ vcpus: size.spec.vcpus * (size.gpu ? gpus : 1), memMiB: size.spec.memMiB * (size.gpu ? gpus : 1) })} · ${diskGiB} GB`
-              : '—'}
+    <section aria-label="Price" className={CARD}>
+      <div className="px-(--pad) pt-4 pb-3">
+        <p className="flex items-baseline gap-1.5">
+          <span className="text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
+            {total === null ? 'No price yet' : total === 0 ? 'Free' : hourly(total * count)}
           </span>
-        </Field>
-        <Field label={count > 1 ? 'Names' : 'Name'}>
-          <span className="truncate">
-            {names.length === 0
-              ? count > 1
-                ? `${count} names from the API`
-                : 'From the API'
-              : names.length > 1
-                ? `${names[0]} … ${names[names.length - 1]}`
-                : names[0]}
-          </span>
-        </Field>
-        <Field label="Network">{network === 'open' ? 'Open' : 'Restricted'}</Field>
-        <Field label="Auto-pause">{system === 'macos' ? 'A Mac does not pause' : autoPauseLabel(idle)}</Field>
-      </Fields>
-
-      <div className="border-t border-border">
-        <Fields>
-          {p?.parts.map((part) => (
-            <Field key={part.label} label={part.label} numeric>
-              {part.amount !== null ? `${hourly(part.amount)}/hr` : <span className="text-muted-foreground">No price</span>}
+          {total ? <span className="text-muted-foreground">an hour while it runs</span> : null}
+        </p>
+        {p?.note && (
+          <div className="mt-1">
+            <Hint>{p.note}</Hint>
+          </div>
+        )}
+      </div>
+      {total !== 0 && p && (p.parts.length > 1 || count > 1) && (
+        <Fields className="border-t border-line-subtle">
+          {p.parts.map((part) => (
+            <Field key={part.label} label={count > 1 ? `${count} × ${part.label}` : part.label} numeric>
+              {part.amount !== null ? hourly(part.amount * count) : <span className="text-muted-foreground">–</span>}
             </Field>
           ))}
         </Fields>
-        <div className="flex items-baseline justify-between gap-4 border-t border-line-subtle px-(--pad) py-3">
-          <span className="text-muted-foreground">
-            Price while running{count > 1 ? `, ${count} machines` : ''}
-          </span>
-          <span className="text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
-            {p?.total === 0 ? (
-              'Free'
-            ) : p?.total != null ? (
-              <>
-                {hourly(p.total * count)}
-                <span className="text-xs text-muted-foreground">/hr</span>
-              </>
-            ) : (
-              <span className="text-base text-muted-foreground">No price</span>
-            )}
-          </span>
-        </div>
-      </div>
-
-      <div className="grid gap-3 border-t border-border px-(--pad) py-3">
-        {lease24 && (
-          <label className="flex items-start gap-2">
-            <Checkbox checked={lease} onCheckedChange={(v) => onLease(v === true)} className="mt-0.5" />
-            <span>
-              Lease a Mac for at least {template!.minimumLease!.hours} hours ({usd(template!.minimumLease!.minimumUSD)})
-            </span>
-          </label>
-        )}
-        {(stopped || showStopped) && (
-          <label className="flex items-start gap-2">
-            <Checkbox checked={stopped} onCheckedChange={(v) => onStopped(v === true)} className="mt-0.5" />
-            <span>Create it stopped: start it when you need it</span>
-          </label>
-        )}
-        {refused !== undefined && !pending && (
-          <Refusal
-            error={refused}
-            mask={mask}
-            onStopped={() => {
-              setShowStopped(true)
-              onStopped(true)
-            }}
-          />
-        )}
-        {blocked && !(refused !== undefined && !pending) && (
-          <div role="status" className="grid gap-2">
-            <Hint>{blocked}</Hint>
-            {mask && (
-              <Button variant="outline" className="justify-self-start" onClick={() => void switchMask('off')}>
-                Show real names
-              </Button>
-            )}
-            {!mask && blocked.startsWith('The plan has at most') && (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" asChild>
-                  <Link to="/machines">Delete a machine</Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/billing">Change the plan</Link>
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-        <div className="flex items-center gap-3 max-md:hidden">
-          <Button
-            className="flex-1"
-            disabled={Boolean(blocked) || pending}
-            aria-busy={pending}
-            aria-keyshortcuts="Meta+Enter Control+Enter"
-            onClick={onCreate}
-          >
-            {pending ? <Spinner /> : <Rocket aria-hidden />}
-            {pending ? 'Creating…' : createLabel(count)}
-          </Button>
-          <span className="flex flex-none items-center gap-1 text-xs text-subtle-foreground">
-            <Kbd>⌘</Kbd>
-            <Kbd>↵</Kbd>
-          </span>
-        </div>
-      </div>
-      <div className="border-t border-border">
-        <div className="grid gap-2 px-(--pad) py-3">
-          <div className="flex items-center justify-between gap-4">
-            <label htmlFor={`${id}-use`} className="text-muted-foreground">
-              A month
-            </label>
-            <span className="tabular-nums">
-              {lease24 ? (
-                `${usd(template!.minimumLease!.minimumUSD * count)} at least`
-              ) : monthCompute !== null ? (
-                `about ${usd(monthCompute + (monthDisk ?? 0))}`
-              ) : (
-                <span className="text-muted-foreground">No price</span>
-              )}
-            </span>
-          </div>
-          {!lease24 && (
-            <div className="flex items-center justify-between gap-3">
-              <Hint>
-                {always
-                  ? `Running all month: ${idle === 0 ? 'auto-pause is off' : 'in use all day'}.`
-                  : `${useHours} h of use on ${DAYS} working days, then ${autoPauseLabel(idle).toLowerCase().replace('after ', '')} until it pauses.`}
-                {monthDisk !== null && ` Disk ${usd(monthDisk)}, billed only past the plan's ${rates?.includedDiskGiB ?? 0} GB for all machines.`}
-              </Hint>
+      )}
+      {total !== null && total > 0 && !macLease && (
+        <div className="grid gap-1 border-t border-line-subtle px-(--pad) py-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 text-muted-foreground">
+              A month at
               <Select value={useHours} onValueChange={onUseHours}>
-                <SelectTrigger id={`${id}-use`} size="sm" aria-label="Hours of use a day" className="flex-none">
+                <SelectTrigger size="sm" aria-label="Hours of use a day">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent align="end">
+                <SelectContent align="start">
                   {['2', '4', '8', '12', '24'].map((h) => (
                     <SelectItem key={h} value={h}>
                       {h === '24' ? 'All day' : `${h} h a day`}
@@ -1614,23 +1438,128 @@ function Review({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-          )}
-          {p && <Hint>{p.note}</Hint>}
+            </span>
+            <span className="flex-none tabular-nums">about {usd((compute ?? 0) + disk)}</span>
+          </div>
+          <Hint>
+            {always ? 'It runs all month' : `${DAYS} working days`}
+            {disk >= 0.01 && `, with up to ${usd(disk)} of disk`}.
+          </Hint>
         </div>
-        {limits && (
-          <Fields className="border-t border-line-subtle">
-            <Field label="Machines" numeric>
-              {limits.maxMachines ? `${machineCount} / ${limits.maxMachines}` : machineCount}
-            </Field>
-            {limits.maxRunning > 0 && (
-              <Field label="Running now" numeric>
-                {`${org.usage?.running ?? 0} / ${limits.maxRunning}`}
-              </Field>
-            )}
-          </Fields>
-        )}
+      )}
+      {children}
+    </section>
+  )
+}
+
+function CreatePart({
+  org,
+  count,
+  macLease,
+  lease,
+  onLease,
+  blocked,
+  onFix,
+  mask,
+  overLimit,
+  pending,
+  refused,
+  stopped,
+  onStopped,
+  onCreate,
+}: {
+  org: Org
+  count: number
+  macLease?: Template['minimumLease']
+  lease: boolean
+  onLease: (v: boolean) => void
+  blocked: { text: string; fix?: string } | null
+  /** Opens the step where the fault is; not given when it is open. */
+  onFix?: () => void
+  mask: boolean
+  overLimit: boolean
+  pending: boolean
+  refused: unknown
+  stopped: boolean
+  onStopped: (v: boolean) => void
+  onCreate: () => void
+}) {
+  const [showStopped, setShowStopped] = useState(false)
+  const failed = refused !== undefined && !pending
+  const maxRunning = org.limits?.maxRunning ?? 0
+  const running = org.usage?.running ?? 0
+  const full = maxRunning > 0 && running + count > maxRunning && !stopped
+  return (
+    <div className="grid gap-3 border-t border-border px-(--pad) py-4">
+      {macLease && (
+        <label className="flex items-start gap-2">
+          <Checkbox checked={lease} onCheckedChange={(v) => onLease(v === true)} className="mt-0.5" />
+          <span>
+            Lease a Mac for at least {macLease.hours} hours, {usd(macLease.minimumUSD)}
+          </span>
+        </label>
+      )}
+      {(stopped || showStopped || full) && (
+        <label className="flex items-start gap-2">
+          <Checkbox checked={stopped} onCheckedChange={(v) => onStopped(v === true)} className="mt-0.5" />
+          <span>Create it stopped, and start it later</span>
+        </label>
+      )}
+      {failed ? (
+        <Refusal
+          error={refused}
+          mask={mask}
+          onStopped={() => {
+            setShowStopped(true)
+            onStopped(true)
+          }}
+        />
+      ) : blocked?.text ? (
+        <div role="status" className="grid justify-items-start gap-2">
+          <Hint>{blocked.text}</Hint>
+          {mask ? (
+            <Button variant="outline" size="sm" onClick={() => void switchMask('off')}>
+              Show names
+            </Button>
+          ) : overLimit ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/machines">Delete a machine</Link>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/billing">Change plan</Link>
+              </Button>
             </div>
+          ) : (
+            onFix && (
+              <Button variant="outline" size="sm" onClick={onFix}>
+                {blocked.fix}
+              </Button>
+            )
+          )}
+        </div>
+      ) : (
+        full && (
+          <Hint>
+            {running} of {maxRunning} machines run now, the most your plan allows.
+          </Hint>
+        )
+      )}
+      <Button
+        className="w-full max-md:hidden"
+        disabled={Boolean(blocked) || pending}
+        aria-busy={pending}
+        aria-keyshortcuts="Meta+Enter Control+Enter"
+        onClick={onCreate}
+      >
+        {pending && <Spinner />}
+        {pending ? 'Creating…' : createLabel(count)}
+        {!pending && (
+          <span aria-hidden className="ml-1 text-xs font-normal opacity-60">
+            ⌘↵
+          </span>
+        )}
+      </Button>
     </div>
   )
 }
@@ -1642,12 +1571,12 @@ function Refusal({ error, mask, onStopped }: { error: unknown; mask: boolean; on
   const running = /at once|running/i.test(message)
   return (
     <div role="alert" className="grid gap-2 rounded-lg bg-destructive-soft/60 px-3 py-2.5">
-      <p className="font-medium text-destructive-text">The API refused the create</p>
+      <p className="font-medium text-destructive-text">The machine was not created</p>
       <p className="text-pretty text-muted-foreground">{message}</p>
       <div className="flex flex-wrap gap-2 pt-1">
         {mask ? (
           <Button variant="outline" size="sm" onClick={() => void switchMask('off')}>
-            Show real names
+            Show names
           </Button>
         ) : code === 'quota_exceeded' && running ? (
           <>
@@ -1663,7 +1592,7 @@ function Refusal({ error, mask, onStopped }: { error: unknown; mask: boolean; on
         ) : code === 'quota_exceeded' || code === 'credit_exhausted' || code === 'template_not_allowed' || code === 'spend_limit_reached' ? (
           <>
             <Button variant="outline" size="sm" asChild>
-              <Link to="/billing">Change the plan</Link>
+              <Link to="/billing">Change plan</Link>
             </Button>
             {code === 'quota_exceeded' && (
               <Button variant="outline" size="sm" asChild>
@@ -1674,19 +1603,18 @@ function Refusal({ error, mask, onStopped }: { error: unknown; mask: boolean; on
             )}
           </>
         ) : code === 'no_capacity' ? (
-          <Hint>No host has room now. Try again in a minute, or choose another size.</Hint>
+          <Hint>No room for this size now. Try again in a minute, or choose another size.</Hint>
         ) : null}
       </div>
     </div>
   )
 }
-
 // The steps of a create, from the operation's phase.
 const STEPS = [
-  ['accepted', 'Accepted'],
-  ['scheduling', 'Placing on a host'],
+  ['accepted', 'Requested'],
+  ['scheduling', 'Finding a host'],
   ['booting', 'Booting'],
-  ['waiting_ready', 'Starting its services'],
+  ['waiting_ready', 'Starting services'],
   ['ready', 'Ready'],
 ] as const
 
@@ -1740,72 +1668,55 @@ function Progress({
 
   if (single) {
     const op = first
-    const step = stepOf(op)
+    const at = stepOf(op)
     const failedOp = op?.state === 'failed'
     const name = op?.machine?.name ?? started[0].name
     return (
-      <div className="grid gap-4 p-(--pad)">
-        <p className="font-medium">
-          {failedOp ? `Could not create ${name}` : step >= STEPS.length ? `${name} is ready` : `Creating ${name}`}
-        </p>
-        <ol className="grid gap-2" aria-label="Steps">
+      <Card title={failedOp ? `${name} was not created` : at >= STEPS.length ? `${name} is ready` : `Creating ${name}`}>
+        <ol className="grid gap-3 px-(--pad) py-4" aria-label="Progress">
           {STEPS.map(([key, label], i) => {
-            const done = i < step
-            const now = i === step && !failedOp
+            const state: StepState = i < at ? 'done' : i > at ? 'todo' : failedOp ? 'error' : 'now'
             return (
-              <li key={key} className="flex items-center gap-3" aria-current={now ? 'step' : undefined}>
-                <span
-                  aria-hidden
-                  className={cn(
-                    'flex size-5 flex-none items-center justify-center rounded-full',
-                    done ? 'bg-brand text-background' : 'border border-line-strong',
-                  )}
-                >
-                  {done ? (
-                    <Check className="size-3" />
-                  ) : now ? (
-                    <span className="size-2 animate-pulse rounded-full bg-foreground" />
-                  ) : null}
-                </span>
-                <span className={done || now ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
-                {done && <span className="sr-only">(done)</span>}
+              <li key={key} className="flex items-center gap-3" aria-current={state === 'now' ? 'step' : undefined}>
+                {state === 'now' ? <Spinner className="size-5 text-muted-foreground" /> : <StepMark state={state} n={i + 1} />}
+                <span className={state === 'todo' ? 'text-muted-foreground' : undefined}>{label}</span>
+                {state === 'done' && <span className="sr-only">(done)</span>}
               </li>
             )
           })}
         </ol>
-        {failedOp ? (
-          <div role="alert" className="grid gap-2">
-            <Hint>{op?.error?.message ?? 'The operation failed.'}</Hint>
-            <Button variant="outline" className="justify-self-start" onClick={onAgain}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <>
-            <Hint>The machine opens when it is ready; its terminal connects then.</Hint>
-            <Button variant="outline" className="justify-self-start" asChild>
-              <Link to="/machines/$id" params={{ id: started[0].operation!.machineId }}>
-                Open it now
-              </Link>
-            </Button>
-          </>
-        )}
-      </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle px-(--pad) py-3">
+          {failedOp ? (
+            <div role="alert" className="contents">
+              <Hint>{op?.error?.message ?? 'It failed without a reason.'}</Hint>
+              <Button variant="outline" onClick={onAgain}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Hint>It opens when it is ready.</Hint>
+              <Button variant="outline" asChild>
+                <Link to="/machines/$id" params={{ id: started[0].operation!.machineId }}>
+                  Open now
+                </Link>
+              </Button>
+            </>
+          )}
+        </div>
+      </Card>
     )
   }
 
   return (
-    <div className="grid gap-3 p-(--pad)">
-      <p className="font-medium">
-        Creating {started.length} {started.length === 1 ? 'machine' : 'machines'}
-      </p>
+    <Card title={`Creating ${counted(started.length, 'machine')}`}>
       <ul className="divide-y divide-line-subtle">
         {started.map((r, i) => {
           const op = ops[i]?.data ?? r.operation
-          const step = stepOf(op)
-          const label = op?.state === 'failed' ? 'Failed' : step >= STEPS.length ? 'Ready' : STEPS[step][1]
+          const at = stepOf(op)
+          const label = op?.state === 'failed' ? 'Failed' : at >= STEPS.length ? 'Ready' : STEPS[at][1]
           return (
-            <li key={r.operation!.id} className="flex items-center justify-between gap-3 py-2">
+            <li key={r.operation!.id} className="flex min-h-(--row-h) items-center justify-between gap-3 px-(--pad)">
               <Link
                 to="/machines/$id"
                 params={{ id: r.operation!.machineId }}
@@ -1819,18 +1730,18 @@ function Progress({
         })}
       </ul>
       {failed && (
-        <div role="alert" className="grid gap-2">
-          <Hint>The API refused the rest: {errorMessage(failed.error)}</Hint>
+        <div role="alert" className="border-t border-line-subtle px-(--pad) py-3">
+          <Hint>The others were not created: {errorMessage(failed.error)}</Hint>
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" asChild>
-          <Link to="/machines">Go to Machines</Link>
-        </Button>
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line-subtle px-(--pad) py-3">
         <Button variant="ghost" onClick={onAgain}>
           Create more
         </Button>
+        <Button variant="outline" asChild>
+          <Link to="/machines">Go to Machines</Link>
+        </Button>
       </div>
-    </div>
+    </Card>
   )
 }

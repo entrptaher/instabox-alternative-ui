@@ -85,12 +85,15 @@ export function Steps({
     setSeen((was) => new Set([...was, value, ...order.slice(0, order.indexOf(id))]))
     onChange(id)
     if (!focus) return
-    // The opened step takes the focus, and comes into view when it is under the fold.
-    requestAnimationFrame(() => {
-      const head = root.current?.querySelector<HTMLElement>(`#${CSS.escape(headId(id))}`)
-      head?.focus({ preventScroll: true })
+    // The opened step takes the focus (its `data-step-focus` field when it has
+    // one), and comes into view when it is outside.
+    setTimeout(() => {
+      const item = root.current?.querySelector<HTMLElement>(`[data-step="${CSS.escape(id)}"]`)
+      const head = item?.querySelector<HTMLElement>(`#${CSS.escape(headId(id))}`)
+      const field = item?.querySelector<HTMLElement>('[data-step-focus]')
+      ;(field ?? head)?.focus({ preventScroll: true })
       head?.scrollIntoView({ block: 'nearest' })
-    })
+    }, 0)
   }
 
   return (
