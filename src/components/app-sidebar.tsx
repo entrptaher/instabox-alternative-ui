@@ -13,6 +13,7 @@ import {
   Gauge,
   HardDrive,
   KeyRound,
+  LayoutDashboard,
   Layers,
   LifeBuoy,
   PanelLeft,
@@ -34,6 +35,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import { Kbd } from '#/components/ui/kbd'
@@ -46,7 +48,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
@@ -64,8 +65,10 @@ import { capitalize, usd } from '#/lib/format'
 import { useMachinesView } from '#/lib/machines-view'
 import { switchMask, usePref } from '#/lib/prefs'
 import { useRecent } from '#/lib/recent'
+import { cn } from '#/lib/utils'
 import { selectWorkspace } from '#/lib/workspace'
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 export interface NavPage {
   label: string
@@ -111,18 +114,23 @@ export const NAV_GROUPS: Array<Array<NavItem>> = [
   ],
 ]
 
-/** The help beside the brand, as in the official top bar; the official dashboard at the foot. */
+/** The links out of this app, in the account's menu and in the command menu. */
 export const HELP: Array<NavLink> = [
   DOCS,
   RULES,
-  { label: 'Official dashboard', href: 'https://dashboard.instabox.sh', icon: ArrowUpRight, where: 'the official dashboard' },
+  { label: 'Official dashboard', href: 'https://dashboard.instabox.sh', icon: LayoutDashboard, where: 'the official dashboard' },
 ]
 
-/** The pages of this app, in the navigation's order, with those of the foot (Preferences, Profile). */
+/** The user's own pages, in the account's menu. */
+const ACCOUNT: Array<NavPage> = [
+  { label: 'Profile', to: '/profile', icon: UserRound },
+  { label: 'Preferences', to: '/preferences', icon: SlidersHorizontal },
+]
+
+/** Every page of this app, in the navigation's order, then those of the account. */
 export const NAV: Array<NavPage> = [
   ...NAV_GROUPS.flat().filter((i): i is NavPage => !isLink(i)),
-  { label: 'Preferences', to: '/preferences', icon: SlidersHorizontal },
-  { label: 'Profile', to: '/profile', icon: UserRound },
+  ...ACCOUNT,
 ]
 
 // Hidden on the 48px rail; shown when the navigation is wide and in the phone sheet.
@@ -140,21 +148,6 @@ export function AppSidebar({ onSearch }: { onSearch: () => void }) {
           </span>
           <span className={`min-w-0 flex-1 truncate font-medium tracking-[-0.02em] ${WIDE_ONLY}`}>
             instabox
-          </span>
-          <span className={`flex flex-none items-center ${WIDE_ONLY}`}>
-            {[DOCS, RULES].map((l) => (
-              <a
-                key={l.href}
-                href={l.href}
-                target="_blank"
-                rel="noreferrer"
-                className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-              >
-                <l.icon aria-hidden className="size-3.5" />
-                {l.label}
-                <span className="sr-only">(opens {l.where})</span>
-              </a>
-            ))}
           </span>
         </div>
         <SidebarMenu>
@@ -174,20 +167,12 @@ export function AppSidebar({ onSearch }: { onSearch: () => void }) {
       </SidebarContent>
       <SidebarFooter className="pb-3">
         <MonthCost />
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Official dashboard" className="text-muted-foreground">
-              <a href={HELP[2].href} target="_blank" rel="noreferrer">
-                <ArrowUpRight aria-hidden />
-                <span>Official dashboard</span>
-              </a>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <PreferencesItem />
-          <MaskToggle />
-          <WidthToggle />
+        {/* One row: the account's menu, and the two switches of this screen. On the rail they stand in a column. */}
+        <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:flex-col-reverse">
           <Account />
-        </SidebarMenu>
+          <HideNames />
+          <WidthToggle />
+        </div>
       </SidebarFooter>
     </Sidebar>
   )
@@ -269,12 +254,10 @@ function Navigation() {
                       <a href={item.href} target="_blank" rel="noreferrer">
                         <item.icon aria-hidden />
                         <span>{item.label}</span>
-                        {item.icon !== ArrowUpRight && (
-                          <ArrowUpRight
-                            aria-hidden
-                            className={`ml-auto text-subtle-foreground ${WIDE_ONLY}`}
-                          />
-                        )}
+                        <ArrowUpRight
+                          aria-hidden
+                          className={`ml-auto text-subtle-foreground ${WIDE_ONLY}`}
+                        />
                         <span className="sr-only">(opens {item.where})</span>
                       </a>
                     </SidebarMenuButton>
@@ -304,27 +287,6 @@ function Navigation() {
         </SidebarGroup>
       ))}
     </>
-  )
-}
-
-/** Preferences: how this dashboard looks and behaves, in this browser. */
-function PreferencesItem() {
-  const pathname = useLocation({ select: (location) => location.pathname })
-  const { isMobile, setOpenMobile } = useSidebar()
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        asChild
-        tooltip="Preferences"
-        isActive={pathname.startsWith('/preferences')}
-        className="text-muted-foreground data-[active=true]:text-foreground"
-      >
-        <Link to="/preferences" onClick={() => isMobile && setOpenMobile(false)}>
-          <SlidersHorizontal aria-hidden />
-          <span>Preferences</span>
-        </Link>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
   )
 }
 
@@ -405,12 +367,55 @@ function MonthCost() {
   )
 }
 
+/** A round icon control of the foot, with its name in a tooltip. */
+function FootButton({
+  label,
+  hint,
+  pressed,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string
+  hint?: string
+  pressed?: boolean
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={pressed}
+          disabled={disabled}
+          onClick={onClick}
+          className={cn(
+            'flex size-8 flex-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground disabled:opacity-50 max-md:size-10 [&>svg]:size-4',
+            pressed && 'bg-sidebar-accent text-foreground',
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        <span className="flex items-center gap-2">
+          {label}
+          {hint && <Kbd>{hint}</Kbd>}
+        </span>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 /**
- * Masks every name, ID and email on screen with invented ones, for a
- * screenshot to share, and shows the real ones again. While names are masked
- * the control itself says so, quietly, and offers a new set of names.
+ * Puts invented names, IDs and emails in place of the real ones, for a
+ * screenshot to share, and brings the real ones back. While they are hidden
+ * the control stays pressed, and a second one makes other names.
  */
-export function MaskToggle() {
+function HideNames() {
   const mask = usePref('mask')
   const [pending, setPending] = useState(false)
   const run = (to: 'on' | 'off' | 'shuffle') => {
@@ -418,39 +423,27 @@ export function MaskToggle() {
     // The page loads again when the switch succeeds.
     switchMask(to).catch((e: unknown) => {
       setPending(false)
-      toast.error(to === 'off' ? 'Could not show real names' : 'Could not mask names', {
+      toast.error(to === 'off' ? 'Could not show the names' : 'Could not hide the names', {
         description: errorMessage(e),
       })
     })
   }
-  const label = mask ? 'Show real names' : 'Mask names'
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        tooltip={label}
+    <>
+      {mask && (
+        <FootButton label="Other names" disabled={pending} onClick={() => run('shuffle')}>
+          <Shuffle aria-hidden />
+        </FootButton>
+      )}
+      <FootButton
+        label={mask ? 'Show names' : 'Hide names for a screenshot'}
+        pressed={mask}
         disabled={pending}
-        className={mask ? undefined : 'text-muted-foreground'}
         onClick={() => run(mask ? 'off' : 'on')}
       >
         <VenetianMask aria-hidden />
-        <span>{label}</span>
-      </SidebarMenuButton>
-      {mask && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <SidebarMenuAction
-              aria-label="Shuffle names"
-              disabled={pending}
-              className="text-muted-foreground"
-              onClick={() => run('shuffle')}
-            >
-              <Shuffle aria-hidden />
-            </SidebarMenuAction>
-          </TooltipTrigger>
-          <TooltipContent side="right">Shuffle names</TooltipContent>
-        </Tooltip>
-      )}
-    </SidebarMenuItem>
+      </FootButton>
+    </>
   )
 }
 
@@ -458,61 +451,81 @@ function WidthToggle() {
   const { isMobile, state, toggleSidebar } = useSidebar()
   // The phone sheet is always wide.
   if (isMobile) return null
-  const wide = state === 'expanded'
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        aria-label={wide ? 'Narrow the navigation' : 'Widen the navigation'}
-        tooltip={{
-          children: (
-            <span className="flex items-center gap-2">
-              Widen the navigation
-              <Kbd>⌘B</Kbd>
-            </span>
-          ),
-        }}
-        className="text-muted-foreground"
-        onClick={toggleSidebar}
-      >
-        <PanelLeft aria-hidden />
-        <span>Narrow</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+    <FootButton
+      label={state === 'expanded' ? 'Collapse the sidebar' : 'Expand the sidebar'}
+      hint="⌘B"
+      onClick={toggleSidebar}
+    >
+      <PanelLeft aria-hidden />
+    </FootButton>
   )
 }
 
-/** The account at the foot: it opens Profile. */
+/** The account at the foot: its menu holds the user's own pages and the links out of this app. */
 function Account() {
   const { me } = useDashboard()
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, state } = useSidebar()
   const pathname = useLocation({ select: (location) => location.pathname })
   const name = me.name || me.login
+  const close = () => isMobile && setOpenMobile(false)
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        asChild
-        tooltip={`${name}: profile`}
-        isActive={pathname.startsWith('/profile')}
-      >
-        <Link to="/profile" title={me.email || me.login} onClick={() => isMobile && setOpenMobile(false)}>
-          {me.avatarUrl ? (
-            <img
-              src={me.avatarUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="size-5 flex-none rounded-full bg-secondary"
-            />
-          ) : (
-            <span
-              aria-hidden
-              className="flex size-5 flex-none items-center justify-center rounded-full bg-secondary text-xs font-medium"
+    <SidebarMenu className="min-w-0 flex-1 group-data-[collapsible=icon]:flex-none">
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              tooltip={name}
+              aria-label={`Account: ${name}`}
+              isActive={/^\/(profile|preferences)/.test(pathname)}
+              className="data-[state=open]:bg-sidebar-accent"
             >
-              {name[0]?.toUpperCase()}
-            </span>
-          )}
-          <span className="min-w-0 truncate">{name}</span>
-        </Link>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+              {me.avatarUrl ? (
+                <img
+                  src={me.avatarUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="size-5 flex-none rounded-full bg-secondary group-data-[collapsible=icon]:-ml-0.5"
+                />
+              ) : (
+                <span
+                  aria-hidden
+                  className="flex size-5 flex-none items-center justify-center rounded-full bg-secondary text-xs font-medium group-data-[collapsible=icon]:-ml-0.5"
+                >
+                  {name[0]?.toUpperCase()}
+                </span>
+              )}
+              <span className="min-w-0 truncate">{name}</span>
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side={state === 'collapsed' && !isMobile ? 'right' : 'top'}
+            align={state === 'collapsed' && !isMobile ? 'end' : 'start'}
+            sideOffset={8}
+            className="min-w-56"
+          >
+            {ACCOUNT.map((page) => (
+              <DropdownMenuItem key={page.to} asChild>
+                <Link to={page.to} onClick={close}>
+                  <page.icon aria-hidden />
+                  {page.label}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            {HELP.map((l) => (
+              <DropdownMenuItem key={l.href} asChild>
+                <a href={l.href} target="_blank" rel="noreferrer">
+                  <l.icon aria-hidden />
+                  {l.label}
+                  <ArrowUpRight aria-hidden className="ml-auto text-subtle-foreground" />
+                  <span className="sr-only">(opens {l.where})</span>
+                </a>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }

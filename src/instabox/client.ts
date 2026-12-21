@@ -96,13 +96,13 @@ async function showMaskedNotice() {
     import('sonner'),
     import('#/lib/prefs'),
   ])
-  toast('Names are masked.', {
+  toast('Names are hidden, so nothing can change.', {
     id: 'names-masked',
     action: {
-      label: 'Show real names',
+      label: 'Show names',
       onClick: () =>
         void switchMask('off').catch((e: unknown) =>
-          toast.error('Could not show real names', { description: errorMessage(e) }),
+          toast.error('Could not show the names', { description: errorMessage(e) }),
         ),
     },
   })

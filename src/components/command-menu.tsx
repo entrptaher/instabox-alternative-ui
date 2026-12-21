@@ -181,16 +181,16 @@ export function CommandMenu({
               <CommandShortcut>N</CommandShortcut>
             </CommandItem>
             <CommandItem
-              value={mask ? 'show real names unmask' : 'mask names hide screenshot'}
+              value={mask ? 'show real names unmask' : 'hide mask names screenshot'}
               onSelect={run(() => void switchTo(mask ? 'off' : 'on'))}
             >
               <VenetianMask aria-hidden />
-              {mask ? 'Show real names' : 'Mask names'}
+              {mask ? 'Show names' : 'Hide names for a screenshot'}
             </CommandItem>
             {mask && (
-              <CommandItem value="shuffle names" onSelect={run(() => void switchTo('shuffle'))}>
+              <CommandItem value="other shuffle names" onSelect={run(() => void switchTo('shuffle'))}>
                 <Shuffle aria-hidden />
-                Shuffle names
+                Other names
               </CommandItem>
             )}
             {THEMES.map(([theme, label, Icon]) => (

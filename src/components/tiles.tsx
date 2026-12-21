@@ -2043,10 +2043,10 @@ export function TilesMenu({
         <Button ref={menuButton} variant="outline" className="max-sm:w-full" data-slot="tiles-menu">
           <LayoutGrid aria-hidden />
           Layout
-          <span className="text-xs text-muted-foreground">
-            {labelOf(preset)}
-            {!zen && hidden.length > 0 && ` · ${hidden.length} hidden`}
-          </span>
+          <span className="sr-only">: {labelOf(preset)}</span>
+          {!zen && hidden.length > 0 && (
+            <span className="text-xs text-muted-foreground">{hidden.length} hidden</span>
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-60">
@@ -2093,24 +2093,24 @@ export function TilesMenu({
           <>
             <DropdownMenuItem disabled={preset === 'tabbed'} onSelect={() => tidy()}>
               <Sparkles aria-hidden />
-              Tidy
+              Tidy up
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Add a tile</DropdownMenuLabel>
-            {hidden.length === 0 ? (
-              <DropdownMenuItem disabled>Every tile is on the page</DropdownMenuItem>
-            ) : (
-              hidden.map((id) => (
-                <DropdownMenuItem
-                  key={id}
-                  onSelect={() =>
-                    commit(showTile(layout, id, specs), `${titleOf(specs, id)} is on the page again.`)
-                  }
-                >
-                  <Plus aria-hidden />
-                  {titleOf(specs, id)}
-                </DropdownMenuItem>
-              ))
+            {hidden.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Hidden tiles</DropdownMenuLabel>
+                {hidden.map((id) => (
+                  <DropdownMenuItem
+                    key={id}
+                    onSelect={() =>
+                      commit(showTile(layout, id, specs), `${titleOf(specs, id)} is on the page again.`)
+                    }
+                  >
+                    <Plus aria-hidden />
+                    {titleOf(specs, id)}
+                  </DropdownMenuItem>
+                ))}
+              </>
             )}
           </>
         )}
@@ -2120,7 +2120,7 @@ export function TilesMenu({
           onSelect={() => commit(null, 'The layout is back to its default.')}
         >
           <RotateCcw aria-hidden />
-          Reset the layout
+          Reset layout
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

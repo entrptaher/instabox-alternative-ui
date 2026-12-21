@@ -196,8 +196,8 @@ export async function proxyInstabox(request: Request): Promise<Response> {
     return errorResponse(
       403,
       'names_masked',
-      'Nothing can be changed while names are masked.',
-      { hint: 'Show real names, then try again.' },
+      'Nothing can change while names are hidden.',
+      { hint: 'Show the names, then try again.' },
     )
   return forward(request, mask)
 }

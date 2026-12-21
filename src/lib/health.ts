@@ -45,13 +45,25 @@ export function lifecycleOf(m: Machine): Lifecycle {
 // Why a start is locked. No reason: the machine reached its max runtime.
 function lockReason(m: Machine) {
   if (m.cooldownReason === 'admin_hold')
-    return 'An admin holds it to move it to another host.'
+    return 'instabox is moving it to another host.'
   // The API says what it did without a subject: "was reaching known abuse addresses".
   const said = m.abuseLock?.explanation.trim().replace(/\.?$/, '.')
   if (said && said !== '.')
     return /^[a-z]/.test(said) ? `The machine ${said}` : said
   if (m.cooldownReason) return 'An automatic abuse check paused it.'
   return 'It reached its max runtime.'
+}
+
+// The API's error codes in words. A code that is not here stays as it is.
+const ERROR_WORDS: Record<string, string> = {
+  host_oom: 'Host out of memory',
+  no_capacity: 'No room on a host',
+}
+
+/** "Host out of memory" for `host_oom`; "Disk attach failed" for a code without words of its own. */
+function errorLabel(code: string) {
+  const said = ERROR_WORDS[code] ?? code.replace(/[_-]+/g, ' ')
+  return said[0].toUpperCase() + said.slice(1)
 }
 
 export interface Finding {
@@ -73,19 +85,17 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
     out.push({
       key: 'error',
       severity: 3,
-      label: m.lastError?.code ? `Error: ${m.lastError.code}` : 'Error',
-      detail:
-        m.lastError?.message ??
-        'The machine is in the error state. Its log shows why it did not start.',
+      label: m.lastError?.code ? errorLabel(m.lastError.code) : 'Error',
+      detail: m.lastError?.message ?? 'It did not start. The log shows why.',
+      facts: m.lastError?.code ? [{ label: 'Code', value: m.lastError.code }] : undefined,
     })
 
   if (m.runtime.hostUnreachable)
     out.push({
       key: 'host',
       severity: 3,
-      label: 'Host unreachable',
-      detail:
-        'The host this machine runs on does not answer. SSH, exec and files fail until it does.',
+      label: 'Not reachable',
+      detail: 'Its host does not answer. SSH, commands and files fail until it does.',
     })
 
   if (m.deleteAt) {
@@ -95,7 +105,7 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
         key: 'delete',
         severity: left <= HOUR ? 3 : left <= DAY ? 2 : 1,
         label: `Deletes in ${duration(left)}`,
-        detail: `The machine is deleted on ${fullTime(m.deleteAt)}, whatever its state.`,
+        detail: `It is deleted on ${fullTime(m.deleteAt)}.`,
       })
   }
 
@@ -107,15 +117,15 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
         key: 'oom',
         // A kill in the last two days is a concern; an older one is on watch.
         severity: age <= 2 * DAY ? 2 : 1,
-        label: `${kills} OOM ${kills === 1 ? 'kill' : 'kills'}, last ${timeAgo(m.lastOom.at, now)}`,
-        detail: `The kernel killed a process for lack of memory${
-          m.lastOom.cgroup ? ', at the memory limit of a container or unit' : ''
+        label: `Out of memory${kills > 1 ? ` ${kills}×` : ''}, ${timeAgo(m.lastOom.at, now)}`,
+        detail: `A program was stopped because ${
+          m.lastOom.cgroup ? 'its container ran out of memory' : 'the machine ran out of memory'
         }.`,
         facts: [
           // The kernel cuts the name at 15 bytes.
-          { label: 'Process', value: m.lastOom.process },
-          { label: 'Its memory', value: bytes(m.lastOom.rssBytes) },
-          { label: 'Last kill', value: fullTime(m.lastOom.at) },
+          { label: 'Program', value: m.lastOom.process },
+          { label: 'It used', value: bytes(m.lastOom.rssBytes) },
+          { label: 'Last time', value: fullTime(m.lastOom.at) },
         ],
       })
   }
@@ -124,9 +134,9 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
     out.push({
       key: 'lock',
       severity: 2,
-      label: 'Start locked',
+      label: 'Cannot start yet',
       detail: [
-        `A start is refused until ${fullTime(m.cooldownUntil)}.`,
+        `It can start again on ${fullTime(m.cooldownUntil)}.`,
         lockReason(m),
       ]
         .filter(Boolean)
@@ -139,7 +149,7 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
       severity: 2,
       label: 'Cannot start',
       detail:
-        "The workspace's early free allowance ended, and it has more free machines than its plan allows.",
+        'This workspace has more free machines than its plan allows.',
     })
 
   if (m.state === 'running') {
@@ -148,7 +158,7 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
         key: 'always-on',
         severity: 1,
         label: 'Auto-pause off',
-        detail: 'The machine runs, and is billed, until it is stopped.',
+        detail: 'It runs, and costs money, until you stop it.',
       })
     const ran = m.runStartedAt ? now - Date.parse(m.runStartedAt) : 0
     if (ran > DAY)
@@ -156,7 +166,7 @@ export function findingsOf(m: Machine, now = renderNow()): Array<Finding> {
         key: 'long-run',
         severity: 1,
         label: `Running ${duration(ran)}`,
-        detail: `It has run without a pause since ${fullTime(m.runStartedAt!)}.`,
+        detail: `It has not paused since ${fullTime(m.runStartedAt!)}.`,
       })
   }
 

@@ -33,7 +33,7 @@ const SECTIONS: Array<{ title: string; rows: Array<[keys: Array<string>, what: s
       [['⌘', 'K'], 'Jump to a page or machine, or run an action'],
       [['/'], 'Filter the list of the page'],
       [['N'], 'New machine'],
-      [['⌘', 'B'], 'Narrow or widen the navigation'],
+      [['⌘', 'B'], 'Collapse or expand the sidebar'],
       [['?'], 'These shortcuts'],
     ],
   },
@@ -60,7 +60,7 @@ const SECTIONS: Array<{ title: string; rows: Array<[keys: Array<string>, what: s
   {
     title: 'Tiles',
     rows: [
-      [['Space'], 'Pick up the tile whose title has the focus, and drop it'],
+      [['Space'], 'Pick up the focused tile, and drop it'],
       [['←', '→', '↑', '↓'], 'Move the tile you hold'],
       [['Esc'], 'Put it back'],
     ],
