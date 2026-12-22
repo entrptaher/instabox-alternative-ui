@@ -203,7 +203,7 @@ export function loadWebhook({
 // ---------------------------------------------------------------------------
 // Words.
 
-/** "Machine created" for `sandbox.created`: the product's words; the API's name stays beside it. */
+/** "Machine created" for `sandbox.created`: the product's words; the raw name is the row's title. */
 export function eventLabel(type: string) {
   const [kind, what = ''] = type.split('.')
   const noun =
@@ -227,11 +227,11 @@ export function eventsSummary(events: Array<string>, all: number) {
 /** The kinds of events, for the groups of the event list: "Machine", "Snapshot". */
 export const eventKind = (type: string) => eventLabel(type).split(' ')[0]
 
-/** An endpoint's state: on, off by an admin, off by the server after 5 days of failures, or failing. */
+/** A webhook's state: on, off by an admin, off by the server after 5 days of failures, or failing. */
 export function endpointState(w: Webhook): { label: string; look: Lifecycle } {
   if (!w.enabled)
     return w.disabledReason === 'failing'
-      ? { label: 'Disabled: failing', look: 'error' }
+      ? { label: 'Disabled after failures', look: 'error' }
       : { label: 'Disabled', look: 'stopped' }
   return w.failingSince ? { label: 'Failing', look: 'error' } : { label: 'Enabled', look: 'running' }
 }

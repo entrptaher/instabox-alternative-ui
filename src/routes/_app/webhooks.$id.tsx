@@ -1,9 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, RotateCw, Send } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
+  Card,
   CopyButton,
   Empty,
   ErrorNote,
@@ -17,21 +20,18 @@ import {
   Panel,
   RowActions,
   RowButton,
+  Skeleton,
   SkeletonFields,
   SortHead,
   Spinner,
   StateText,
-  StatBody,
-  StatBodySkeleton,
   TABLE,
   Time,
   Toolbar,
-  ToolbarEnd,
   share,
   timeValue,
   useSort,
 } from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import {
@@ -67,27 +67,14 @@ import {
 import { useDashboard } from '#/lib/dashboard'
 import { cn } from '#/lib/utils'
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
-import type { TileSpec } from '#/components/tiles'
 import type { Schemas } from '#/instabox/client'
 import type { Webhook, WebhookDelivery } from '#/instabox/webhooks-queries'
 
 export const Route = createFileRoute('/_app/webhooks/$id')({
   loader: loadWebhook,
-  head: () => ({ meta: [{ title: 'Endpoint · Webhooks · instabox' }] }),
+  head: () => ({ meta: [{ title: 'Webhook · instabox' }] }),
   component: EndpointPage,
 })
-
-// The numbers of the last deliveries in a row; the deliveries beside the
-// endpoint and the delivery chosen in the list.
-const TILES = [
-  { id: 'delivered', title: 'Delivered', size: 'fit', band: 0, column: 0, span: 3 },
-  { id: 'failed', title: 'Failed', size: 'fit', band: 0, column: 1, span: 3 },
-  { id: 'last', title: 'Last delivery', size: 'fit', band: 0, column: 2, span: 3 },
-  { id: 'response', title: 'Median response', size: 'fit', band: 0, column: 3, span: 3 },
-  { id: 'deliveries', title: 'Deliveries', size: 'fill', band: 1, column: 0, span: 8 },
-  { id: 'endpoint', title: 'Endpoint', size: 'fit', band: 1, column: 1, span: 4 },
-  { id: 'delivery', title: 'Delivery', size: 'fill', band: 1, column: 1, span: 4 },
-] as const satisfies ReadonlyArray<TileSpec>
 
 type StateFilter = 'all' | WebhookDelivery['state']
 
@@ -110,7 +97,6 @@ function EndpointPage() {
   const { org } = useDashboard()
   const { id } = Route.useParams()
   const navigate = useNavigate()
-  const tiles = useTiles('webhook', TILES)
   const list = useQuery(webhooksQuery(org.id))
   const endpoint = useQuery(webhookQuery(org.id, id))
   const deliveries = useInfiniteQuery(deliveriesQuery(org.id, id))
@@ -119,22 +105,28 @@ function EndpointPage() {
   const [query, setQuery] = useState('')
   const [state, setState] = useState<StateFilter>('all')
   const [chosen, setChosen] = useState<string | null>(null)
+  const detail = useRef<HTMLDivElement>(null)
   const [editing, setEditing] = useState(false)
   const [rotating, setRotating] = useState<Webhook | null>(null)
   const [deleting, setDeleting] = useState<Webhook | null>(null)
 
   const all = useMemo(() => deliveries.data?.pages.flatMap((p) => p.items) ?? [], [deliveries.data])
   const w = endpoint.data
-  const name = w ? shortUrl(w.url) : 'Endpoint'
+  const name = w ? shortUrl(w.url) : 'Webhook'
   const selected = all.find((d) => d.id === chosen) ?? all[0]
 
+  // The chosen delivery is under the webhook, and under the list on a phone: it comes into view.
+  const choose = (delivery: string) => {
+    setChosen(delivery)
+    requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'nearest' }))
+  }
   const sendTest = () =>
     w &&
     test.mutate(
       { orgId: org.id, webhookId: w.id },
       {
         // The new delivery shows in the list, chosen.
-        onSuccess: (d) => setChosen(d.id),
+        onSuccess: (d) => choose(d.id),
         onError: (error) =>
           toast.error(`Could not send a test event to ${name}`, { description: errorMessage(error) }),
       },
@@ -155,7 +147,7 @@ function EndpointPage() {
     <Button variant="ghost" asChild className="-ml-3 text-muted-foreground hover:text-foreground">
       <Link to="/webhooks">
         <ArrowLeft aria-hidden />
-        All endpoints
+        All webhooks
       </Link>
     </Button>
   )
@@ -163,15 +155,15 @@ function EndpointPage() {
   if (endpoint.isError && endpoint.error instanceof ApiError && endpoint.error.status === 404)
     return (
       <Page>
-        <PageHeader title="Endpoint" />
+        <PageHeader title="Webhook" />
         <Toolbar>{back}</Toolbar>
         <Panel>
-          <Empty title="No such endpoint">This workspace has no webhook endpoint with this ID.</Empty>
+          <Empty title="No such webhook">This workspace has no webhook with this ID.</Empty>
         </Panel>
       </Page>
     )
 
-  // The main action: send a test event; while the endpoint is off, the way to turn it on.
+  // The main action: send a test event; while the webhook is off, the way to turn it on.
   const main = w ? (
     w.enabled ? (
       <Button onClick={sendTest} disabled={test.isPending} aria-busy={test.isPending}>
@@ -181,18 +173,19 @@ function EndpointPage() {
     ) : (
       <Button onClick={() => setEnabled(true)} disabled={update.isPending} aria-busy={update.isPending}>
         {update.isPending && <Spinner />}
-        Enable endpoint
+        Enable webhook
       </Button>
     )
   ) : null
 
-  const finished = all.filter((d) => d.state !== 'pending')
-  const delivered = finished.filter((d) => d.state === 'succeeded').length
   const durations = all.flatMap((d) => d.attemptLog.map((a) => a.durationMs))
-  const last = all.find((d) => d.lastAttemptAt)
-  const loaded = `of the last ${all.length} ${all.length === 1 ? 'delivery' : 'deliveries'}`
-  const stat = (body: { value: string; context: string }) =>
-    deliveries.isPending ? <StatBodySkeleton /> : <StatBody {...body} />
+  const traffic: Traffic = {
+    pending: deliveries.isPending,
+    last: all.find((d) => d.lastAttemptAt),
+    attempts: durations.length,
+    typical: quantile(durations, 0.5),
+    most: quantile(durations, 0.9),
+  }
 
   return (
     <Page>
@@ -222,90 +215,60 @@ function EndpointPage() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="delivered">
-          {stat(
-            finished.length
-              ? { value: `${Math.round((delivered / finished.length) * 100)}%`, context: loaded }
-              : { value: '–', context: 'No delivery has ended' },
-          )}
-        </Tile>
-        <Tile id="failed">
-          {stat({ value: String(all.filter((d) => d.state === 'failed').length), context: loaded })}
-        </Tile>
-        <Tile id="last">
-          {deliveries.isPending ? (
-            <StatBodySkeleton />
-          ) : last?.lastAttemptAt ? (
-            <StatBody
-              value={<Time iso={last.lastAttemptAt} />}
-              context={
-                last.lastStatus
-                  ? `HTTP ${last.lastStatus} · ${eventLabel(last.eventType)}`
-                  : `${last.lastError ?? 'No answer'} · ${eventLabel(last.eventType)}`
-              }
+      <Blocks fill>
+        <Block span={8}>
+          <Card title="Deliveries">
+            <DeliveriesTable
+              orgId={org.id}
+              webhookId={id}
+              deliveries={deliveries}
+              rows={all}
+              query={query}
+              state={state}
+              selected={selected?.id}
+              onSelect={choose}
+              onClear={() => {
+                setQuery('')
+                setState('all')
+              }}
+              onTest={w?.enabled ? sendTest : undefined}
             />
-          ) : (
-            <StatBody value="–" context="No attempt yet" />
+          </Card>
+        </Block>
+        {/* The two cards scroll together; the padding keeps their rings whole. */}
+        <Block span={4} className="@3xl/page:-m-1 @3xl/page:max-h-[calc(100%+0.5rem)] @3xl/page:overflow-y-auto @3xl/page:p-1">
+          <Card title="Webhook" className="flex-none">
+            {endpoint.isPending ? (
+              <SkeletonFields rows={7} />
+            ) : endpoint.isError ? (
+              <ErrorNote error={endpoint.error} onRetry={() => endpoint.refetch()} />
+            ) : (
+              <EndpointFields
+                endpoint={endpoint.data}
+                traffic={traffic}
+                allEvents={list.data?.eventTypes.length ?? endpoint.data.events.length}
+                pending={update.isPending}
+                onEnabled={setEnabled}
+                onEdit={() => setEditing(true)}
+                onRotate={() => setRotating(endpoint.data)}
+                onDelete={() => setDeleting(endpoint.data)}
+              />
+            )}
+          </Card>
+          {(deliveries.isPending || selected) && (
+            <div ref={detail} className="flex-none scroll-my-1">
+              <Card title="Delivery" action={selected && <Time iso={selected.createdAt} />}>
+                {selected ? (
+                  <DeliveryDetail orgId={org.id} webhookId={id} delivery={selected} />
+                ) : (
+                  <SkeletonFields rows={5} />
+                )}
+              </Card>
+            </div>
           )}
-        </Tile>
-        <Tile id="response">
-          {stat(
-            durations.length
-              ? { value: ms(quantile(durations, 0.5)!), context: `p90 ${ms(quantile(durations, 0.9)!)} · ${durations.length} attempts` }
-              : { value: '–', context: 'No attempt yet' },
-          )}
-        </Tile>
-        <Tile id="deliveries">
-          <DeliveriesTable
-            orgId={org.id}
-            webhookId={id}
-            deliveries={deliveries}
-            rows={all}
-            query={query}
-            state={state}
-            selected={selected?.id}
-            onSelect={setChosen}
-            onClear={() => {
-              setQuery('')
-              setState('all')
-            }}
-            onTest={w?.enabled ? sendTest : undefined}
-          />
-        </Tile>
-        <Tile id="endpoint">
-          {endpoint.isPending ? (
-            <SkeletonFields rows={7} />
-          ) : endpoint.isError ? (
-            <ErrorNote error={endpoint.error} onRetry={() => endpoint.refetch()} />
-          ) : (
-            <EndpointFields
-              endpoint={endpoint.data}
-              allEvents={list.data?.eventTypes.length ?? endpoint.data.events.length}
-              pending={update.isPending}
-              onEnabled={setEnabled}
-              onEdit={() => setEditing(true)}
-              onRotate={() => setRotating(endpoint.data)}
-              onDelete={() => setDeleting(endpoint.data)}
-            />
-          )}
-        </Tile>
-        <Tile id="delivery" action={selected && <Time iso={selected.createdAt} />}>
-          {deliveries.isPending ? (
-            <SkeletonFields rows={6} />
-          ) : deliveries.isError ? (
-            <Empty title="No delivery to show" />
-          ) : selected ? (
-            <DeliveryDetail orgId={org.id} webhookId={id} delivery={selected} />
-          ) : (
-            <Empty title="No delivery">Choose a delivery in the list to see its attempts and its payload.</Empty>
-          )}
-        </Tile>
-      </Tiles>
+        </Block>
+      </Blocks>
 
       {w && (
         <EndpointDialog
@@ -327,8 +290,19 @@ function EndpointPage() {
   )
 }
 
+/** What the loaded deliveries say about the webhook. */
+interface Traffic {
+  pending: boolean
+  last?: WebhookDelivery
+  attempts: number
+  /** The median and the 90% length of an attempt, in ms. */
+  typical?: number
+  most?: number
+}
+
 function EndpointFields({
   endpoint: w,
+  traffic,
   allEvents,
   pending,
   onEnabled,
@@ -337,6 +311,7 @@ function EndpointFields({
   onDelete,
 }: {
   endpoint: Webhook
+  traffic: Traffic
   allEvents: number
   pending: boolean
   onEnabled: (enabled: boolean) => void
@@ -345,48 +320,75 @@ function EndpointFields({
   onDelete: () => void
 }) {
   const state = endpointState(w)
+  const { last, typical, most } = traffic
   return (
     <>
-    <Fields className="[--field-label:7rem]">
-      <Field label="URL">
-        <span className="min-w-0 truncate font-mono" title={w.url}>
-          {w.url}
-        </span>
-        <CopyButton text={w.url} label="Copy the URL" />
-      </Field>
-      <Field label="State">
-        <StateText look={pending ? 'changing' : state.look} label={state.label} className="flex-1" />
-        <Button variant="outline" size="xs" disabled={pending} onClick={() => onEnabled(!w.enabled)}>
-          {w.enabled ? 'Disable' : 'Enable'}
-        </Button>
-      </Field>
-      {w.failingSince && (
-        <Field label="Failing since">
-          <Time iso={w.failingSince} />
+      <Fields className="[--field-label:7.5rem]">
+        <Field label="URL">
+          <span className="min-w-0 truncate font-mono" title={w.url}>
+            {w.url}
+          </span>
+          <CopyButton text={w.url} label="Copy the URL" />
         </Field>
-      )}
-      <Field label="Events">
-        <span className="truncate" title={w.events.join(', ')}>
-          {eventsSummary(w.events, allEvents)}
-        </span>
-      </Field>
-      <Field label="Description">
-        {w.description ? (
-          <span className="min-w-0 text-pretty">{w.description}</span>
-        ) : (
-          <span className="text-subtle-foreground">–</span>
+        <Field label="State">
+          <StateText look={pending ? 'changing' : state.look} label={state.label} className="flex-1" />
+          <Button variant="outline" size="xs" disabled={pending} onClick={() => onEnabled(!w.enabled)}>
+            {w.enabled ? 'Disable' : 'Enable'}
+          </Button>
+        </Field>
+        {w.failingSince && (
+          <Field label="Failing since">
+            <Time iso={w.failingSince} />
+          </Field>
         )}
-      </Field>
-      <Field label="Created">
-        <Time iso={w.createdAt} />
-      </Field>
-      <Field label="Signing secret">
-        <span className="flex-1 text-muted-foreground">Shown once</span>
-        <Button variant="outline" size="xs" onClick={onRotate}>
-          New secret…
-        </Button>
-      </Field>
-    </Fields>
+        {traffic.pending && (
+          <>
+            <Field label="Last delivery">
+              <Skeleton className="h-3 w-24" />
+            </Field>
+            <Field label="Typical response">
+              <Skeleton className="h-3 w-24" />
+            </Field>
+          </>
+        )}
+        {last?.lastAttemptAt && (
+          <Field label="Last delivery">
+            <span className="truncate" title={[eventLabel(last.eventType), last.lastError].filter(Boolean).join(': ')}>
+              <Time iso={last.lastAttemptAt} />
+              <span className="text-muted-foreground">
+                {' · '}
+                {last.lastStatus ? `HTTP ${last.lastStatus}` : 'No answer'}
+              </span>
+            </span>
+          </Field>
+        )}
+        {typical !== undefined && (
+          <Field label="Typical response">
+            <span className="truncate tabular-nums" title={`Median of ${traffic.attempts} attempts`}>
+              {ms(typical)}
+              {most !== undefined && <span className="text-muted-foreground"> · 90% under {ms(most)}</span>}
+            </span>
+          </Field>
+        )}
+        <Field label="Events">
+          <span className="truncate" title={w.events.map(eventLabel).join(', ')}>
+            {eventsSummary(w.events, allEvents)}
+          </span>
+        </Field>
+        {w.description && (
+          <Field label="Description">
+            <span className="min-w-0 text-pretty">{w.description}</span>
+          </Field>
+        )}
+        <Field label="Created">
+          <Time iso={w.createdAt} />
+        </Field>
+        <Field label="Signing secret">
+          <Button variant="outline" size="xs" onClick={onRotate}>
+            New secret…
+          </Button>
+        </Field>
+      </Fields>
       <div className="flex items-center gap-2 border-t border-line-subtle px-(--pad) py-3">
         <Button variant="outline" size="sm" onClick={onEdit}>
           Edit…
@@ -406,6 +408,14 @@ const SORT = {
   status: (d: WebhookDelivery) => d.lastStatus,
   attempted: (d: WebhookDelivery) => timeValue(d.lastAttemptAt),
   created: (d: WebhookDelivery) => timeValue(d.createdAt),
+}
+
+// The columns a narrow table leaves out; the chosen delivery shows each of them.
+const COL = {
+  created: 'hidden @[31rem]/block:table-cell',
+  status: 'hidden @[36rem]/block:table-cell',
+  attempts: 'hidden @[42rem]/block:table-cell',
+  attempted: 'hidden @[50rem]/block:table-cell',
 }
 
 function DeliveriesTable({
@@ -449,7 +459,7 @@ function DeliveriesTable({
   if (rows.length === 0)
     return (
       <Empty title="No deliveries">
-        <p>A delivery appears for each event this endpoint takes. They are kept 30 days.</p>
+        <p>Each event sent to this webhook shows here for 30 days.</p>
         {onTest && (
           <Button variant="outline" className="mt-3" onClick={onTest}>
             Send a test event
@@ -471,11 +481,11 @@ function DeliveriesTable({
       <TableHeader>
         <TableRow className={TABLE.headRow}>
           <SortHead label="Event" column="event" style={share(80)} {...sortProps} />
-          <SortHead label="State" column="state" style={share(50)} {...sortProps} />
-          <SortHead label="Attempts" column="attempts" numeric className="hidden xl:table-cell" style={share(45)} {...sortProps} />
-          <SortHead label="HTTP" column="status" numeric className="hidden md:table-cell" style={share(36)} {...sortProps} />
-          <SortHead label="Last attempt" column="attempted" className="hidden 2xl:table-cell" style={share(55)} {...sortProps} />
-          <SortHead label="Created" column="created" className="hidden sm:table-cell" style={share(50)} {...sortProps} />
+          <SortHead label="State" column="state" className="@max-[25rem]/block:w-16 @[25rem]/block:w-[50%]" {...sortProps} />
+          <SortHead label="Attempts" column="attempts" numeric className={COL.attempts} style={share(45)} {...sortProps} />
+          <SortHead label="HTTP" column="status" numeric className={COL.status} style={share(36)} {...sortProps} />
+          <SortHead label="Last attempt" column="attempted" className={COL.attempted} style={share(55)} {...sortProps} />
+          <SortHead label="Created" column="created" className={COL.created} style={share(50)} {...sortProps} />
           <TableHead className={cn(TABLE.head, TABLE.actions)}>
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -513,10 +523,10 @@ function DeliveriesTable({
               )}
             </span>
           </TableCell>
-          <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
-          <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-          <TableCell className={cn(TABLE.foot, 'hidden 2xl:table-cell')} />
-          <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
+          <TableCell className={cn(TABLE.foot, COL.attempts)} />
+          <TableCell className={cn(TABLE.foot, COL.status)} />
+          <TableCell className={cn(TABLE.foot, COL.attempted)} />
+          <TableCell className={cn(TABLE.foot, COL.created)} />
           <TableCell className={TABLE.foot} />
         </TableRow>
       </TableFooter>
@@ -588,20 +598,20 @@ function DeliveryRow({
       <TableCell className={cn(TABLE.cell, TABLE.clip)}>
         <span title={d.lastError}>
           <StateText
-            dot="narrow"
+            className="@max-[25rem]/block:[&>span:last-child]:sr-only"
             look={retry.pending ? 'changing' : state.look}
-            label={retry.pending ? 'Queuing' : state.label}
+            label={retry.pending ? 'Sending' : state.label}
           />
         </span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden xl:table-cell')}>{d.attempts}</TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden md:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, COL.attempts)}>{d.attempts}</TableCell>
+      <TableCell className={cn(TABLE.cell, TABLE.num, COL.status)}>
         {d.lastStatus ?? <span className="text-subtle-foreground">–</span>}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground 2xl:table-cell')}>
-        {d.lastAttemptAt ? <Time iso={d.lastAttemptAt} /> : <span className="text-subtle-foreground">–</span>}
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.attempted, 'text-muted-foreground')}>
+        {d.lastAttemptAt && <Time iso={d.lastAttemptAt} />}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.created, 'text-muted-foreground')}>
         <Time iso={d.createdAt} />
       </TableCell>
       <TableCell className={TABLE.cell}>
@@ -615,7 +625,7 @@ function DeliveryRow({
             )
           }
         >
-          <DropdownMenuItem onSelect={onSelect}>Show attempts and payload</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onSelect}>Show delivery</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => copy(d.eventId, 'the event ID')}>Copy event ID</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => copy(d.id, 'the delivery ID')}>Copy delivery ID</DropdownMenuItem>
         </RowActions>
@@ -639,24 +649,25 @@ function DeliveryDetail({
   const payload = JSON.stringify(d.payload, null, 2)
   const lastResponse = [...d.attemptLog].reverse().find((a) => a.response)?.response
   return (
-    <div className="min-h-0 flex-auto overflow-y-auto">
-      <Fields className="[--field-label:7rem]">
+    <>
+      <Fields className="[--field-label:7.5rem]">
         <Field label="Event">
-          <span className="truncate">{eventLabel(d.eventType)}</span>
-          <span className="truncate font-mono text-xs text-subtle-foreground">{d.eventType}</span>
+          <span className="truncate" title={d.eventType}>
+            {eventLabel(d.eventType)}
+          </span>
         </Field>
         <Field label="State">
           <StateText look={state.look} label={state.label} className="flex-1" />
-          {d.retryable ? (
+          {d.retryable && (
             <Button variant="outline" size="xs" disabled={retry.pending} aria-busy={retry.pending} onClick={retry.run}>
               {retry.pending && <Spinner className="size-3" />}
               Send again
             </Button>
-          ) : null}
+          )}
         </Field>
         {d.lastError && (
           <Field label="Last error">
-            <span className="min-w-0 text-pretty">{d.lastError}</span>
+            <span className="min-w-0 text-pretty wrap-anywhere">{d.lastError}</span>
           </Field>
         )}
         {d.nextAttemptAt && (
@@ -665,28 +676,26 @@ function DeliveryDetail({
           </Field>
         )}
         <Field label="Event ID">
-          <span className="truncate font-mono text-xs">{d.eventId}</span>
+          <span className="truncate font-mono text-xs" title={d.eventId}>
+            {d.eventId}
+          </span>
           <CopyButton text={d.eventId} label="Copy the event ID" />
         </Field>
       </Fields>
-        {!d.retryable && d.state !== 'succeeded' && (
-          <div className="border-t border-line-subtle px-(--pad) py-2">
-            <Hint>
-              {d.state === 'pending'
-                ? 'It is still being sent. Send again is possible once it ends.'
-                : 'Its event is too old to send again.'}
-            </Hint>
-          </div>
-        )}
+      {!d.retryable && d.state === 'failed' && (
+        <div className="border-t border-line-subtle px-(--pad) py-2">
+          <Hint>This event is too old to send again.</Hint>
+        </div>
+      )}
       {d.attemptLog.length > 0 && (
-        <Table className={TABLE.fixed}>
+        <Table className={cn(TABLE.fixed, 'border-t border-border')}>
           <TableHeader>
             <TableRow className={TABLE.headRow}>
               <TableHead className={cn(TABLE.head, 'static')} style={share(30)}>
                 Attempt
               </TableHead>
               <TableHead className={cn(TABLE.head, 'static')} style={share(45)}>
-                At
+                Time
               </TableHead>
               <TableHead className={cn(TABLE.head, TABLE.num, 'static')} style={share(30)}>
                 HTTP
@@ -714,7 +723,7 @@ function DeliveryDetail({
       )}
       {lastResponse && <Code title="Last response" text={lastResponse} />}
       <Code title="Payload" text={payload} />
-    </div>
+    </>
   )
 }
 

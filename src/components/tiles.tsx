@@ -14,7 +14,7 @@
 // scroll as a whole. In a band of two columns or more every column ends on
 // one line: in each column the tile that can use the room (`fill`, or
 // `grow`: a table, a list, a chart) takes what is left; without one, its
-// cards share it.
+// cards share it, except a `rigid` one, which ends where its content ends.
 //
 //   const TILES = [
 //     { id: 'machines', title: 'Machines', size: 'fill', span: 8, main: true },
@@ -172,10 +172,19 @@ import type {
   Preset,
   RowOf,
   TilePlace,
-  TileSpec,
+  TileSpec as PlacedTile,
 } from '#/lib/layouts'
 
-export type { TileSpec } from '#/lib/layouts'
+/** A tile's description: its place (`#/lib/layouts`) and how its card uses the room. */
+export interface TileSpec extends PlacedTile {
+  /**
+   * The card always ends where its content ends: it takes no spare room, also
+   * where no tile of its column can use it (a few rows beside a long table).
+   */
+  rigid?: boolean
+  /** On a phone, a column of this tile alone takes half of the row (a number). */
+  half?: boolean
+}
 
 /** The gap of the grid, in px (`gap-6`). */
 const GAP = GAP_PX
@@ -1082,6 +1091,8 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
   const fill = whole || shown.bands.some((band) => stretches(band, specs))
   const isFill = (id: string) => specs.find((s) => s.id === id)?.size === 'fill'
   const grows = (id: string) => !!specs.find((s) => s.id === id)?.grow
+  const isRigid = (id: string) => !!specs.find((s) => s.id === id)?.rigid
+  const isHalf = (id: string) => !!specs.find((s) => s.id === id)?.half
 
   const card = (group: GroupOf, grow: boolean, className?: string) => {
     const spec = specs.find((s) => s.id === group.shown.id)
@@ -1151,6 +1162,11 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
           fill
             ? 'md:min-h-0 md:flex-1 @max-3xl/page:flex-none @max-3xl/page:pb-8'
             : 'flex-none',
+          // Bands that are taller than the window (a band of a set height, a low
+          // window) run over the page's foot space. So the tiles reach over that
+          // space (32px) and end with it themselves: the gap and 8px.
+          fill &&
+            "@3xl/page:[[data-slot=page]>&]:-mb-8 @3xl/page:[[data-slot=page]>&]:after:h-2 @3xl/page:[[data-slot=page]>&]:after:flex-none @3xl/page:[[data-slot=page]>&]:after:content-['']",
         )}
       >
         {shown.bands.map((band, b) => {
@@ -1180,7 +1196,6 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
             >
               {band.columns.map((column, c) => {
                 const rows = rowsOf(column.tiles)
-                const open = (r: RowOf) => r.groups.some((g) => !g.shown.folded)
                 const has = (r: RowOf, test: (id: string) => boolean) =>
                   r.groups.some((g) => !g.shown.folded && test(g.shown.id))
                 let growing = new Set<number>()
@@ -1188,7 +1203,7 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                   const fills = rows.flatMap((r, i) => (has(r, isFill) ? [i] : []))
                   const marked = rows.flatMap((r, i) => (has(r, grows) ? [i] : []))
                   // No tile that can use the room: its cards share it, so that none shows a long empty foot.
-                  const all = rows.flatMap((r, i) => (open(r) ? [i] : []))
+                  const all = rows.flatMap((r, i) => (has(r, (id) => !isRigid(id)) ? [i] : []))
                   growing = new Set(fills.length ? fills : marked.length ? marked : all)
                 }
                 return (
@@ -1196,7 +1211,10 @@ export function Tiles({ tiles, children }: { tiles: TilesHandle; children: React
                     key={c}
                     data-column={c}
                     style={{ '--col': `span ${column.span} / span ${column.span}` } as CSSProperties}
-                    className="col-span-12 flex min-h-0 min-w-0 flex-col gap-6 @3xl/page:col-(--col) @3xl/page:max-h-full"
+                    className={cn(
+                      'col-span-12 flex min-h-0 min-w-0 flex-col gap-6 @3xl/page:col-(--col) @3xl/page:max-h-full',
+                      column.tiles.length === 1 && isHalf(column.tiles[0].id) && '@max-3xl/page:col-span-6',
+                    )}
                   >
                     {rows.map((row, r) => {
                       const grow = growing.has(r)
@@ -1428,6 +1446,7 @@ function CardView({
           className={cn(
             CARD_HEAD,
             'group/head relative',
+            spec.half && '@max-3xl/page:gap-1.5',
             !still && !tabbed && '@3xl/page:cursor-grab',
             folded && 'border-b-0',
           )}
@@ -2040,12 +2059,18 @@ export function TilesMenu({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         {/* On a phone the toolbar's controls stand one under the other, each the full width. */}
-        <Button ref={menuButton} variant="outline" className="max-sm:w-full" data-slot="tiles-menu">
+        {/* In a bar (`@container/bar`) under 32rem it is its icon: the words stay for a screen reader. */}
+        <Button
+          ref={menuButton}
+          variant="outline"
+          className="max-sm:w-full @max-lg/bar:w-10! @max-lg/bar:px-0"
+          data-slot="tiles-menu"
+        >
           <LayoutGrid aria-hidden />
-          Layout
+          <span className="@max-lg/bar:sr-only">Layout</span>
           <span className="sr-only">: {labelOf(preset)}</span>
           {!zen && hidden.length > 0 && (
-            <span className="text-xs text-muted-foreground">{hidden.length} hidden</span>
+            <span className="text-xs text-muted-foreground @max-lg/bar:sr-only">{hidden.length} hidden</span>
           )}
         </Button>
       </DropdownMenuTrigger>

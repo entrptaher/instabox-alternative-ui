@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   ArrowUpRight,
@@ -7,14 +7,16 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { RadioGroup } from 'radix-ui'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { BarChart, BarChartSkeleton } from '#/components/charts'
 import {
+  Block,
+  Blocks,
+  CopyButton,
   Empty,
   ErrorNote,
-  Field,
-  Fields,
   FilterInput,
   GroupSelect,
   GroupToggle,
@@ -22,6 +24,7 @@ import {
   Loading,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   RowButton,
   SkeletonFields,
@@ -35,11 +38,11 @@ import {
   Time,
   Toolbar,
   ToolbarEnd,
-  countOf,
   share,
   timeValue,
   useSort,
 } from '#/components/kit'
+import { Step, Steps, useStep } from '#/components/steps'
 import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import {
   AlertDialog,
@@ -94,13 +97,16 @@ import {
   useUnlinkInstall,
   windowOfSearch,
 } from '#/instabox/ci-queries'
-import { ApiError, errorMessage } from '#/instabox/client'
+import { ApiError, api, errorMessage, unwrap } from '#/instabox/client'
+import { within, workspaceIdOf } from '#/instabox/preload'
 import { machinesQuery } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
+import { specLabel } from '#/lib/format'
+import { defaultLayout } from '#/lib/layouts'
 import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { UseQueryResult } from '@tanstack/react-query'
-import type { MouseEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import type { TileSpec } from '#/components/tiles'
 import type {
   CiInstall,
@@ -125,7 +131,16 @@ const positive = (v: unknown) => {
   return Number.isSafeInteger(n) && n > 1 ? n : undefined
 }
 
-function validateSearch(search: Record<string, unknown>): CiSearch {
+const SETUP_STEPS = ['connect', 'size', 'run'] as const
+type SetupStep = (typeof SETUP_STEPS)[number]
+
+/** The page's address: the jobs in view, and during the first setup its step and the chosen size. */
+interface Search extends CiSearch {
+  step?: SetupStep
+  machine?: string
+}
+
+function validateSearch(search: Record<string, unknown>): Search {
   const from = isoText(search.from)
   return {
     range: oneOf(RANGES, search.range),
@@ -134,30 +149,69 @@ function validateSearch(search: Record<string, unknown>): CiSearch {
     state: oneOf(JOB_GROUPS.slice(1) as Array<Exclude<JobGroup, 'all'>>, search.state),
     page: positive(search.page),
     size: oneOf(PAGE_SIZES, Number(search.size)),
+    step: oneOf(SETUP_STEPS, search.step),
+    machine: text(search.machine),
   }
 }
 
 export const Route = createFileRoute('/_app/ci/')({
   validateSearch,
-  loader: loadCi,
+  // The jobs answer decides the form of the page (the setup or the jobs), so
+  // the first paint waits for it; the rest streams in.
+  loader: async (ctx) => {
+    loadCi(ctx)
+    const { queryClient, prefs } = ctx.context
+    const search = ctx.location.search as CiSearch
+    await within(
+      workspaceIdOf(queryClient, prefs).then(async (orgId) => {
+        if (!orgId) return
+        const jobs = ciJobsQuery(orgId, windowOfSearch(search, Date.now()), pageOf(search))
+        await queryClient.prefetchQuery(jobs)
+        if (mayBeFirst(queryClient.getQueryData(jobs.queryKey)))
+          await queryClient.prefetchQuery(everQuery(orgId))
+      }),
+    )
+  },
   head: () => ({ meta: [{ title: 'CI · instabox' }] }),
   component: CiPage,
 })
 
-// The numbers in a row; the charts and the wait beside them; the history over
-// the frame's width; the sizes and the GitHub installs under it.
+/** No job in the range and none of the linked accounts: perhaps the workspace never had a job. */
+const mayBeFirst = (list?: CiJobList) => !!list && list.counts.all === 0 && !list.setup.queued
+
+/** One job of any time: whether the workspace ever had one. */
+const everQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: ['ci', 'jobs', orgId, 'ever'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/orgs/{id}/github/jobs', {
+          params: { path: { id: orgId }, query: { limit: 1 } },
+        }),
+      ),
+    staleTime: 60_000,
+  })
+
+// The numbers in a row; the history under them, with the charts beside it;
+// then why jobs wait, the sizes and the GitHub accounts. On a phone the numbers
+// are two in a row, so that the history comes sooner.
 const TILES = [
-  { id: 'jobs', title: 'Jobs', size: 'fit', band: 0, column: 0, span: 3 },
-  { id: 'passrate', title: 'Pass rate', size: 'fit', band: 0, column: 1, span: 3 },
-  { id: 'run', title: 'Median run', size: 'fit', band: 0, column: 2, span: 3 },
-  { id: 'wait', title: 'Median wait', size: 'fit', band: 0, column: 3, span: 3 },
-  { id: 'volume', title: 'Jobs over time', size: 'fit', band: 1, column: 0, span: 4 },
-  { id: 'failures', title: 'Failure rate', size: 'fit', band: 1, column: 1, span: 4 },
-  { id: 'waits', title: 'Where the wait goes', size: 'fit', band: 1, column: 2, span: 4 },
-  { id: 'history', title: 'Job history', size: 'fill', band: 2, main: true },
-  { id: 'sizes', title: 'Sizes', size: 'fit', band: 3, column: 0, span: 6 },
-  { id: 'github', title: 'GitHub', size: 'fit', band: 3, column: 1, span: 6 },
+  { id: 'jobs', title: 'Jobs', size: 'fit', band: 0, column: 0, span: 3, half: true },
+  { id: 'passrate', title: 'Pass rate', size: 'fit', band: 0, column: 1, span: 3, half: true },
+  { id: 'run', title: 'Typical run', size: 'fit', band: 0, column: 2, span: 3, half: true },
+  { id: 'wait', title: 'Typical wait', size: 'fit', band: 0, column: 3, span: 3, half: true },
+  { id: 'history', title: 'Job history', size: 'fill', band: 1, column: 0, span: 8, main: true },
+  { id: 'volume', title: 'Jobs over time', size: 'fit', band: 1, column: 1, span: 4, grow: true },
+  { id: 'failures', title: 'Failure rate', size: 'fit', band: 1, column: 1, span: 4, grow: true },
+  { id: 'waits', title: 'Why jobs wait', size: 'fit', band: 2, column: 0, span: 4 },
+  { id: 'sizes', title: 'Sizes', size: 'fit', band: 2, column: 1, span: 4 },
+  { id: 'github', title: 'GitHub', size: 'fit', band: 2, column: 2, span: 4 },
 ] as const satisfies ReadonlyArray<TileSpec>
+
+// The history is why the user comes: its band has a height of its own (a dozen
+// jobs) and the page scrolls, instead of the rows under it taking its room.
+const BASE = defaultLayout(TILES)
+BASE.bands[1].height = 640
 
 const STATE_FILTERS: Array<{ value: JobGroup; label: string }> = [
   { value: 'all', label: 'All' },
@@ -199,16 +253,56 @@ function useClock() {
 function CiPage() {
   const { org } = useDashboard()
   const search = Route.useSearch()
+  const now = useClock()
+  const w = useMemo(() => windowOfSearch(search, now), [search, now])
+  const query = ciJobsQuery(org.id, w, pageOf(search))
+  const jobs = useQuery({
+    ...query,
+    // During the setup the page follows closely: it turns into the jobs by itself.
+    refetchInterval: (q) => {
+      if (mayBeFirst(q.state.data)) return 10_000
+      const usual = query.refetchInterval
+      return typeof usual === 'function' ? usual(q) : usual
+    },
+  })
+  const unsure = mayBeFirst(jobs.data)
+  const ever = useQuery({ ...everQuery(org.id), enabled: unsure })
+  const first = unsure && ever.data?.counts.all === 0
+
+  // The numbers were loaded before the first job: they load again with it.
+  const queryClient = useQueryClient()
+  const was = useRef(first)
+  useEffect(() => {
+    if (was.current && !first) void queryClient.invalidateQueries({ queryKey: ['ci', 'stats', org.id] })
+    was.current = first
+  }, [first, org.id, queryClient])
+
+  if (first) return <CiSetup list={jobs.data!} />
+  if (unsure && ever.isPending)
+    return (
+      <Page>
+        <PageHeader title="CI" />
+        <Blocks>
+          <Block span={8}>
+            <Panel>
+              <Loading />
+            </Panel>
+          </Block>
+        </Blocks>
+      </Page>
+    )
+  return <CiJobs jobs={jobs} window={w} />
+}
+
+function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: CiWindow }) {
+  const { org } = useDashboard()
+  const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = (patch: Partial<CiSearch>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
 
-  const now = useClock()
-  const w = useMemo(() => windowOfSearch(search, now), [search, now])
-  const page = pageOf(search)
   const stats = useQuery(ciStatsQuery(org.id, w))
-  const jobs = useQuery(ciJobsQuery(org.id, w, page))
-  const tiles = useTiles('ci', TILES)
+  const tiles = useTiles('ci', TILES, { columns: BASE })
 
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<GroupKey>('none')
@@ -281,7 +375,7 @@ function CiPage() {
             stats={stats}
             render={(s) =>
               s.run
-                ? { value: seconds(s.run.p50), context: `running → done · p90 ${seconds(s.run.p90)}` }
+                ? { value: <Typical s={s.run.p50} />, context: `90% under ${seconds(s.run.p90)}` }
                 : { value: '–', context: 'No job ran' }
             }
           />
@@ -291,25 +385,10 @@ function CiPage() {
             stats={stats}
             render={(s) =>
               s.wait
-                ? { value: seconds(s.wait.p50), context: `queued → running · p90 ${seconds(s.wait.p90)}` }
-                : { value: '–', context: 'No job was taken' }
+                ? { value: <Typical s={s.wait.p50} />, context: `90% under ${seconds(s.wait.p90)}` }
+                : { value: '–', context: 'No job started' }
             }
           />
-        </Tile>
-        <Tile id="volume" action={stats.data && <span className="text-xs">{perWords(stats.data.step)}</span>}>
-          <ChartBody stats={stats}>{(s) => <VolumeChart stats={s} />}</ChartBody>
-        </Tile>
-        <Tile id="failures" action={stats.data && <span className="text-xs">{perWords(stats.data.step)}</span>}>
-          <ChartBody stats={stats}>{(s) => <FailureChart stats={s} />}</ChartBody>
-        </Tile>
-        <Tile id="waits">
-          {stats.isPending ? (
-            <SkeletonFields rows={5} />
-          ) : stats.isError ? (
-            <ErrorNote error={stats.error} onRetry={() => stats.refetch()} />
-          ) : (
-            <WaitFields stats={stats.data} />
-          )}
         </Tile>
         <Tile id="history">
           <History
@@ -328,6 +407,21 @@ function CiPage() {
               setSearch({ size: size === DEFAULT_PAGE_SIZE ? undefined : size, page: undefined })
             }
           />
+        </Tile>
+        <Tile id="volume" action={stats.data && <span className="text-xs">{perWords(stats.data.step)}</span>}>
+          <ChartBody stats={stats}>{(s) => <VolumeChart stats={s} />}</ChartBody>
+        </Tile>
+        <Tile id="failures" action={stats.data && <span className="text-xs">{perWords(stats.data.step)}</span>}>
+          <ChartBody stats={stats}>{(s) => <FailureChart stats={s} />}</ChartBody>
+        </Tile>
+        <Tile id="waits">
+          {stats.isPending ? (
+            <SkeletonFields rows={5} />
+          ) : stats.isError ? (
+            <ErrorNote error={stats.error} onRetry={() => stats.refetch()} />
+          ) : (
+            <WaitTable stats={stats.data} />
+          )}
         </Tile>
         <Tile id="sizes">
           {stats.isPending ? (
@@ -502,25 +596,19 @@ function ChartBody({
   stats: StatsResult
   children: (stats: CiStats) => ReactNode
 }) {
+  if (stats.isError) return <ErrorNote error={stats.error} onRetry={() => stats.refetch()} />
   return (
-    <div className="px-(--pad) py-4">
+    <div className="flex min-h-0 flex-1 flex-col px-(--pad) py-4">
       {stats.isPending ? (
-        <div role="status" aria-label="Loading the chart">
-          <BarChartSkeleton height={CHART_H} />
+        <div role="status" aria-label="Loading the chart" className="flex min-h-0 flex-1 flex-col">
+          <BarChartSkeleton height="fill" />
         </div>
-      ) : stats.isError ? (
-        <ErrorNote error={stats.error} onRetry={() => stats.refetch()} />
       ) : (
         children(stats.data)
       )}
     </div>
   )
 }
-
-// The charts are as tall as "Where the wait goes" beside them (a head and six
-// rows of the density): the head, 32px of padding, the legend (28px) and the
-// axis (20px) take the rest.
-const CHART_H = 'calc(6 * var(--row-h) - 80px)'
 
 function VolumeChart({ stats }: { stats: CiStats }) {
   const bars = barsOf(stats)
@@ -534,7 +622,7 @@ function VolumeChart({ stats }: { stats: CiStats }) {
       ]}
       points={bars.map((b) => ({ label: b.label, values: [b.passed, b.failed, b.other] }))}
       format={(n) => (Number.isInteger(n) ? count(n) : n.toFixed(1))}
-      height={CHART_H}
+      height="fill"
     />
   )
 }
@@ -555,76 +643,114 @@ function FailureChart({ stats }: { stats: CiStats }) {
         title: b.ran ? `${b.label}: ${pct(b.rate)} failed, ${b.failed} of ${b.ran} jobs that ran` : `${b.label}: no job ran`,
       }))}
       format={pct}
-      height={CHART_H}
+      height="fill"
       legend
     />
   )
 }
 
-/** Where the median job's wait went: each step after it was queued, instabox's part and GitHub's. */
-function WaitFields({ stats }: { stats: CiStats }) {
-  const w = stats.wait
-  if (!w) return <Empty title="No wait yet">No job was taken in this range.</Empty>
-  const at = (s?: number) => (s === undefined ? '–' : `+${seconds(s)}`)
-  const p90 = (s?: number) =>
-    s === undefined ? null : <span className="text-subtle-foreground"> · p90 {seconds(s)}</span>
-  return (
-    <Fields className="[--field-label:1fr]">
-      <Field label="Machine created" numeric>
-        {at(w.slot)}
-      </Field>
-      <Field label="Machine running" numeric>
-        {at(w.boot)}
-      </Field>
-      <Field label="Runner ready (instabox)" numeric>
-        {at(w.ready?.p50)}
-        {p90(w.ready?.p90)}
-      </Field>
-      <Field label="Job handed over (GitHub)" numeric>
-        {at(w.handover)}
-      </Field>
-      <Field label="Job running" numeric>
-        {at(w.p50)}
-        {p90(w.p90)}
-      </Field>
-      {w.pickup && (
-        <Field label="GitHub pickup" numeric>
-          {seconds(w.pickup.p50)}
-          {p90(w.pickup.p90)}
-        </Field>
-      )}
-    </Fields>
-  )
-}
+/** A typical (median) length of time. */
+const Typical = ({ s }: { s: number }) => <span title="Median">{seconds(s)}</span>
 
-function SizesTable({ stats }: { stats: CiStats }) {
-  if (stats.bySize.length === 0)
-    return <Empty title="No jobs">No job of a size ran in this range.</Empty>
+/** The last column in view of a narrow tile keeps the card's inset. */
+const LAST = '@max-[22rem]/tile:pr-(--pad)'
+
+/** When each step came after the job was queued, for the typical job; at the foot, the part of the wait that is GitHub's. */
+function WaitTable({ stats }: { stats: CiStats }) {
+  const w = stats.wait
+  if (!w) return <Empty title="No wait yet">No job started in this range.</Empty>
+  const steps: Array<[string, number | undefined, number | undefined]> = [
+    ['Machine created', w.slot, undefined],
+    ['Machine started', w.boot, undefined],
+    ['Machine ready', w.ready?.p50, w.ready?.p90],
+    ['GitHub assigns the job', w.handover, undefined],
+    ['GitHub starts the job', w.p50, w.p90],
+  ]
+  const time = (s?: number) => (s === undefined ? '' : seconds(s))
+  // In a narrow tile the long times go to the title of the typical one.
+  const long = 'hidden @[22rem]/tile:table-cell'
+  const under = (s?: number) => (s === undefined ? undefined : `90% under ${seconds(s)}`)
   return (
     <Table className={TABLE.fixed}>
       <TableHeader>
         <TableRow className={TABLE.headRow}>
           <TableHead className={TABLE.head} style={share(100)}>
+            After the job is queued
+          </TableHead>
+          <TableHead title="Median" className={cn(TABLE.head, TABLE.num, LAST)} style={share(46)}>
+            Typical
+          </TableHead>
+          <TableHead className={cn(TABLE.head, TABLE.num, long)} style={share(54)}>
+            90% under
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {steps
+          .filter(([, typical]) => typical !== undefined)
+          .map(([label, typical, most]) => (
+            <TableRow key={label} className={TABLE.row}>
+              <TableCell className={cn(TABLE.cell, TABLE.clip)}>{label}</TableCell>
+              <TableCell title={under(most)} className={cn(TABLE.cell, TABLE.num, LAST)}>
+                {time(typical)}
+              </TableCell>
+              <TableCell className={cn(TABLE.cell, TABLE.num, long, 'text-muted-foreground')}>{time(most)}</TableCell>
+            </TableRow>
+          ))}
+      </TableBody>
+      {w.pickup && (
+        <TableFooter>
+          <TableRow className={TABLE.headRow}>
+            <TableCell className={cn(TABLE.foot, TABLE.clip)} title="From a ready machine to the start of the job">
+              GitHub’s part of the wait
+            </TableCell>
+            <TableCell title={under(w.pickup.p90)} className={cn(TABLE.foot, TABLE.num, LAST)}>
+              {time(w.pickup.p50)}
+            </TableCell>
+            <TableCell className={cn(TABLE.foot, TABLE.num, long)}>{time(w.pickup.p90)}</TableCell>
+          </TableRow>
+        </TableFooter>
+      )}
+    </Table>
+  )
+}
+
+function SizesTable({ stats }: { stats: CiStats }) {
+  if (stats.bySize.length === 0) return <Empty title="No jobs in this range" />
+  return (
+    <Table className={TABLE.fixed}>
+      <TableHeader>
+        <TableRow className={TABLE.headRow}>
+          <TableHead className={TABLE.head} style={share(70)}>
             Size
           </TableHead>
           <TableHead className={cn(TABLE.head, TABLE.num)} style={share(50)}>
             Jobs
           </TableHead>
-          <TableHead className={cn(TABLE.head, TABLE.num)} style={share(60)}>
-            Median wait
+          <TableHead title="Median" className={cn(TABLE.head, TABLE.num, LAST)} style={share(76)}>
+            Typical wait
           </TableHead>
-          <TableHead className={cn(TABLE.head, TABLE.num)} style={share(60)}>
-            p90 wait
+          <TableHead className={cn(TABLE.head, TABLE.num, 'hidden @[22rem]/tile:table-cell')} style={share(70)}>
+            90% under
           </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {stats.bySize.map((s) => (
           <TableRow key={s.size} className={TABLE.row}>
-            <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-mono')}>{s.size}</TableCell>
+            <TableCell title={s.size} className={cn(TABLE.cell, TABLE.clip)}>
+              {sizeWord(s.size)}
+            </TableCell>
             <TableCell className={cn(TABLE.cell, TABLE.num)}>{count(s.jobs)}</TableCell>
-            <TableCell className={cn(TABLE.cell, TABLE.num)}>{s.p50 === undefined ? '–' : seconds(s.p50)}</TableCell>
-            <TableCell className={cn(TABLE.cell, TABLE.num, 'text-muted-foreground')}>
+            <TableCell
+              title={s.p90 === undefined ? undefined : `90% under ${seconds(s.p90)}`}
+              className={cn(TABLE.cell, TABLE.num, LAST)}
+            >
+              {s.p50 === undefined ? '–' : seconds(s.p50)}
+            </TableCell>
+            <TableCell
+              className={cn(TABLE.cell, TABLE.num, 'hidden text-muted-foreground @[22rem]/tile:table-cell')}
+            >
               {s.p90 === undefined ? '–' : seconds(s.p90)}
             </TableCell>
           </TableRow>
@@ -675,17 +801,24 @@ const median = (values: Array<number | undefined>) => {
   return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2
 }
 
-// The columns that hide on a narrow window, the widest first to go.
+// The columns that a narrow tile leaves out, the first to go last. The job's
+// page has each of them.
 const COL = {
-  repo: 'hidden 2xl:table-cell',
-  branch: 'hidden xl:table-cell',
-  commit: 'hidden min-[1800px]:table-cell',
-  actor: 'hidden min-[1800px]:table-cell',
-  size: 'hidden md:table-cell',
-  ready: 'hidden xl:table-cell',
-  pickup: 'hidden xl:table-cell',
-  queued: 'hidden sm:table-cell',
+  run: 'hidden @[26rem]/tile:table-cell',
+  queued: 'hidden @[34rem]/tile:table-cell',
+  repo: 'hidden @[41rem]/tile:table-cell',
+  branch: 'hidden @[46rem]/tile:table-cell',
+  size: 'hidden @[52rem]/tile:table-cell',
+  ready: 'hidden @[65rem]/tile:table-cell',
+  pickup: 'hidden @[65rem]/tile:table-cell',
+  commit: 'hidden @[78rem]/tile:table-cell',
+  actor: 'hidden @[78rem]/tile:table-cell',
 }
+// The narrowest tile shows a state as its dot; the word is in the row's title.
+const STATE_WORD = '@max-[22rem]/tile:[&>span:last-child]:sr-only'
+
+/** "api" for `northwind/api`: most jobs are of one account, and the title has the whole name. */
+const repoWord = (repo: string) => repo.slice(repo.indexOf('/') + 1)
 
 function History({
   jobs,
@@ -708,10 +841,10 @@ function History({
   onPage: (page: number) => void
   onSize: (size: number) => void
 }) {
-  const machines = useQuery(machinesQuery)
+  const machines = useQuery(machinesQuery).data
   const live = useMemo(
-    () => new Set((machines.data ?? []).filter((m) => m.state !== 'deleted').map((m) => m.id)),
-    [machines.data],
+    () => new Set(machines?.filter((m) => m.state !== 'deleted').map((m) => m.id)),
+    [machines],
   )
   const [folded, setFolded] = useState<{ group: GroupKey; keys: Set<string> }>({ group, keys: new Set() })
   const foldedKeys = folded.group === group ? folded.keys : new Set<string>()
@@ -751,20 +884,6 @@ function History({
   const list = jobs.data
   const page = pageOf(search)
   const total = list.counts[page.group]
-  if (list.counts.all === 0 && !list.linked)
-    return (
-      <Empty title="No GitHub App linked">
-        <p>Link the instabox GitHub App, then set a job’s runs-on to a size such as instabox-medium.</p>
-        {list.installUrl && (
-          <Button variant="outline" className="mt-3" asChild>
-            <a href={list.installUrl} target="_blank" rel="noreferrer">
-              Connect GitHub
-              <ArrowUpRight aria-hidden />
-            </a>
-          </Button>
-        )}
-      </Empty>
-    )
   if (list.counts.all === 0)
     return (
       <Empty title="No jobs in this range">
@@ -773,7 +892,7 @@ function History({
             Show the last 30 days
           </Button>
         ) : (
-          'A job appears here when GitHub queues it for an instabox size.'
+          'A job shows here when GitHub queues it for an instabox size.'
         )}
       </Empty>
     )
@@ -791,23 +910,38 @@ function History({
   const current = search.page ?? 1
   const shownNote =
     sorted.length < list.jobs.length ? `${sorted.length} shown · ` : ''
-  const cols = { ...COL }
 
   return (
     <Table className={TABLE.fixed}>
       <TableHeader>
         <TableRow className={TABLE.headRow}>
-          <SortHead label="Job" column="name" style={share(90)} {...sortProps} />
-          <SortHead label="State" column="state" style={share(54)} {...sortProps} />
-          <SortHead label="Repository" column="repo" className={cols.repo} style={share(64)} {...sortProps} />
-          <SortHead label="Branch" column="branch" className={cols.branch} style={share(60)} {...sortProps} />
-          <SortHead label="Commit" column="commit" className={cols.commit} style={share(40)} {...sortProps} />
-          <SortHead label="Actor" column="actor" className={cols.actor} style={share(40)} {...sortProps} />
-          <SortHead label="Size" column="size" className={cols.size} style={share(42)} {...sortProps} />
-          <SortHead label="Ready" column="ready" numeric className={cols.ready} title="Queued until a runner was ready: instabox’s part of the wait" style={share(36)} {...sortProps} />
-          <SortHead label="Pickup" column="pickup" numeric className={cols.pickup} title="Runner ready until GitHub gave it the job: GitHub’s part of the wait" style={share(36)} {...sortProps} />
-          <SortHead label="Run" column="run" numeric style={share(44)} {...sortProps} />
-          <SortHead label="Queued" column="queued" className={cols.queued} style={share(48)} {...sortProps} />
+          <SortHead label="Job" column="name" style={share(84)} {...sortProps} />
+          <SortHead label="State" column="state" style={share(70)} {...sortProps} />
+          <SortHead label="Repository" column="repo" className={COL.repo} style={share(54)} {...sortProps} />
+          <SortHead label="Branch" column="branch" className={COL.branch} style={share(64)} {...sortProps} />
+          <SortHead label="Commit" column="commit" className={COL.commit} style={share(40)} {...sortProps} />
+          <SortHead label="Started by" column="actor" className={COL.actor} style={share(46)} {...sortProps} />
+          <SortHead label="Size" column="size" className={COL.size} style={share(46)} {...sortProps} />
+          <SortHead
+            label="Machine wait"
+            column="ready"
+            numeric
+            className={COL.ready}
+            title="From queued until the machine was ready"
+            style={share(56)}
+            {...sortProps}
+          />
+          <SortHead
+            label="GitHub wait"
+            column="pickup"
+            numeric
+            className={COL.pickup}
+            title="From a ready machine until GitHub started the job"
+            style={share(52)}
+            {...sortProps}
+          />
+          <SortHead label="Run" column="run" numeric className={COL.run} style={share(50)} {...sortProps} />
+          <SortHead label="Queued" column="queued" className={COL.queued} style={share(58)} {...sortProps} />
           <TableHead className={cn(TABLE.head, TABLE.actions)}>
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -824,15 +958,15 @@ function History({
                   <TableCell className={TABLE.groupCell} colSpan={2}>
                     <GroupToggle open={open} onToggle={() => toggle(g.key)} label={g.key} count={g.rows.length} />
                   </TableCell>
-                  <TableCell className={cn(TABLE.groupCell, cols.repo)} />
-                  <TableCell className={cn(TABLE.groupCell, cols.branch)} />
-                  <TableCell className={cn(TABLE.groupCell, cols.commit)} />
-                  <TableCell className={cn(TABLE.groupCell, cols.actor)} />
-                  <TableCell className={cn(TABLE.groupCell, cols.size)} />
-                  <MedianCell values={t.map((x) => x.ready)} className={cols.ready} />
-                  <MedianCell values={t.map((x) => x.pickup)} className={cols.pickup} />
-                  <MedianCell values={t.map((x) => x.run)} />
-                  <TableCell className={cn(TABLE.groupCell, cols.queued)} />
+                  <TableCell className={cn(TABLE.groupCell, COL.repo)} />
+                  <TableCell className={cn(TABLE.groupCell, COL.branch)} />
+                  <TableCell className={cn(TABLE.groupCell, COL.commit)} />
+                  <TableCell className={cn(TABLE.groupCell, COL.actor)} />
+                  <TableCell className={cn(TABLE.groupCell, COL.size)} />
+                  <MedianCell values={t.map((x) => x.ready)} className={COL.ready} />
+                  <MedianCell values={t.map((x) => x.pickup)} className={COL.pickup} />
+                  <MedianCell values={t.map((x) => x.run)} className={COL.run} />
+                  <TableCell className={cn(TABLE.groupCell, COL.queued)} />
                   <TableCell className={TABLE.groupCell} />
                 </TableRow>
               )}
@@ -849,21 +983,21 @@ function History({
                 {shownNote}
                 {count(first)}–{count(last)} of {count(total)} {total === 1 ? 'job' : 'jobs'}
               </span>
-              {/* On a phone the count takes the row. */}
-              <span className="hidden sm:inline-flex">
+              {/* In a narrow tile the count takes the row. */}
+              <span className="hidden @[24rem]/tile:inline-flex">
                 <PageSize size={page.limit} onSize={onSize} />
               </span>
             </span>
           </TableCell>
-          <TableCell className={cn(TABLE.foot, cols.repo)} />
-          <TableCell className={cn(TABLE.foot, cols.branch)} />
-          <TableCell className={cn(TABLE.foot, cols.commit)} />
-          <TableCell className={cn(TABLE.foot, cols.actor)} />
-          <TableCell className={cn(TABLE.foot, cols.size)} />
-          <TableCell className={cn(TABLE.foot, cols.ready)} />
-          <TableCell className={cn(TABLE.foot, cols.pickup)} />
-          <TableCell className={TABLE.foot} />
-          <TableCell className={cn(TABLE.foot, cols.queued)} />
+          <TableCell className={cn(TABLE.foot, COL.repo)} />
+          <TableCell className={cn(TABLE.foot, COL.branch)} />
+          <TableCell className={cn(TABLE.foot, COL.commit)} />
+          <TableCell className={cn(TABLE.foot, COL.actor)} />
+          <TableCell className={cn(TABLE.foot, COL.size)} />
+          <TableCell className={cn(TABLE.foot, COL.ready)} />
+          <TableCell className={cn(TABLE.foot, COL.pickup)} />
+          <TableCell className={cn(TABLE.foot, COL.run)} />
+          <TableCell className={cn(TABLE.foot, COL.queued)} />
           <TableCell className={TABLE.foot}>
             <span className="flex items-center justify-end gap-1">
               <PageButton label="Newer jobs" disabled={current <= 1 || jobs.isFetching} onClick={() => onPage(current - 1)}>
@@ -965,24 +1099,24 @@ function JobRow({ job, live }: { job: CiJob; live: Set<string> }) {
         </Link>
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-        <span title={job.reason ?? job.wait ?? undefined}>
-          <StateText look={state.look} label={state.label} dot="narrow" />
+        <span title={[state.label, job.reason ?? job.wait].filter(Boolean).join(': ')}>
+          <StateText look={state.look} label={state.label} className={STATE_WORD} />
         </span>
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, COL.repo, 'text-muted-foreground')}>
-        <span title={job.repo}>{job.repo}</span>
+        <span title={job.repo}>{repoWord(job.repo)}</span>
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, COL.branch)}>
-        {job.branch ? <span title={job.branch}>{job.branch}</span> : dash}
+        {job.branch && <span title={job.branch}>{job.branch}</span>}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, COL.commit, 'font-mono text-muted-foreground')}>
-        {job.commit ? <span title={job.commit}>{job.commit.slice(0, 7)}</span> : dash}
+        {job.commit && <span title={job.commit}>{job.commit.slice(0, 7)}</span>}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, COL.actor, 'text-muted-foreground')}>
-        {job.actor ? <span title={job.actor}>{job.actor}</span> : dash}
+        {job.actor && <span title={job.actor}>{job.actor}</span>}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip, COL.size)}>
-        {job.size ? <span title={job.labels.join(', ')}>{sizeWord(job.size)}</span> : dash}
+        {job.size && <span title={job.labels.join(', ')}>{sizeWord(job.size)}</span>}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.num, COL.ready)}>
         {t.ready === undefined ? dash : seconds(t.ready)}
@@ -990,7 +1124,7 @@ function JobRow({ job, live }: { job: CiJob; live: Set<string> }) {
       <TableCell className={cn(TABLE.cell, TABLE.num, COL.pickup)}>
         {t.pickup === undefined ? dash : seconds(t.pickup)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num)}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, COL.run)}>
         {/* A running job's time grows each second: the browser may hydrate a second later than the server rendered. */}
         {t.run === undefined ? dash : <span suppressHydrationWarning>{seconds(t.run)}</span>}
       </TableCell>
@@ -1000,11 +1134,7 @@ function JobRow({ job, live }: { job: CiJob; live: Set<string> }) {
       <TableCell className={TABLE.cell}>
         <RowActions
           name={name}
-          primary={
-            machine && (
-              <MachineLink id={machine} />
-            )
-          }
+          primary={machine && <MachineLink id={machine} />}
         >
           <DropdownMenuItem asChild>
             <Link to="/ci/$job" params={{ job: String(job.id) }}>
@@ -1013,14 +1143,13 @@ function JobRow({ job, live }: { job: CiJob; live: Set<string> }) {
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <a href={githubJobUrl(job)} target="_blank" rel="noreferrer">
-              Open the log on GitHub
+              Open log on GitHub
               <ArrowUpRight aria-hidden className="ml-auto" />
             </a>
           </DropdownMenuItem>
           {machine && (
             <DropdownMenuItem asChild>
-              <Link to="/machines/$id"
-              preload={false} params={{ id: machine }}>
+              <Link to="/machines/$id" preload={false} params={{ id: machine }}>
                 Open machine
               </Link>
             </DropdownMenuItem>
@@ -1047,29 +1176,34 @@ function MachineLink({ id }: { id: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// The GitHub App installs.
+// The GitHub accounts that are connected to the workspace.
 
-function GitHubInstalls({ orgId, list }: { orgId: string; list?: CiJobList }) {
-  const installs = useQuery(ciInstallsQuery(orgId))
-  const [unlinking, setUnlinking] = useState<CiInstall | null>(null)
-  const connect = list?.installUrl && (
+function ConnectLink({ href, more = false }: { href: string; more?: boolean }) {
+  return (
     <a
-      href={list.installUrl}
+      href={href}
       target="_blank"
       rel="noreferrer"
       className="inline-flex items-center gap-1 rounded-sm text-brand hover:underline"
     >
-      Connect GitHub
+      {more ? 'Connect another account' : 'Connect GitHub'}
       <ArrowUpRight aria-hidden className="size-3.5" />
     </a>
   )
+}
+
+const ASK_ADMIN = 'An owner or admin of this workspace connects GitHub.'
+
+function GitHubInstalls({ orgId, list }: { orgId: string; list?: CiJobList }) {
+  const installs = useQuery(ciInstallsQuery(orgId))
+  const [unlinking, setUnlinking] = useState<CiInstall | null>(null)
 
   if (installs.isPending) return <SkeletonRows rows={2} />
   if (installs.isError) {
     const refused = installs.error instanceof ApiError && installs.error.status === 403
     return refused ? (
-      <Empty title="Installs are for admins">
-        The owner and the admins of this workspace see and unlink the GitHub App installs.
+      <Empty title={list?.linked ? 'GitHub is connected' : 'GitHub is not connected'}>
+        Only an owner or admin sees and changes the accounts.
       </Empty>
     ) : (
       <ErrorNote error={installs.error} onRetry={() => installs.refetch()} />
@@ -1078,87 +1212,83 @@ function GitHubInstalls({ orgId, list }: { orgId: string; list?: CiJobList }) {
   const unlinked = list?.unlinked ?? []
   if (installs.data.length === 0 && unlinked.length === 0)
     return (
-      <Empty title="No GitHub App linked">
-        {connect ?? 'An owner or admin links the instabox GitHub App to this workspace.'}
+      <Empty title="GitHub is not connected">
+        {list?.installUrl ? <ConnectLink href={list.installUrl} /> : ASK_ADMIN}
       </Empty>
     )
 
+  // The account takes the room that is left. A narrow tile leaves out the date,
+  // then the state, which is then a dot before the account.
+  const since = 'hidden w-28 @[29rem]/tile:table-cell'
+  const state = 'hidden w-29 @[22rem]/tile:table-cell'
+  const rows = [
+    ...installs.data.map((i) => ({
+      key: `i${i.id}`,
+      account: i.account,
+      at: i.createdAt as string | undefined,
+      look: i.suspended ? ('error' as const) : ('running' as const),
+      label: i.suspended ? 'Suspended' : 'Connected',
+      about: i.suspended ? 'Suspended on GitHub. Its jobs start no machines.' : 'Connected',
+      install: i as CiInstall | undefined,
+    })),
+    ...unlinked.map((u) => ({
+      key: `u${u.id}`,
+      account: u.account,
+      at: u.unlinkedAt as string | undefined,
+      look: 'stopped' as const,
+      label: 'Removed',
+      about: u.reason,
+      install: undefined,
+    })),
+  ]
   return (
     <>
       <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <TableHead className={TABLE.head} style={share(100)}>
-              Account
-            </TableHead>
-            <TableHead className={TABLE.head} style={share(60)}>
-              State
-            </TableHead>
-            <TableHead className={cn(TABLE.head, 'hidden sm:table-cell')} style={share(50)}>
-              Linked
-            </TableHead>
+            <TableHead className={TABLE.head}>Account</TableHead>
+            <TableHead className={cn(TABLE.head, state)}>State</TableHead>
+            <TableHead className={cn(TABLE.head, since)}>Since</TableHead>
             <TableHead className={cn(TABLE.head, TABLE.actions)}>
               <span className="sr-only">Actions</span>
             </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {installs.data.map((i) => (
-            <TableRow key={i.id} className={TABLE.row}>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                <span title={i.account}>{i.account}</span>
+          {rows.map((r) => (
+            <TableRow key={r.key} className={TABLE.row}>
+              <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium', !r.install && 'text-muted-foreground')}>
+                <span role="img" aria-label={r.label} title={r.about} className="mr-2 @[22rem]/tile:hidden">
+                  <StateText look={r.look} label="" className="[&>span:last-child]:hidden" />
+                </span>
+                <span title={r.account}>{r.account}</span>
               </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-                {i.suspended ? (
-                  <span title="Suspended on GitHub: its jobs start no machines">
-                    <StateText look="error" label="Suspended" dot="narrow" />
-                  </span>
-                ) : (
-                  <StateText look="running" label="Linked" dot="narrow" />
-                )}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
-                <Time iso={i.createdAt} />
-              </TableCell>
-              <TableCell className={TABLE.cell}>
-                <RowActions name={i.account}>
-                  <DropdownMenuItem variant="destructive" onSelect={() => setUnlinking(i)}>
-                    Unlink…
-                  </DropdownMenuItem>
-                </RowActions>
-              </TableCell>
-            </TableRow>
-          ))}
-          {unlinked.map((u) => (
-            <TableRow key={`u${u.id}`} className={TABLE.row}>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium text-muted-foreground')}>
-                <span title={u.account}>{u.account}</span>
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-                <span title={(u as { reason?: string }).reason}>
-                  <StateText look="stopped" label="Unlinked" dot="narrow" />
+              <TableCell className={cn(TABLE.cell, TABLE.clip, state)}>
+                <span title={r.about}>
+                  <StateText look={r.look} label={r.label} />
                 </span>
               </TableCell>
-              <TableCell className={cn(TABLE.cell, 'hidden sm:table-cell')} />
-              <TableCell className={TABLE.cell} />
+              <TableCell className={cn(TABLE.cell, TABLE.clip, since, 'text-muted-foreground')}>
+                {r.at && <Time iso={r.at} />}
+              </TableCell>
+              <TableCell className={TABLE.cell}>
+                {r.install && (
+                  <RowActions name={r.account}>
+                    <DropdownMenuItem variant="destructive" onSelect={() => setUnlinking(r.install!)}>
+                      Disconnect…
+                    </DropdownMenuItem>
+                  </RowActions>
+                )}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
-        <TableFooter>
-          <TableRow className={TABLE.headRow}>
-            <TableCell className={TABLE.foot} colSpan={2}>
-              <span className="flex items-center gap-3 whitespace-nowrap">
-                <span className="truncate">
-                  {countOf(installs.data.length, installs.data.length, 'linked install')}
-                </span>
-                {connect}
-              </span>
-            </TableCell>
-            <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
-            <TableCell className={TABLE.foot} />
-          </TableRow>
-        </TableFooter>
       </Table>
+      {list?.installUrl && (
+        <div className="flex-none border-t border-border px-(--pad) py-2 text-xs">
+          <ConnectLink href={list.installUrl} more={installs.data.length > 0} />
+        </div>
+      )}
       <UnlinkDialog orgId={orgId} install={unlinking} onClose={() => setUnlinking(null)} />
     </>
   )
@@ -1183,7 +1313,7 @@ function UnlinkDialog({
     try {
       await unlink.mutateAsync({ orgId, installationId: shown.id })
     } catch (error) {
-      toast.error(`Could not unlink ${shown.account}`, { description: errorMessage(error) })
+      toast.error(`Could not disconnect ${shown.account}`, { description: errorMessage(error) })
     }
     onClose()
   }
@@ -1192,10 +1322,10 @@ function UnlinkDialog({
     <AlertDialog open={!!install} onOpenChange={(next) => !next && !unlink.isPending && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="wrap-anywhere">Unlink {shown?.account}?</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">Disconnect {shown?.account}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Its jobs start no machines until it is linked again. The App stays installed on GitHub, so
-            Connect GitHub links it again.
+            Its jobs start no machines until you connect it again. The instabox app stays installed on
+            GitHub.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -1207,10 +1337,246 @@ function UnlinkDialog({
             onClick={confirm}
           >
             {unlink.isPending && <Spinner />}
-            Unlink install
+            Disconnect account
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// The first setup: a workspace that never had a job. Three steps; the page
+// turns into the jobs by itself when the first one is queued.
+
+interface RunnerSize {
+  /** The word in `runs-on`. */
+  label: string
+  name: string
+  spec?: { vcpus: number; memMiB: number }
+}
+
+// The sizes a workflow can name, and what each is. The workspace's plan offers some of them.
+const RUNNER_SIZES: Array<RunnerSize> = [
+  { label: 'instabox-small', name: 'Small', spec: { vcpus: 2, memMiB: 4096 } },
+  { label: 'instabox-medium', name: 'Medium', spec: { vcpus: 4, memMiB: 8192 } },
+  { label: 'instabox-large', name: 'Large', spec: { vcpus: 8, memMiB: 16384 } },
+  { label: 'instabox-xlarge', name: 'XLarge', spec: { vcpus: 16, memMiB: 32768 } },
+  { label: 'instabox-2xlarge', name: '2XLarge', spec: { vcpus: 32, memMiB: 65536 } },
+]
+const MACOS_SIZES: Array<RunnerSize> = [
+  { label: 'instabox-macos', name: 'macOS' },
+  { label: 'instabox-macos-large', name: 'macOS large' },
+]
+const FIRST_SIZE = 'instabox-medium'
+
+function CiSetup({ list }: { list: CiJobList }) {
+  const { org } = useDashboard()
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const installs = useQuery(ciInstallsQuery(org.id))
+
+  const allowed = org.allowedSpecs
+  const offered = RUNNER_SIZES.filter(
+    ({ spec }) =>
+      !allowed?.length || allowed.some((a) => a.vcpus === spec!.vcpus && a.memMiB === spec!.memMiB),
+  )
+  const sizes = [...offered, ...(list.macosJobs ? MACOS_SIZES : [])]
+  const size =
+    sizes.find((s) => s.label === search.machine) ??
+    sizes.find((s) => s.label === FIRST_SIZE) ??
+    sizes[0] ??
+    RUNNER_SIZES[1]
+
+  const step = search.step ?? (list.linked ? 'size' : 'connect')
+  const accounts = installs.data ?? []
+  const suspended = accounts.length > 0 && accounts.every((i) => i.suspended)
+
+  return (
+    <Page>
+      <PageHeader title="CI" />
+      <Blocks>
+        <Block span={8}>
+          <Steps
+            // A connected account puts the first step behind: the steps start again from there.
+            key={list.linked ? 'linked' : 'new'}
+            label="Set up CI"
+            value={step}
+            onChange={(id) =>
+              navigate({ search: (prev) => ({ ...prev, step: id as SetupStep }), resetScroll: false })
+            }
+          >
+            <Step
+              id="connect"
+              title="Connect GitHub"
+              error={!list.linked || suspended}
+              summary={
+                !list.linked
+                  ? 'Not connected'
+                  : suspended
+                    ? 'Suspended on GitHub'
+                    : accounts.map((i) => i.account).join(', ') || 'Connected'
+              }
+            >
+              <ConnectStep list={list} />
+            </Step>
+            <Step
+              id="size"
+              title="Choose a size"
+              summary={[size.name, size.spec && specLabel(size.spec)].filter(Boolean).join(' · ')}
+            >
+              <SizeStep
+                sizes={sizes.length > 0 ? sizes : [size]}
+                value={size.label}
+                onChange={(label) =>
+                  navigate({
+                    search: (prev) => ({ ...prev, machine: label === FIRST_SIZE ? undefined : label }),
+                    replace: true,
+                    resetScroll: false,
+                  })
+                }
+              />
+            </Step>
+            <Step id="run" title="Run a job" summary={list.linked && 'Waiting for the first job'}>
+              <RunStep linked={list.linked && !suspended} />
+            </Step>
+          </Steps>
+        </Block>
+      </Blocks>
+    </Page>
+  )
+}
+
+const STEP_BODY = 'grid gap-3 px-(--pad) pt-1 pb-3'
+
+function ConnectStep({ list }: { list: CiJobList }) {
+  const { org } = useDashboard()
+  if (list.linked)
+    return (
+      <div className="@container/tile mb-3 border-y border-line-subtle">
+        <GitHubInstalls orgId={org.id} list={list} />
+      </div>
+    )
+  return (
+    <div className={STEP_BODY}>
+      <p className="max-w-prose text-muted-foreground">
+        Install the instabox app on the GitHub account whose jobs you want to run here.
+      </p>
+      {list.unlinked.map((u) => (
+        <p key={u.id} className="max-w-prose">
+          <span className="font-medium">{u.account}</span>{' '}
+          <span className="text-muted-foreground">was {u.reason}. Connect it again.</span>
+        </p>
+      ))}
+      {list.installUrl ? (
+        <Button className="justify-self-start" data-step-focus asChild>
+          <a href={list.installUrl} target="_blank" rel="noreferrer">
+            Connect GitHub
+            <ArrowUpRight aria-hidden />
+          </a>
+        </Button>
+      ) : (
+        <Hint>{ASK_ADMIN}</Hint>
+      )}
+    </div>
+  )
+}
+
+// A choice of one: the surface of a field, filled and ringed when it is chosen (as in New machine).
+const CHOICE =
+  'group/choice relative flex min-w-0 items-start gap-2.5 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]'
+
+// The arrow keys move the choice too, as in a native radio group: Radix moves only the focus.
+const arrowKeys = (onPick: (value: string) => void) => (e: KeyboardEvent<HTMLElement>) => {
+  const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+  if (!by) return
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')]
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  if (at < 0) return
+  e.preventDefault()
+  e.stopPropagation()
+  const next = all[(at + by + all.length) % all.length]
+  next.focus()
+  if (next.dataset.value) onPick(next.dataset.value)
+}
+
+function SizeStep({
+  sizes,
+  value,
+  onChange,
+}: {
+  sizes: Array<RunnerSize>
+  value: string
+  onChange: (label: string) => void
+}) {
+  const line = `runs-on: ${value}`
+  const about = (s: RunnerSize) => (s.spec ? specLabel(s.spec) : 'A Mac')
+  return (
+    <div className={cn(STEP_BODY, 'gap-4')}>
+      {sizes.length > 1 ? (
+        <RadioGroup.Root
+          aria-label="Size"
+          value={value}
+          onValueChange={onChange}
+          onKeyDownCapture={arrowKeys(onChange)}
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2"
+        >
+          {sizes.map((s) => (
+            <RadioGroup.Item key={s.label} value={s.label} data-value={s.label} className={CHOICE}>
+              <span
+                aria-hidden
+                className="mt-0.5 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]/choice:border-brand group-data-[state=checked]/choice:bg-brand"
+              >
+                <span className="size-1.5 rounded-full bg-background opacity-0 group-data-[state=checked]/choice:opacity-100" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{s.name}</span>
+                <span className="block truncate text-xs text-muted-foreground tabular-nums">{about(s)}</span>
+              </span>
+            </RadioGroup.Item>
+          ))}
+        </RadioGroup.Root>
+      ) : (
+        <div>
+          <p className="tabular-nums">
+            {sizes[0].name} <span className="text-muted-foreground">· {about(sizes[0])}</span>
+          </p>
+          <Hint>Your plan runs jobs on this size.</Hint>
+        </div>
+      )}
+      <div className="grid gap-2">
+        <p id="ci-runs-on" className="font-medium">
+          In your workflow file
+        </p>
+        <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-input bg-background py-1 pr-1.5 pl-3">
+          <code aria-labelledby="ci-runs-on" className="min-w-0 font-mono wrap-anywhere">
+            {line}
+          </code>
+          <CopyButton text={line} label="Copy the line" />
+        </div>
+        <Hint>Give it to each job that must run on instabox.</Hint>
+      </div>
+    </div>
+  )
+}
+
+function RunStep({ linked }: { linked: boolean }) {
+  const { go } = useStep()
+  if (!linked)
+    return (
+      <div className={STEP_BODY}>
+        <p className="text-muted-foreground">Jobs start after you connect GitHub.</p>
+        <Button variant="outline" className="justify-self-start" onClick={() => go('connect', true)}>
+          Go to Connect GitHub
+        </Button>
+      </div>
+    )
+  return (
+    <div className={STEP_BODY} role="status">
+      <StateText look="changing" label="Waiting for the first job" />
+      <p className="max-w-prose text-muted-foreground">
+        Push the changed workflow, or start it on GitHub. The job shows here by itself.
+      </p>
+    </div>
   )
 }

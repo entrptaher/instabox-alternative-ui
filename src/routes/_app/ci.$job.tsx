@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 import {
+  Block,
+  Blocks,
+  Card,
   CopyButton,
   Empty,
   ErrorNote,
@@ -16,10 +19,8 @@ import {
   TABLE,
   Time,
   Toolbar,
-  ToolbarEnd,
   share,
 } from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -42,10 +43,9 @@ import {
 import { ApiError } from '#/instabox/client'
 import { machinesQuery } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
-import { memLabel } from '#/lib/format'
+import { fullTime, specLabel } from '#/lib/format'
 import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
-import type { TileSpec } from '#/components/tiles'
 import type { CiJobDetail } from '#/instabox/ci-queries'
 
 export const Route = createFileRoute('/_app/ci/$job')({
@@ -54,22 +54,12 @@ export const Route = createFileRoute('/_app/ci/$job')({
   component: JobPage,
 })
 
-// Where the time went over the frame's width; under it the result, the run
-// and the machine side by side.
-const TILES = [
-  { id: 'timeline', title: 'Where the time went', size: 'fit', band: 0 },
-  { id: 'result', title: 'Result', size: 'fit', band: 1, column: 0, span: 4 },
-  { id: 'run', title: 'Run', size: 'fit', band: 1, column: 1, span: 4 },
-  { id: 'machine', title: 'Machine', size: 'fit', band: 1, column: 2, span: 4 },
-] as const satisfies ReadonlyArray<TileSpec>
-
 function JobPage() {
   const { org } = useDashboard()
   const params = Route.useParams()
   const id = Number(params.job)
   const valid = Number.isSafeInteger(id)
   const detail = useQuery({ ...ciJobQuery(org.id, id), enabled: valid })
-  const tiles = useTiles('cijob', TILES)
   const job = detail.data?.job
 
   const back = (
@@ -83,7 +73,7 @@ function JobPage() {
 
   const missing =
     !valid || (detail.isError && detail.error instanceof ApiError && detail.error.status === 404)
-  // A job that did not load is one message, not one in each tile.
+  // A job that did not load is one message, not one in each card.
   if (missing || detail.isError)
     return (
       <Page>
@@ -105,32 +95,32 @@ function JobPage() {
         {job && (
           <Button asChild>
             <a href={githubJobUrl(job)} target="_blank" rel="noreferrer">
-              Open the log on GitHub
+              Open log on GitHub
               <ArrowUpRight aria-hidden />
             </a>
           </Button>
         )}
       </PageHeader>
-      <Toolbar>
-        {back}
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
-      </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="timeline">
-          {detail.data ? <Timeline detail={detail.data} /> : <Loading />}
-        </Tile>
-        <Tile id="result">
-          {detail.data ? <ResultFields detail={detail.data} /> : <SkeletonFields rows={5} />}
-        </Tile>
-        <Tile id="run">
-          {detail.data ? <RunFields detail={detail.data} /> : <SkeletonFields rows={6} />}
-        </Tile>
-        <Tile id="machine">
-          {detail.data ? <MachineFields detail={detail.data} /> : <SkeletonFields rows={6} />}
-        </Tile>
-      </Tiles>
+      <Toolbar>{back}</Toolbar>
+      <Blocks>
+        <Block span={8}>
+          {detail.data ? (
+            <Timeline detail={detail.data} />
+          ) : (
+            <Card title="Timeline">
+              <Loading />
+            </Card>
+          )}
+        </Block>
+        <Block span={4}>
+          <Card title="Run">
+            {detail.data ? <RunFields detail={detail.data} /> : <SkeletonFields rows={6} />}
+          </Card>
+          <Card title="Machine">
+            {detail.data ? <MachineFields detail={detail.data} /> : <SkeletonFields rows={3} />}
+          </Card>
+        </Block>
+      </Blocks>
     </Page>
   )
 }
@@ -149,245 +139,250 @@ interface Step {
   at?: string
 }
 
+/** Why a job waits or did not start, as the service says it, as a sentence. */
+const sentence = (s: string) => s[0].toUpperCase() + s.slice(1)
+
 /**
- * Each step of the job, from queued to ended: when it happened, how long
- * after it was queued, how long the step before it took, and a bar on one
- * time line, so the long part shows at a glance.
+ * What came of the job, then each step from queued to ended: when it
+ * happened, how long after the job was queued, how long it took, and a bar on
+ * one time line, so the long part shows at a glance.
  */
 function Timeline({ detail }: { detail: CiJobDetail }) {
   const { job } = detail
-  const steps: Array<Step> = [
+  const state = jobState(job)
+  const under = job.state === 'starting' || job.state === 'started' || job.state === 'waiting'
+  const all: Array<Step> = [
     { label: 'Queued', who: 'GitHub', at: job.createdAt },
     { label: 'Machine created', who: 'instabox', at: detail.boxCreatedAt },
-    { label: 'Machine running', who: 'instabox', at: detail.boxRunningAt },
-    { label: 'Runner ready', who: 'instabox', at: job.readyAt },
+    { label: 'Machine started', who: 'instabox', at: detail.boxRunningAt },
+    { label: 'Machine ready', who: 'instabox', at: job.readyAt },
     { label: 'Job started', who: 'GitHub', at: job.startedAt },
-    { label: 'Job ended', who: 'GitHub', at: job.completedAt },
+    job.state === 'refused' || job.state === 'failed'
+      ? { label: 'Ended', who: 'instabox', at: job.completedAt }
+      : { label: 'Job ended', who: 'GitHub', at: job.completedAt },
   ]
+  // A step that is still to come has a quiet row. One without a time in a job
+  // that is past it did not happen, or its time is not known: no row.
+  const last = all.reduce((found, s, i) => (s.at ? i : found), 0)
+  const steps = all.filter((s, i) => s.at || (under && i > last))
   const start = Date.parse(job.createdAt)
   const known = steps.filter((s) => s.at).map((s) => Date.parse(s.at!))
-  const running = job.state === 'starting' || job.state === 'started' || job.state === 'waiting'
-  const end = Math.max(...known, running ? renderNow() : start)
+  const end = Math.max(...known, under ? renderNow() : start)
   const span = Math.max(end - start, 1)
+  const reason = job.reason ?? job.wait
+  // GitHub tells of the end; another way to learn it is worth a line.
+  const ending = job.completionSource && job.completionSource !== 'webhook'
+  const who = 'hidden @[36rem]/block:table-cell'
+  const at = 'hidden @[29rem]/block:table-cell'
+  const bar = 'hidden @[42rem]/block:table-cell'
+  // The last column in view keeps the card's inset.
+  const took = '@max-[42rem]/block:pr-(--pad)'
   let prev: string | undefined
   return (
-    <Table className={TABLE.fixed}>
-      <TableHeader>
-        <TableRow className={TABLE.headRow}>
-          <TableHead className={TABLE.head} style={share(60)}>
-            Step
-          </TableHead>
-          <TableHead className={cn(TABLE.head, 'hidden md:table-cell')} style={share(30)}>
-            Part of
-          </TableHead>
-          <TableHead className={cn(TABLE.head, 'hidden sm:table-cell')} style={share(30)}>
-            At
-          </TableHead>
-          <TableHead className={cn(TABLE.head, TABLE.num)} style={share(30)}>
-            After queued
-          </TableHead>
-          <TableHead className={cn(TABLE.head, TABLE.num)} style={share(30)}>
-            Took
-          </TableHead>
-          <TableHead className={cn(TABLE.head, 'hidden lg:table-cell')} style={share(130)}>
-            <span className="sr-only">On the time line</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {steps.map((s) => {
-          const took = s.at && prev ? between(prev, s.at) : undefined
-          const from = prev ? Date.parse(prev) : start
-          const row = (
-            <TableRow key={s.label} className={cn(TABLE.row, !s.at && 'text-subtle-foreground')}>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, s.at && 'font-medium')}>{s.label}</TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}>
-                {s.who}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden tabular-nums sm:table-cell')}>
-                {s.at ? <span title={s.at}>{clock.format(Date.parse(s.at))}</span> : '–'}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.num)}>
-                {s.at ? (s.at === job.createdAt ? '0s' : `+${seconds(between(job.createdAt, s.at) ?? 0)}`) : '–'}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.num, 'text-muted-foreground')}>
-                {took === undefined ? '' : seconds(took)}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, 'hidden lg:table-cell')}>
-                {s.at && (
-                  <div aria-hidden className="relative h-1.5 rounded-full bg-accent">
-                    {/* While the job runs, the time line ends now: it may move between the server and the browser. */}
-                    <div
-                      suppressHydrationWarning
-                      className={cn(
-                        'absolute inset-y-0 rounded-full',
-                        s.label === 'Job ended' && job.conclusion && job.conclusion !== 'success'
-                          ? 'bg-urgent'
-                          : 'bg-muted-foreground',
-                      )}
-                      style={{
-                        left: `${((from - start) / span) * 100}%`,
-                        width: `max(2px, ${((Date.parse(s.at) - from) / span) * 100}%)`,
-                      }}
-                    />
-                  </div>
-                )}
-              </TableCell>
-            </TableRow>
-          )
-          if (s.at) prev = s.at
-          return row
-        })}
-      </TableBody>
-    </Table>
+    <Card title="Timeline" action={<StateText look={state.look} label={state.label} className="text-foreground" />}>
+      {(detail.failedStep || reason || ending) && (
+        <Fields className="border-b border-border [--field-label:7rem]">
+          {detail.failedStep && (
+            <Field label="Failed step">
+              <span className="min-w-0 font-medium wrap-anywhere">{detail.failedStep}</span>
+            </Field>
+          )}
+          {reason && (
+            <Field label={under ? 'Waits because' : 'Reason'}>
+              <span className="min-w-0 text-pretty wrap-anywhere">{sentence(reason)}</span>
+            </Field>
+          )}
+          {ending && (
+            <Field label="How it ended">
+              <span className="min-w-0 text-pretty">{sentence(COMPLETION_WORDS[job.completionSource!])}</span>
+            </Field>
+          )}
+        </Fields>
+      )}
+      <Table className={TABLE.fixed}>
+        <TableHeader>
+          <TableRow className={TABLE.headRow}>
+            <TableHead className={TABLE.head} style={share(56)}>
+              Step
+            </TableHead>
+            <TableHead className={cn(TABLE.head, who)} style={share(34)}>
+              By
+            </TableHead>
+            <TableHead className={cn(TABLE.head, at)} style={share(36)}>
+              Time
+            </TableHead>
+            <TableHead className={cn(TABLE.head, TABLE.num)} style={share(46)}>
+              After queued
+            </TableHead>
+            <TableHead className={cn(TABLE.head, TABLE.num, took)} style={share(34)}>
+              Took
+            </TableHead>
+            <TableHead className={cn(TABLE.head, bar)} style={share(80)}>
+              <span className="sr-only">On the time line</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {steps.map((s) => {
+            const length = s.at && prev ? between(prev, s.at) : undefined
+            const from = prev ? Date.parse(prev) : start
+            const row = (
+              <TableRow key={s.label} className={cn(TABLE.row, !s.at && 'text-subtle-foreground')}>
+                <TableCell className={cn(TABLE.cell, TABLE.clip, s.at && 'font-medium')}>{s.label}</TableCell>
+                <TableCell className={cn(TABLE.cell, TABLE.clip, who, s.at && 'text-muted-foreground')}>
+                  {s.who}
+                </TableCell>
+                <TableCell className={cn(TABLE.cell, TABLE.clip, at, 'tabular-nums')}>
+                  {s.at && <span title={fullTime(s.at)}>{clock.format(Date.parse(s.at))}</span>}
+                </TableCell>
+                <TableCell className={cn(TABLE.cell, TABLE.num)}>
+                  {s.at && s.at !== job.createdAt && seconds(between(job.createdAt, s.at) ?? 0)}
+                </TableCell>
+                <TableCell className={cn(TABLE.cell, TABLE.num, took, 'text-muted-foreground')}>
+                  {length !== undefined && seconds(length)}
+                </TableCell>
+                <TableCell className={cn(TABLE.cell, bar)}>
+                  {s.at && s.at !== job.createdAt && (
+                    <div aria-hidden className="relative h-1.5 rounded-full bg-accent">
+                      {/* While the job runs, the time line ends now: it may move between the server and the browser. */}
+                      <div
+                        suppressHydrationWarning
+                        className={cn(
+                          'absolute inset-y-0 rounded-full',
+                          s.label === 'Job ended' && job.conclusion && job.conclusion !== 'success'
+                            ? 'bg-urgent'
+                            : 'bg-muted-foreground',
+                        )}
+                        style={{
+                          left: `${((from - start) / span) * 100}%`,
+                          width: `max(2px, ${((Date.parse(s.at) - from) / span) * 100}%)`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </TableCell>
+              </TableRow>
+            )
+            if (s.at) prev = s.at
+            return row
+          })}
+        </TableBody>
+      </Table>
+    </Card>
   )
 }
-
-function ResultFields({ detail }: { detail: CiJobDetail }) {
-  const { job } = detail
-  const state = jobState(job)
-  return (
-    <Fields className="[--field-label:8rem]">
-      <Field label="State">
-        <StateText look={state.look} label={state.label} />
-      </Field>
-      {detail.failedStep && (
-        <Field label="Failed step">
-          <span className="truncate font-medium" title={detail.failedStep}>
-            {detail.failedStep}
-          </span>
-        </Field>
-      )}
-      {(job.reason || job.wait) && (
-        <Field label={job.state === 'waiting' || job.state === 'starting' ? 'Waits on' : 'Reason'}>
-          <span className="min-w-0 text-pretty">{job.reason ?? job.wait}</span>
-        </Field>
-      )}
-      <Field label="Queued">
-        <Time iso={job.createdAt} />
-      </Field>
-      <Field label="Wait">
-        {job.startedAt ? seconds(between(job.createdAt, job.startedAt) ?? 0) : '–'}
-      </Field>
-      <Field label="Run">
-        {job.startedAt && job.completedAt ? seconds(between(job.startedAt, job.completedAt) ?? 0) : '–'}
-      </Field>
-      {job.completedAt && (
-        <Field label="Ended">
-          <Time iso={job.completedAt} />
-        </Field>
-      )}
-      {job.completionSource && (
-        <Field label="Ended by">
-          <span className="min-w-0 text-pretty">{COMPLETION_WORDS[job.completionSource]}</span>
-        </Field>
-      )}
-    </Fields>
-  )
-}
-
-const dash = <span className="text-subtle-foreground">–</span>
 
 function RunFields({ detail }: { detail: CiJobDetail }) {
   const { job } = detail
   const branch = detail.branch ?? job.branch
   const commit = detail.commit ?? job.commit
   return (
-    <Fields className="[--field-label:8rem]">
+    <Fields className="[--field-label:7rem]">
       <Field label="Repository">
         <span className="truncate" title={job.repo}>
           {job.repo}
         </span>
       </Field>
-      <Field label="Workflow">{job.workflow ?? dash}</Field>
-      <Field label="Job">{job.job ?? dash}</Field>
-      <Field label="Branch">
-        {branch ? (
+      {branch && (
+        <Field label="Branch">
           <span className="truncate" title={branch}>
             {branch}
           </span>
-        ) : (
-          dash
-        )}
+        </Field>
+      )}
+      {commit && (
+        <Field label="Commit">
+          <span className="font-mono" title={commit}>
+            {commit.slice(0, 7)}
+          </span>
+          <CopyButton text={commit} label="Copy the commit" />
+        </Field>
+      )}
+      {job.actor && (
+        <Field label="Started by">
+          <span className="truncate" title={job.actor}>
+            {job.actor}
+          </span>
+        </Field>
+      )}
+      <Field label="Queued">
+        <Time iso={job.createdAt} />
       </Field>
-      <Field label="Commit">
-        {commit ? (
-          <>
-            <span className="font-mono" title={commit}>
-              {commit.slice(0, 7)}
-            </span>
-            <CopyButton text={commit} label="Copy the commit" />
-          </>
-        ) : (
-          dash
-        )}
+      {job.completedAt && (
+        <Field label="Ended">
+          <Time iso={job.completedAt} />
+        </Field>
+      )}
+      <Field label="Job ID">
+        <span className="truncate font-mono tabular-nums">{job.id}</span>
+        <CopyButton text={String(job.id)} label="Copy the job ID" />
       </Field>
-      <Field label="Actor">{job.actor ?? dash}</Field>
     </Fields>
   )
 }
 
 function MachineFields({ detail }: { detail: CiJobDetail }) {
   const { job } = detail
-  const machines = useQuery(machinesQuery)
-  const live = job.machineId
-    ? machines.data?.find((m) => m.id === job.machineId && m.state !== 'deleted')
-    : undefined
+  const machines = useQuery(machinesQuery).data
+  const live = machines?.find((m) => m.id === job.machineId && m.state !== 'deleted')
+  const spec =
+    detail.vcpus && detail.memMiB && specLabel({ vcpus: detail.vcpus, memMiB: detail.memMiB })
+  const size = [job.size?.replace(/^instabox-/, ''), spec].filter(Boolean).join(' · ')
+  // The labels say more than the size only when there are others among them.
+  const more = job.labels.length !== 1 || job.labels[0] !== job.size
+  if (!size && !job.machineId && !job.ranOn && !more)
+    return <Empty title="No machine">This job did not get one.</Empty>
   return (
-    <Fields className="[--field-label:8rem]">
-      <Field label="Size">
-        <span className="font-mono">{job.size ?? dash}</span>
-      </Field>
-      <Field label="Resources">
-        {detail.vcpus && detail.memMiB ? (
-          <span className="tabular-nums">
-            {detail.vcpus} vCPU · {memLabel(detail.memMiB)}
+    <Fields className="[--field-label:7rem]">
+      {size && (
+        <Field label="Size">
+          <span className="truncate tabular-nums" title={job.size}>
+            {size}
           </span>
-        ) : (
-          dash
-        )}
-      </Field>
-      {job.snapshot && (
-        <Field label="Snapshot">
-          <span className="truncate font-mono">{job.snapshot}</span>
         </Field>
       )}
-      <Field label="Machine">
-        {live ? (
-          <Link
-            to="/machines/$id"
-              preload={false}
-            params={{ id: live.id }}
-            className="truncate rounded-sm font-medium text-brand hover:underline"
-          >
-            {live.name}
-          </Link>
-        ) : job.machineId ? (
-          <span className="truncate font-mono text-muted-foreground" title="The machine is deleted">
-            {job.machineId}
+      {job.snapshot && (
+        <Field label="Snapshot">
+          <span className="truncate font-mono" title={job.snapshot}>
+            {job.snapshot}
           </span>
-        ) : (
-          dash
-        )}
-      </Field>
-      <Field label="Runner">
-        {job.ranOn ? (
+        </Field>
+      )}
+      {job.machineId && (
+        <Field label="Machine">
+          {live ? (
+            <Link
+              to="/machines/$id"
+              preload={false}
+              params={{ id: live.id }}
+              title={live.name}
+              className="truncate rounded-sm font-medium text-brand hover:underline"
+            >
+              {live.name}
+            </Link>
+          ) : machines ? (
+            <span className="text-muted-foreground" title={job.machineId}>
+              Deleted
+            </span>
+          ) : (
+            <span className="truncate font-mono text-muted-foreground" title={job.machineId}>
+              {job.machineId}
+            </span>
+          )}
+        </Field>
+      )}
+      {job.ranOn && (
+        <Field label="Runner">
           <span className="truncate font-mono" title={job.ranOn}>
             {job.ranOn}
           </span>
-        ) : (
-          dash
-        )}
-      </Field>
-      <Field label="Labels">
-        <span className="truncate font-mono" title={job.labels.join(', ')}>
-          {job.labels.join(', ') || '–'}
-        </span>
-      </Field>
-      <Field label="Job ID">
-        <span className="font-mono tabular-nums">{job.id}</span>
-        <CopyButton text={String(job.id)} label="Copy the job ID" />
-      </Field>
+        </Field>
+      )}
+      {more && job.labels.length > 0 && (
+        <Field label="runs-on">
+          <span className="min-w-0 font-mono wrap-anywhere">{job.labels.join(', ')}</span>
+        </Field>
+      )}
     </Fields>
   )
 }

@@ -1,6 +1,6 @@
-// The dialogs of the webhook pages: an endpoint's form (new and edit), its
-// signing secret (shown once), a new secret, and delete. The list and an
-// endpoint's page use the same ones.
+// The dialogs of the webhook pages: a webhook's form (new and edit), its
+// signing secret (shown once), a new secret, and delete. The list and a
+// webhook's page use the same ones.
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -48,14 +48,14 @@ function SecretView({ secret }: { secret: string }) {
         <code className="min-w-0 flex-1 font-mono break-all">{secret}</code>
         <CopyButton text={secret} label="Copy the secret" />
       </div>
-      <Hint>Your receiver checks the webhook-signature header of each request with it.</Hint>
+      <Hint>Your server uses it to check the webhook-signature header of each request.</Hint>
     </div>
   )
 }
 
 /**
- * New endpoint (no `endpoint`) or Edit (`endpoint`): the URL, a description,
- * the events. A new endpoint's secret shows once after it is created.
+ * New webhook (no `endpoint`) or Edit (`endpoint`): the URL, the events, a
+ * description. A new webhook's secret shows once, as the last step.
  */
 export function EndpointDialog({
   orgId,
@@ -151,8 +151,10 @@ function EndpointForm({
     return (
       <>
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">{shortUrl(created.url)}</DialogTitle>
-          <DialogDescription>The signing secret. Copy it now: it is not shown again.</DialogDescription>
+          <DialogTitle>Signing secret</DialogTitle>
+          <DialogDescription className="wrap-anywhere">
+            For {shortUrl(created.url)}. Copy it now. It is not shown again.
+          </DialogDescription>
         </DialogHeader>
         {created.secret && <SecretView secret={created.secret} />}
         <DialogFooter className="pt-2">
@@ -163,7 +165,7 @@ function EndpointForm({
               void navigate({ to: '/webhooks/$id', params: { id: created.id } })
             }}
           >
-            Open endpoint
+            Open webhook
           </Button>
           <Button onClick={onDone}>Done</Button>
         </DialogFooter>
@@ -173,7 +175,7 @@ function EndpointForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{endpoint ? 'Edit endpoint' : 'New endpoint'}</DialogTitle>
+        <DialogTitle>{endpoint ? 'Edit webhook' : 'New webhook'}</DialogTitle>
       </DialogHeader>
       <form onSubmit={submit} className="grid gap-5">
         <div className="grid gap-2">
@@ -192,16 +194,7 @@ function EndpointForm({
             autoComplete="off"
             spellCheck={false}
           />
-          <Hint id="hook-url-hint">A public https address. Deliveries do not follow redirects.</Hint>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="hook-description">Description</Label>
-          <Input
-            id="hook-description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            autoComplete="off"
-          />
+          <Hint id="hook-url-hint">A public https address. Redirects are not followed.</Hint>
         </div>
         <fieldset className="grid gap-3">
           <div className="flex items-center justify-between gap-3">
@@ -223,8 +216,7 @@ function EndpointForm({
                   .map((t) => (
                     <label key={t} className="flex min-w-0 items-center gap-2" title={t}>
                       <Checkbox checked={events.has(t)} onCheckedChange={(on) => toggle(t, on === true)} />
-                      <span className="truncate">{eventLabel(t).replace(`${kind} `, '')}</span>
-                      <span className="truncate font-mono text-xs text-subtle-foreground">{t}</span>
+                      <span className="truncate first-letter:uppercase">{eventLabel(t).replace(`${kind} `, '')}</span>
                     </label>
                   ))}
               </div>
@@ -232,6 +224,15 @@ function EndpointForm({
           </div>
           {events.size === 0 && <Hint>Choose at least one event.</Hint>}
         </fieldset>
+        <div className="grid gap-2">
+          <Label htmlFor="hook-description">Description</Label>
+          <Input
+            id="hook-description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            autoComplete="off"
+          />
+        </div>
         {error && (
           <p role="alert" className="text-sm text-destructive-text">
             {errorMessage(error)}
@@ -243,7 +244,7 @@ function EndpointForm({
           </Button>
           <Button type="submit" disabled={!valid || pending} aria-busy={pending}>
             {pending && <Spinner />}
-            {endpoint ? 'Save endpoint' : 'Create endpoint'}
+            {endpoint ? 'Save webhook' : 'Create webhook'}
           </Button>
         </DialogFooter>
       </form>
@@ -291,12 +292,12 @@ export function RotateDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">
-            {secret ? 'The new signing secret' : `New signing secret for ${shown ? shortUrl(shown.url) : ''}?`}
+            {secret ? 'Signing secret' : `New signing secret for ${shown ? shortUrl(shown.url) : ''}?`}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {secret
-              ? 'Copy it now: it is not shown again. The old secret also signs requests for 24 hours.'
-              : 'The old secret also signs requests for 24 hours, so your receiver can change to the new one without a missed event.'}
+              ? 'Copy it now. It is not shown again. The old secret keeps working for 24 hours.'
+              : 'The old secret keeps working for 24 hours, so your server has time to change.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {secret && <SecretView secret={secret} />}
@@ -308,7 +309,7 @@ export function RotateDialog({
               <AlertDialogCancel disabled={rotate.isPending}>Cancel</AlertDialogCancel>
               <AlertDialogAction disabled={rotate.isPending} aria-busy={rotate.isPending} onClick={confirm}>
                 {rotate.isPending && <Spinner />}
-                Make a new secret
+                Create new secret
               </AlertDialogAction>
             </>
           )}
@@ -353,7 +354,7 @@ export function DeleteEndpointDialog({
             Delete {shown ? shortUrl(shown.url) : ''}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Its pending deliveries and its delivery log are deleted with it.
+            Its waiting deliveries and its delivery history are deleted too.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -365,7 +366,7 @@ export function DeleteEndpointDialog({
             onClick={confirm}
           >
             {remove.isPending && <Spinner />}
-            Delete endpoint
+            Delete webhook
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

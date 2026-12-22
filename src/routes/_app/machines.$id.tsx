@@ -366,7 +366,7 @@ function MachineWorkspace({
                 ))}
               </TabsList>
               {/* A narrow bar has room for the five tabs only if "Layout" is its icon alone. */}
-              <div className="ml-auto flex flex-none items-center @max-lg/bar:[&>[data-slot=tiles-menu]]:w-10 @max-lg/bar:[&>[data-slot=tiles-menu]]:justify-start @max-lg/bar:[&>[data-slot=tiles-menu]]:gap-8 @max-lg/bar:[&>[data-slot=tiles-menu]]:overflow-hidden @max-lg/bar:[&>[data-slot=tiles-menu]]:px-[11px]">
+              <div className="ml-auto flex flex-none items-center">
                 {(view === 'overview' || view === 'logs' || (view === 'files' && machine.state === 'running')) && (
                   <TilesMenu tiles={tiles} onZen={tiles === overview ? undefined : () => overview.setPreset('zen')} />
                 )}

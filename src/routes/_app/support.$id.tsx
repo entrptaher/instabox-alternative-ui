@@ -3,6 +3,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, Paperclip } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
+  Block,
+  Blocks,
+  Card,
   CopyButton,
   Empty,
   ErrorNote,
@@ -19,10 +22,8 @@ import {
   StateText,
   Time,
   Toolbar,
-  ToolbarEnd,
 } from '#/components/kit'
 import { CloseTicketDialog, NewTicketDialog, TEXTAREA } from '#/components/ticket-dialog'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import { ApiError, errorMessage } from '#/instabox/client'
 import {
@@ -37,7 +38,6 @@ import {
 } from '#/instabox/support-queries'
 import { cn } from '#/lib/utils'
 import type { FormEvent, KeyboardEvent } from 'react'
-import type { TileSpec } from '#/components/tiles'
 import type { Ticket, TicketMessage } from '#/instabox/support-queries'
 
 export const Route = createFileRoute('/_app/support/$id')({
@@ -46,16 +46,9 @@ export const Route = createFileRoute('/_app/support/$id')({
   component: TicketPage,
 })
 
-// The conversation over 8 columns, with the answer under it; the ticket's facts beside it.
-const TILES = [
-  { id: 'messages', title: 'Messages', size: 'fill', span: 8 },
-  { id: 'ticket', title: 'Ticket', size: 'fit', column: 1, span: 4 },
-] as const satisfies ReadonlyArray<TileSpec>
-
 function TicketPage() {
   const { id } = Route.useParams()
   const thread = useQuery(ticketQuery(id))
-  const tiles = useTiles('ticket', TILES)
   const [closing, setClosing] = useState<Ticket | null>(null)
   const [creating, setCreating] = useState(false)
   const ticket = thread.data?.ticket
@@ -83,36 +76,35 @@ function TicketPage() {
   return (
     <Page>
       <PageHeader title={ticket?.subject ?? 'Ticket'} />
-      <Toolbar>
-        {back}
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
-      </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="messages">
-          {thread.isPending ? (
-            <Loading />
-          ) : thread.isError ? (
-            <ErrorNote error={thread.error} onRetry={() => thread.refetch()} />
-          ) : (
-            <Conversation
-              ticket={thread.data.ticket}
-              messages={thread.data.messages}
-              onNew={() => setCreating(true)}
-            />
-          )}
-        </Tile>
-        <Tile id="ticket">
-          {ticket ? (
-            <TicketFields ticket={ticket} onClose={() => setClosing(ticket)} />
-          ) : thread.isError ? (
-            <ErrorNote error={thread.error} onRetry={() => thread.refetch()} />
-          ) : (
-            <SkeletonFields rows={6} />
-          )}
-        </Tile>
-      </Tiles>
+      <Toolbar>{back}</Toolbar>
+      <Blocks fill>
+        <Block span={8}>
+          <Card title="Messages" action={ticket && <span className="tabular-nums">{ticket.message_count}</span>}>
+            {thread.isPending ? (
+              <Loading />
+            ) : thread.isError ? (
+              <ErrorNote error={thread.error} onRetry={() => thread.refetch()} />
+            ) : (
+              <Conversation
+                ticket={thread.data.ticket}
+                messages={thread.data.messages}
+                onNew={() => setCreating(true)}
+              />
+            )}
+          </Card>
+        </Block>
+        {!thread.isError && (
+          <Block span={4}>
+            <Card title="Ticket">
+              {ticket ? (
+                <TicketFields ticket={ticket} onClose={() => setClosing(ticket)} />
+              ) : (
+                <SkeletonFields rows={6} />
+              )}
+            </Card>
+          </Block>
+        )}
+      </Blocks>
       <CloseTicketDialog ticket={closing} onClose={() => setClosing(null)} />
       <NewTicketDialog open={creating} onOpenChange={setCreating} />
     </Page>
@@ -139,7 +131,7 @@ function Conversation({
     <>
       <div ref={scroller} className="min-h-0 flex-auto divide-y divide-line-subtle overflow-y-auto">
         {messages.length === 0 ? (
-          <Empty title="No messages">The team has not answered yet.</Empty>
+          <Empty title="No messages" />
         ) : (
           messages.map((m) => <Message key={m.id} message={m} />)
         )}
@@ -148,7 +140,7 @@ function Conversation({
         <AnswerForm ticket={ticket} />
       ) : (
         <div className="flex flex-none flex-wrap items-center justify-between gap-3 border-t border-border px-(--pad) py-3">
-          <Hint>This ticket is {ticket.status.toLowerCase()} and takes no answer. For something new, open a new ticket.</Hint>
+          <Hint>This ticket is {ticket.status.toLowerCase()}. It takes no more answers.</Hint>
           <Button variant="outline" size="sm" onClick={onNew}>
             New ticket
           </Button>
@@ -196,7 +188,7 @@ function AnswerForm({ ticket }: { ticket: Ticket }) {
   }
   const refused =
     answer.error instanceof ApiError && answer.error.status === 409
-      ? 'This ticket was resolved or closed meanwhile. Open a new ticket for something new.'
+      ? 'This ticket is closed now. Open a new ticket.'
       : null
 
   return (
@@ -223,7 +215,7 @@ function AnswerForm({ ticket }: { ticket: Ticket }) {
           <p className="hidden items-center gap-1 text-xs text-subtle-foreground sm:flex">
             <Kbd>⌘</Kbd>
             <Kbd>↩</Kbd>
-            sends
+            to send
           </p>
         )}
         <Button type="submit" disabled={!valid || answer.isPending} aria-busy={answer.isPending}>
@@ -240,39 +232,36 @@ function TicketFields({ ticket: t, onClose }: { ticket: Ticket; onClose: () => v
   const next = nextTurn(t)
   return (
     <>
-    <Fields className="[--field-label:7.5rem]">
-      <Field label="State">
-        <StateText look={state.look} label={state.label} />
-      </Field>
-      {next && (
-        <Field label="Answers next">
-          <span className={next === 'You' ? 'font-medium' : undefined}>{next}</span>
+      <Fields className="[--field-label:7.5rem]">
+        <Field label="State">
+          <StateText look={state.look} label={state.label} />
         </Field>
-      )}
-      <Field label="From">{sourceLabel(t.source)}</Field>
-      <Field label="Opened">
-        <Time iso={t.created_at} />
-      </Field>
-      {t.last_message_at && (
-        <Field label="Last message">
-          <Time iso={t.last_message_at} />
+        {next && (
+          <Field label="Waiting for">
+            <span className={next === 'You' ? 'font-medium' : undefined}>{next}</span>
+          </Field>
+        )}
+        <Field label="Opened from">{sourceLabel(t.source)}</Field>
+        <Field label="Opened">
+          <Time iso={t.created_at} />
         </Field>
+        {t.last_message_at && (
+          <Field label="Last message">
+            <Time iso={t.last_message_at} />
+          </Field>
+        )}
+        <Field label="Ticket ID">
+          <span className="truncate font-mono text-xs">{t.id}</span>
+          <CopyButton text={t.id} label="Copy the ticket ID" />
+        </Field>
+      </Fields>
+      {isOpen(t) && (
+        <div className="border-t border-line-subtle px-(--pad) py-3">
+          <Button variant="outline" size="sm" className="text-destructive-text" onClick={onClose}>
+            Close ticket…
+          </Button>
+        </div>
       )}
-      <Field label="Messages">
-        <span className="tabular-nums">{t.message_count}</span>
-      </Field>
-      <Field label="Ticket ID">
-        <span className="truncate font-mono text-xs">{t.id}</span>
-        <CopyButton text={t.id} label="Copy the ticket ID" />
-      </Field>
-    </Fields>
-    {isOpen(t) && (
-      <div className="border-t border-line-subtle px-(--pad) py-3">
-        <Button variant="outline" size="sm" className="text-destructive-text" onClick={onClose}>
-          Close ticket…
-        </Button>
-      </div>
-    )}
     </>
   )
 }

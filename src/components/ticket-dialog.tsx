@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Hint, Spinner } from '#/components/kit'
+import { Spinner } from '#/components/kit'
 import { Button } from '#/components/ui/button'
 import {
   AlertDialog,
@@ -127,7 +127,7 @@ function TicketForm({ onDone }: { onDone: () => void }) {
   // 504: the support service may have the report; sending it again would file it twice.
   const unsure =
     create.error instanceof ApiError && create.error.status === 504
-      ? 'The support service did not confirm in time and may have the ticket. Look in the list before you send it again.'
+      ? 'Support may already have this ticket. Check the list before you send it again.'
       : null
 
   return (
@@ -147,7 +147,7 @@ function TicketForm({ onDone }: { onDone: () => void }) {
             autoComplete="off"
           />
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 *:min-w-0 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="ticket-type">Kind</Label>
             <Select value={type} onValueChange={(v) => setType(v as FeedbackReport['type'])}>
@@ -193,25 +193,25 @@ function TicketForm({ onDone }: { onDone: () => void }) {
               </SelectContent>
             </Select>
           </div>
+          {component === 'sandbox' && (
+            <div className="grid gap-2">
+              <Label htmlFor="ticket-machine">Machine</Label>
+              <Select value={machine} onValueChange={setMachine}>
+                <SelectTrigger id="ticket-machine" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>No machine</SelectItem>
+                  {ofWorkspace.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
-        {component === 'sandbox' && (
-          <div className="grid gap-2">
-            <Label htmlFor="ticket-machine">Machine</Label>
-            <Select value={machine} onValueChange={setMachine}>
-              <SelectTrigger id="ticket-machine" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>No machine</SelectItem>
-                {ofWorkspace.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
         <div className="grid gap-2">
           <Label htmlFor="ticket-detail">What happened</Label>
           <textarea
@@ -232,7 +232,6 @@ function TicketForm({ onDone }: { onDone: () => void }) {
             onChange={(e) => setExpected(e.target.value)}
             className={TEXTAREA}
           />
-          <Hint>The team answers in the ticket; its messages show here.</Hint>
         </div>
         {create.error && (
           <p role="alert" className={cn('text-sm text-destructive-text')}>
@@ -282,7 +281,7 @@ export function CloseTicketDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">Close “{shown?.subject}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            A closed ticket takes no more answers. For a new problem, open a new ticket.
+            It takes no more answers after this.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

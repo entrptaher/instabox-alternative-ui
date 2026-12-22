@@ -81,10 +81,14 @@ export function BarChart({
   format: (n: number) => string
   /** The top of the axis; by default a round number above the highest stack. */
   max?: number
-  /** The height of the bars' area: px, or a CSS length (to match a neighbour that follows the density). */
+  /**
+   * The height of the bars' area: px, or a CSS length. `fill`: the chart is as
+   * tall as its box, a flex column with a height; 176px where the page is one column.
+   */
   height?: number | string
   legend?: boolean
 }) {
+  const fill = height === 'fill'
   const totals = points.map((p) => p.values.reduce((s, v) => s + v, 0))
   const top = max ?? niceMax(Math.max(0, ...totals))
   const width = Math.max(points.length, 1) * SLOT
@@ -99,7 +103,7 @@ export function BarChart({
   const ticks = labelled(points.length, points.length > 14 ? 4 : 6)
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1')}>
       {legend && (
         <ul className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {series.map((s) => (
@@ -110,8 +114,8 @@ export function BarChart({
           ))}
         </ul>
       )}
-      <div role="img" aria-label={summary}>
-        <div className="flex" style={{ height }}>
+      <div role="img" aria-label={summary} className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
+        <div className={cn('flex', fill && BARS_FILL)} style={fill ? undefined : { height }}>
           <div aria-hidden className="relative w-10 flex-none">
             {[0, 0.5, 1].map((f) => (
               <span
@@ -126,7 +130,11 @@ export function BarChart({
           <svg
             viewBox={`0 0 ${width} ${H}`}
             preserveAspectRatio="none"
-            className="h-full min-w-0 flex-1 overflow-visible"
+            className={cn(
+              'h-full min-w-0 flex-1 overflow-visible',
+              // Out of the flow: its own shape must not set the height of the box.
+              fill && 'absolute inset-y-0 left-10 w-[calc(100%-2.5rem)]',
+            )}
           >
             {[0, 0.5, 1].map((f) => (
               <line
@@ -168,7 +176,7 @@ export function BarChart({
             })}
           </svg>
         </div>
-        <div aria-hidden className="relative mt-1 ml-10 h-4 text-xs text-subtle-foreground tabular-nums">
+        <div aria-hidden className="relative mt-1 ml-10 h-4 flex-none text-xs text-subtle-foreground tabular-nums">
           {ticks.map((i) => (
             <span
               key={i}
@@ -195,6 +203,9 @@ export function BarChart({
   )
 }
 
+/** The bars' area of a chart that fills its box. */
+const BARS_FILL = 'relative min-h-24 flex-1 @max-3xl/page:min-h-44'
+
 /** Grey bars in the size of a `BarChart`, while its data loads. */
 export function BarChartSkeleton({
   height = 176,
@@ -203,13 +214,17 @@ export function BarChartSkeleton({
   height?: number | string
   legend?: boolean
 }) {
+  const fill = height === 'fill'
   const bars = [40, 65, 50, 80, 55, 70, 45, 90, 60, 75, 50, 65, 35, 70]
   // The same boxes as the chart: the legend's line, the bars, the axis under them.
   return (
-    <div aria-hidden className="flex flex-col gap-3">
+    <div aria-hidden className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1')}>
       {legend && <div className="h-4" />}
-      <div>
-        <div className="ml-10 flex items-end gap-2" style={{ height }}>
+      <div className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
+        <div
+          className={cn('ml-10 flex items-end gap-2', fill && BARS_FILL)}
+          style={fill ? undefined : { height }}
+        >
           {bars.map((h, i) => (
             <Skeleton key={i} className="flex-1 rounded-sm" style={{ height: `${h}%` }} />
           ))}

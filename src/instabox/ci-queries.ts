@@ -303,7 +303,7 @@ export function jobState(job: CiJob): { label: string; look: Lifecycle } {
     case 'started':
       return { label: 'Running', look: 'running' }
     case 'refused':
-      return { label: 'Refused', look: 'error' }
+      return { label: 'Not started', look: 'error' }
     case 'failed':
       return { label: 'Failed to start', look: 'error' }
     case 'completed':
@@ -339,10 +339,10 @@ export const jobName = (job: CiJob) =>
 /** How instabox learned that the job ended, in words. */
 export const COMPLETION_WORDS: Record<NonNullable<CiJob['completionSource']>, string> = {
   webhook: 'GitHub reported it',
-  runner_gone: 'Its runner was removed',
-  runner_gone_timeout: 'Its runner was removed; the machine was deleted after 5 min',
-  github_api: 'GitHub’s job API',
-  access_lost: 'GitHub refused access; instabox ended it',
+  runner_gone: 'Its machine left GitHub',
+  runner_gone_timeout: 'Its machine left GitHub and was deleted 5 minutes later',
+  github_api: 'instabox asked GitHub',
+  access_lost: 'instabox lost access to GitHub and ended it',
 }
 
 /** The job's page on GitHub, where its log is: a check run's address is the job's. */

@@ -62,10 +62,19 @@ export const Route = createFileRoute('/_app/webhooks/')({
   component: WebhooksPage,
 })
 
-// One tile: the endpoints over the frame's width.
+// One tile: the webhooks over the frame's width.
 const TILES = [
-  { id: 'endpoints', title: 'Endpoints', size: 'fill' },
+  { id: 'endpoints', title: 'Webhooks', size: 'fill' },
 ] as const satisfies ReadonlyArray<TileSpec>
+
+// The columns a narrow table leaves out; the webhook's page has them.
+const COL = {
+  // The narrowest one has the state as a dot before the URL.
+  state: 'hidden @[24rem]/tile:table-cell',
+  events: 'hidden @[41rem]/tile:table-cell',
+  updated: 'hidden @[48rem]/tile:table-cell',
+  description: 'hidden @[62rem]/tile:table-cell',
+}
 
 const SORT = {
   url: (w: Webhook) => shortUrl(w.url),
@@ -109,24 +118,24 @@ function WebhooksPage() {
                 <span tabIndex={0} className="rounded-full">
                   <Button disabled>
                     <Plus aria-hidden />
-                    New endpoint
+                    New webhook
                   </Button>
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                This workspace has its {list.data.maxEndpoints} endpoints. Delete one to add another.
+                A workspace has at most {list.data.maxEndpoints} webhooks. Delete one to add another.
               </TooltipContent>
             </Tooltip>
           ) : (
             <Button onClick={() => setEditing('new')}>
               <Plus aria-hidden />
-              New endpoint
+              New webhook
             </Button>
           ))}
       </PageHeader>
       <Toolbar>
         <FilterInput
-          aria-label="Filter endpoints"
+          aria-label="Filter webhooks"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -137,20 +146,20 @@ function WebhooksPage() {
             <Loading />
           ) : refused ? (
             (list.error as ApiError).status === 404 ? (
-              <Empty title="Webhooks are off">The instabox server has webhooks turned off.</Empty>
+              <Empty title="Webhooks are off">This instabox server does not send them.</Empty>
             ) : (
               <Empty title="Webhooks are for admins">
-                The owner and the admins of this workspace manage its webhooks.
+                Only an owner or admin of this workspace sees and changes them.
               </Empty>
             )
           ) : list.isError ? (
             <ErrorNote error={list.error} onRetry={() => list.refetch()} />
           ) : list.data.items.length === 0 ? (
-            <Empty title="No endpoints">
-              An endpoint gets a signed POST for each machine or snapshot event you choose.
+            <Empty title="No webhooks">
+              A webhook tells your server when a machine or a snapshot changes.
             </Empty>
           ) : !sorted || sorted.length === 0 ? (
-            <Empty title="No endpoint matches">
+            <Empty title="No webhook matches">
               <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
                 Clear filter
               </Button>
@@ -159,26 +168,32 @@ function WebhooksPage() {
             <Table className={TABLE.fixed}>
               <TableHeader>
                 <TableRow className={TABLE.headRow}>
-                  <SortHead label="Endpoint" column="url" style={share(110)} {...sortProps} />
-                  <SortHead label="State" column="state" style={share(45)} {...sortProps} />
+                  <SortHead label="URL" column="url" style={share(110)} {...sortProps} />
+                  <SortHead
+                    label="State"
+                    column="state"
+                    className={COL.state}
+                    style={share(45)}
+                    {...sortProps}
+                  />
                   <SortHead
                     label="Events"
                     column="events"
-                    className="hidden md:table-cell"
+                    className={COL.events}
                     style={share(45)}
                     {...sortProps}
                   />
                   <SortHead
                     label="Description"
                     column="description"
-                    className="hidden xl:table-cell"
+                    className={COL.description}
                     style={share(70)}
                     {...sortProps}
                   />
                   <SortHead
                     label="Changed"
                     column="updated"
-                    className="hidden sm:table-cell"
+                    className={COL.updated}
                     style={share(44)}
                     {...sortProps}
                   />
@@ -202,14 +217,15 @@ function WebhooksPage() {
               </TableBody>
               <TableFooter>
                 <TableRow className={TABLE.headRow}>
-                  <TableCell className={TABLE.foot} colSpan={2}>
+                  <TableCell className={cn(TABLE.foot, 'whitespace-nowrap')}>
                     {sorted.length < list.data.items.length
-                      ? countOf(sorted.length, list.data.items.length, 'endpoint')
-                      : `${list.data.items.length} of ${list.data.maxEndpoints} endpoints`}
+                      ? countOf(sorted.length, list.data.items.length, 'webhook')
+                      : `${list.data.items.length} of ${list.data.maxEndpoints} webhooks`}
                   </TableCell>
-                  <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
+                  <TableCell className={cn(TABLE.foot, COL.state)} />
+                  <TableCell className={cn(TABLE.foot, COL.events)} />
+                  <TableCell className={cn(TABLE.foot, COL.description)} />
+                  <TableCell className={cn(TABLE.foot, COL.updated)} />
                   <TableCell className={TABLE.foot} />
                 </TableRow>
               </TableFooter>
@@ -251,6 +267,7 @@ function EndpointRow({
   const test = useTestWebhook()
   const state = endpointState(w)
   const name = shortUrl(w.url)
+  const [host] = name.split('/')
 
   const setEnabled = (enabled: boolean) =>
     update.mutate(
@@ -267,9 +284,9 @@ function EndpointRow({
     test.mutate(
       { orgId, webhookId: w.id },
       {
-        // The delivery shows on the endpoint's page, not here.
+        // The delivery shows on the webhook's page, not here.
         onSuccess: () =>
-          toast(`Queued a test event for ${name}`, {
+          toast(`Sent a test event to ${name}`, {
             action: {
               label: 'Open',
               onClick: () => void navigate({ to: '/webhooks/$id', params: { id: w.id } }),
@@ -282,17 +299,29 @@ function EndpointRow({
 
   return (
     <TableRow className={TABLE.row}>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, '@max-[24rem]/tile:flex @max-[24rem]/tile:items-center')}>
+        <span
+          role="img"
+          aria-label={state.label}
+          title={state.label}
+          className="mr-2 inline-flex flex-none @[24rem]/tile:hidden"
+        >
+          <StateText look={state.look} label="" className="[&>span:last-child]:hidden" />
+        </span>
         <Link
           to="/webhooks/$id"
           params={{ id: w.id }}
           title={w.url}
-          className="rounded-sm font-medium hover:underline"
+          className="rounded-sm font-medium hover:underline @max-[33rem]/tile:block @max-[33rem]/tile:min-w-0"
         >
-          {name}
+          {/* In a narrow table the path goes under the host. */}
+          <span className="@max-[33rem]/tile:block @max-[33rem]/tile:truncate">{host}</span>
+          <span className="@max-[33rem]/tile:block @max-[33rem]/tile:truncate @max-[33rem]/tile:text-xs @max-[33rem]/tile:font-normal @max-[33rem]/tile:text-muted-foreground">
+            {name.slice(host.length)}
+          </span>
         </Link>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.state)}>
         <span
           title={
             w.failingSince
@@ -301,19 +330,18 @@ function EndpointRow({
           }
         >
           <StateText
-            dot="narrow"
             look={update.isPending ? 'changing' : state.look}
             label={update.isPending ? (update.variables?.body.enabled ? 'Enabling' : 'Disabling') : state.label}
           />
         </span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden md:table-cell')}>
-        <span title={w.events.join(', ')}>{eventsSummary(w.events, allEvents)}</span>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.events)}>
+        <span title={w.events.map(eventLabel).join(', ')}>{eventsSummary(w.events, allEvents)}</span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground xl:table-cell')}>
-        {w.description ? <span title={w.description}>{w.description}</span> : <span className="text-subtle-foreground">–</span>}
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.description, 'text-muted-foreground')}>
+        {w.description && <span title={w.description}>{w.description}</span>}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.updated, 'text-muted-foreground')}>
         <Time iso={w.updatedAt} />
       </TableCell>
       <TableCell className={TABLE.cell}>
@@ -329,7 +357,7 @@ function EndpointRow({
         >
           <DropdownMenuItem asChild>
             <Link to="/webhooks/$id" params={{ id: w.id }}>
-              Open deliveries
+              Open webhook
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onEdit}>Edit…</DropdownMenuItem>

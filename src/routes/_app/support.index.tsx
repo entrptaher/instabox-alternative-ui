@@ -18,7 +18,6 @@ import {
   Time,
   Toolbar,
   countOf,
-  share,
   timeValue,
   useSort,
 } from '#/components/kit'
@@ -58,6 +57,17 @@ export const Route = createFileRoute('/_app/support/')({
 const TILES = [
   { id: 'tickets', title: 'Tickets', size: 'fill' },
 ] as const satisfies ReadonlyArray<TileSpec>
+
+// The subject is a sentence: it takes the room that is left, on two lines when
+// it must. The columns a narrow table leaves out are on the ticket's page.
+const COL = {
+  state: 'w-16 @[24rem]/tile:w-27',
+  last: 'hidden w-32 @[34rem]/tile:table-cell',
+  next: 'hidden w-28 @[42rem]/tile:table-cell',
+  source: 'hidden w-24 @[58rem]/tile:table-cell',
+  opened: 'hidden w-24 @[58rem]/tile:table-cell',
+  messages: 'hidden w-24 @[74rem]/tile:table-cell',
+}
 
 type Filter = 'all' | 'open' | 'done'
 
@@ -141,8 +151,7 @@ function SupportPage() {
             <ErrorNote error={tickets.error} onRetry={() => tickets.refetch()} />
           ) : all.length === 0 ? (
             <Empty title="No tickets">
-              A ticket opens when you send one here, run instabox feedback, or post in the instabox
-              Discord.
+              Open one here, with instabox feedback, or in the instabox Discord.
             </Empty>
           ) : !sorted || sorted.length === 0 ? (
             <Empty title="No ticket matches">
@@ -161,38 +170,34 @@ function SupportPage() {
             <Table className={TABLE.fixed}>
               <TableHeader>
                 <TableRow className={TABLE.headRow}>
-                  <SortHead label="Subject" column="subject" style={share(110)} {...sortProps} />
-                  <SortHead label="State" column="state" style={share(45)} {...sortProps} />
+                  <SortHead label="Subject" column="subject" {...sortProps} />
+                  <SortHead label="State" column="state" className={COL.state} {...sortProps} />
                   <SortHead
-                    label="Answers next"
+                    label="Waiting for"
                     column="next"
-                    className="hidden sm:table-cell"
-                    style={share(50)}
+                    className={COL.next}
                     {...sortProps}
                   />
                   <SortHead
                     label="Messages"
                     column="messages"
                     numeric
-                    className="hidden xl:table-cell"
-                    style={share(40)}
+                    className={COL.messages}
                     {...sortProps}
                   />
                   <SortHead
                     label="From"
                     column="source"
-                    className="hidden xl:table-cell"
-                    style={share(40)}
+                    className={COL.source}
                     {...sortProps}
                   />
                   <SortHead
                     label="Opened"
                     column="opened"
-                    className="hidden xl:table-cell"
-                    style={share(40)}
+                    className={COL.opened}
                     {...sortProps}
                   />
-                  <SortHead label="Last message" column="last" className="hidden sm:table-cell" style={share(56)} {...sortProps} />
+                  <SortHead label="Last message" column="last" className={COL.last} {...sortProps} />
                   <TableHead className={cn(TABLE.head, TABLE.actions)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -223,11 +228,11 @@ function SupportPage() {
                       )}
                     </span>
                   </TableCell>
-                  <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden xl:table-cell')} />
-                  <TableCell className={cn(TABLE.foot, 'hidden sm:table-cell')} />
+                  <TableCell className={cn(TABLE.foot, COL.next)} />
+                  <TableCell className={cn(TABLE.foot, COL.messages)} />
+                  <TableCell className={cn(TABLE.foot, COL.source)} />
+                  <TableCell className={cn(TABLE.foot, COL.opened)} />
+                  <TableCell className={cn(TABLE.foot, COL.last)} />
                   <TableCell className={TABLE.foot} />
                 </TableRow>
               </TableFooter>
@@ -252,39 +257,39 @@ function TicketRow({ ticket: t, onClose }: { ticket: Ticket; onClose: () => void
   const next = nextTurn(t)
   return (
     <TableRow className={TABLE.row}>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+      <TableCell className={cn(TABLE.cell, 'py-2 whitespace-normal')}>
         <Link
           to="/support/$id"
           params={{ id: t.id }}
           title={t.subject}
-          className="rounded-sm font-medium hover:underline"
+          className="line-clamp-2 rounded-sm font-medium hover:underline @max-[34rem]/tile:line-clamp-3"
         >
           {t.subject}
         </Link>
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-        <StateText look={state.look} label={state.label} dot="narrow" />
+        <StateText look={state.look} label={state.label} className="@max-[24rem]/tile:[&>span:last-child]:sr-only" />
       </TableCell>
       <TableCell
         className={cn(
           TABLE.cell,
           TABLE.clip,
-          'hidden sm:table-cell',
+          COL.next,
           next === 'You' ? 'font-medium' : 'text-muted-foreground',
         )}
       >
-        {next ?? <span className="text-subtle-foreground">–</span>}
+        {next}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden xl:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, COL.messages)}>
         {t.message_count}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground xl:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.source, 'text-muted-foreground')}>
         {sourceLabel(t.source)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground xl:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.opened, 'text-muted-foreground')}>
         <Time iso={t.created_at} />
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.last, 'text-muted-foreground')}>
         <Time iso={t.last_message_at ?? t.created_at} />
       </TableCell>
       <TableCell className={TABLE.cell}>
@@ -299,7 +304,7 @@ function TicketRow({ ticket: t, onClose }: { ticket: Ticket; onClose: () => void
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={onClose}>
-                Close…
+                Close ticket…
               </DropdownMenuItem>
             </>
           )}

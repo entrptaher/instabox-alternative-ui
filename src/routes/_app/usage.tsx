@@ -64,10 +64,12 @@ const monthOf = (iso: string) =>
   })
 
 // The machines over 8 columns, beside the month's cost and the limits over 4.
+// Cost and Limits are a few rows each: they end where their rows end, and do
+// not share the height of the table beside them.
 const TILES = [
   { id: 'machines', title: 'Machines', size: 'fill', span: 8 },
-  { id: 'cost', title: 'Cost', size: 'fit', column: 1, span: 4 },
-  { id: 'limits', title: 'Limits', size: 'fit', column: 1, span: 4 },
+  { id: 'cost', title: 'Cost', size: 'fit', column: 1, span: 4, rigid: true },
+  { id: 'limits', title: 'Limits', size: 'fit', column: 1, span: 4, rigid: true },
 ] as const satisfies ReadonlyArray<TileSpec>
 
 // Amounts under half a cent read as $0.00: they are left out.
@@ -80,19 +82,21 @@ function UsagePage() {
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState('none')
 
-  const machines = useQuery(machinesQuery)
+  const machines = useQuery(machinesQuery).data
   // The live machines, for the groupings: a usage row has no labels of its own.
+  // Undefined until the list is there: a machine is not deleted because the list is late.
   const fleet = useMemo(
     () =>
+      machines &&
       toFleet(
-        (machines.data ?? []).filter((m) => m.orgId === org.id && m.state !== 'deleted'),
+        machines.filter((m) => m.orgId === org.id && m.state !== 'deleted'),
         undefined,
         undefined,
         renderNow(),
       ),
-    [machines.data, org.id],
+    [machines, org.id],
   )
-  const options = useMemo(() => groupOptions(fleet), [fleet])
+  const options = useMemo(() => groupOptions(fleet ?? []), [fleet])
   // A grouping by a label no machine has any more falls back to none.
   const groupBy = options.some((o) => o.value === group) ? group : 'none'
   const tiles = useTiles('usage', TILES)
@@ -168,8 +172,8 @@ function MonthFields({ usage, free }: { usage: Usage; free: boolean }) {
       (cost.extraStartsUSD ?? 0))
   const parts: Array<[string, number]> = [
     ['Compute', cost.runtimeUSD],
-    ['Storage', cost.storageUSD],
-    ['Egress', cost.egressUSD],
+    ['Disk', cost.storageUSD],
+    ['Traffic', cost.egressUSD],
     ['GPU', cost.gpuUSD ?? 0],
     ['Extra starts', cost.extraStartsUSD ?? 0],
     ['Other', other],
@@ -187,11 +191,11 @@ function MonthFields({ usage, free }: { usage: Usage; free: boolean }) {
         <dt>This month</dt>
         <dd className="text-right whitespace-nowrap tabular-nums">{usd(cost.costUSD)}</dd>
       </div>
-      <Field label="Allowance" numeric>
+      <Field label="Included" numeric>
         {usd(cost.allowanceUSD)}
       </Field>
       {shows(cost.overageUSD) && (
-        <Field label="Over allowance" numeric>
+        <Field label="Over the included amount" numeric>
           {usd(cost.overageUSD)}
         </Field>
       )}
@@ -204,7 +208,7 @@ function LimitFields({ usage }: { usage: Usage }) {
   const limited = (name: Limit, max: number) =>
     max > 0 && !(limits.unlimited ?? []).includes(name)
   const ofMax = (used: number, name: Limit, max: number) =>
-    limited(name, max) ? `${used} / ${max}` : String(used)
+    limited(name, max) ? `${used} of ${max}` : String(used)
   const disk = usage.allocatedDiskGiB ?? usage.cost?.allocatedDiskGiB ?? 0
 
   return (
@@ -215,10 +219,8 @@ function LimitFields({ usage }: { usage: Usage }) {
       <Field label="Snapshots" numeric>
         {ofMax(usage.snapshots, 'maxSnapshots', limits.maxSnapshots)}
       </Field>
-      <Field label="Allocated disk" numeric>
-        {disk} GB
-        {limited('maxStoredGiB', limits.maxStoredGiB) &&
-          ` / ${limits.maxStoredGiB} GB`}
+      <Field label="Disk" numeric>
+        {ofMax(disk, 'maxStoredGiB', limits.maxStoredGiB)} GB
       </Field>
     </Fields>
   )
@@ -242,8 +244,18 @@ const SUMS: Array<[keyof typeof USAGE_SORT, (n: number) => string]> = [
   ['cost', usd],
 ]
 
-// Hidden on a phone: there the table shows the machine and its cost.
-const SECONDARY = 'hidden md:table-cell'
+// Where the table is narrow it shows the machine and its cost, then the run
+// time, then what the cost is made of (a machine's page has the same parts).
+const RUNTIME = 'hidden @[27rem]/tile:table-cell'
+const PART = 'hidden @[40rem]/tile:table-cell'
+const COL: Record<keyof typeof USAGE_SORT, string> = {
+  name: '',
+  runtime: RUNTIME,
+  compute: PART,
+  disk: PART,
+  egress: PART,
+  cost: '',
+}
 
 const DELETED = 'deleted'
 
@@ -263,7 +275,8 @@ function MachinesPanel({
   orgId: string
   query: string
   onClear: () => void
-  fleet: Array<FleetMachine>
+  /** Undefined: the machine list is not there yet. */
+  fleet: Array<FleetMachine> | undefined
   groupBy: string
 }) {
   const usage = useQuery(usageMachinesQuery(orgId))
@@ -288,10 +301,11 @@ function MachinesPanel({
 
   const groups = useMemo((): Array<UsageGroup> => {
     if (!sorted) return []
-    const byId = new Map(fleet.map((f) => [f.machine.id, f]))
-    const live = sorted.filter((m) => !m.deletedAt && byId.has(m.id))
+    const byId = new Map(fleet?.map((f) => [f.machine.id, f]))
     // A machine that the list no longer has was deleted a moment ago.
-    const deleted = sorted.filter((m) => m.deletedAt || !byId.has(m.id))
+    const gone = (m: MachineUsage) => !!m.deletedAt || (!!fleet && !byId.has(m.id))
+    const live = sorted.filter((m) => !gone(m))
+    const deleted = sorted.filter(gone)
     const usageById = new Map(sorted.map((m) => [m.id, m]))
     const liveGroups: Array<UsageGroup> =
       groupBy === 'none'
@@ -328,12 +342,12 @@ function MachinesPanel({
 
   const sum = (rows: Array<MachineUsage>, key: keyof typeof USAGE_SORT) =>
     rows.reduce((s, m) => s + Number(USAGE_SORT[key](m)), 0)
-  // The API lists the 100 machines with the most compute; the foot says when there are more.
+  // The answer holds the 100 machines with the most compute; the foot says when there are more.
   const count =
     sorted.length < machines.length
       ? `${sorted.length} of ${machines.length} machines`
       : total > machines.length
-        ? `${machines.length} of ${total} machines, by compute`
+        ? `The ${machines.length} most used of ${total} machines`
         : `${machines.length} machines`
 
   return (
@@ -345,7 +359,7 @@ function MachinesPanel({
             label="Run time"
             column="runtime"
             numeric
-            className={SECONDARY}
+            className={RUNTIME}
             style={share(40)}
             {...sortProps}
           />
@@ -353,7 +367,7 @@ function MachinesPanel({
             label="Compute"
             column="compute"
             numeric
-            className={SECONDARY}
+            className={PART}
             style={share(40)}
             {...sortProps}
           />
@@ -361,15 +375,15 @@ function MachinesPanel({
             label="Disk"
             column="disk"
             numeric
-            className={SECONDARY}
+            className={PART}
             style={share(40)}
             {...sortProps}
           />
           <SortHead
-            label="Egress"
+            label="Traffic"
             column="egress"
             numeric
-            className={SECONDARY}
+            className={PART}
             style={share(40)}
             {...sortProps}
           />
@@ -400,7 +414,7 @@ function MachinesPanel({
                         TABLE.groupCell,
                         TABLE.num,
                         'text-muted-foreground',
-                        key !== 'cost' && SECONDARY,
+                        COL[key],
                       )}
                     >
                       {format(sum(g.rows, key))}
@@ -419,7 +433,7 @@ function MachinesPanel({
           {SUMS.map(([key, format]) => (
             <TableCell
               key={key}
-              className={cn(TABLE.foot, TABLE.num, key !== 'cost' && SECONDARY)}
+              className={cn(TABLE.foot, TABLE.num, COL[key])}
             >
               {format(sum(sorted, key))}
             </TableCell>
@@ -450,14 +464,14 @@ function MachineRow({ usage: m }: { usage: MachineUsage }) {
           </Link>
         )}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, SECONDARY, 'text-muted-foreground')}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, RUNTIME, 'text-muted-foreground')}>
         {duration(m.runningSeconds * 1000)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, SECONDARY)}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, PART)}>
         {usd(m.computeUSD)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, SECONDARY)}>{usd(m.diskUSD)}</TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.num, SECONDARY)}>
+      <TableCell className={cn(TABLE.cell, TABLE.num, PART)}>{usd(m.diskUSD)}</TableCell>
+      <TableCell className={cn(TABLE.cell, TABLE.num, PART)}>
         {usd(m.egressUSD)}
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.num, 'font-medium')}>
