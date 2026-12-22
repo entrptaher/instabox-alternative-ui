@@ -14,7 +14,7 @@ export const afterHydration = (): Promise<void> => finished
 
 export const isHydrated = () => done
 
-/** Called once, by the root route's first effect. */
+/** Called by the first effect of the dashboard's layout (src/routes/_app.tsx), or by the root route where that does not render. */
 export function markHydrated() {
   if (done) return
   done = true

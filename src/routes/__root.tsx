@@ -13,7 +13,7 @@ import {
   loadPrefs,
   usePrefs,
 } from '#/lib/prefs'
-import { markHydrated } from '#/lib/hydration'
+import { afterHydration, markHydrated } from '#/lib/hydration'
 import { LayoutsProvider, loadLayouts } from '#/lib/layouts'
 import type { QueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -70,12 +70,21 @@ function Html({ children }: { children: ReactNode }) {
   )
 }
 
+/** Where the dashboard's layout does not render, hydration ends this long after the shell's. */
+const NO_LAYOUT_MS = 5_000
+
 function Root() {
   useEffect(() => {
-    // The first render matched the server's: the clock moves again, and
-    // the reads that finished on the server later enter the cache.
-    markHydrated()
-    carryOverLegacyPrefs()
+    // Only the shell has hydrated here: React hydrates the page inside
+    // <Outlet> later, and the layout marks the end (src/routes/_app.tsx).
+    // An unknown address, or an error in place of the layout, has no such
+    // mark: then this one. It is never cleared before the end, so it also
+    // comes after an error that took the shell away.
+    const late = setTimeout(markHydrated, NO_LAYOUT_MS)
+    void afterHydration().then(() => {
+      clearTimeout(late)
+      carryOverLegacyPrefs()
+    })
   }, [])
   return <Outlet />
 }

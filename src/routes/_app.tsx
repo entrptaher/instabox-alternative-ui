@@ -19,6 +19,7 @@ import { startForWorkspace, within } from '#/instabox/preload'
 import { meQuery, orgsQuery } from '#/instabox/queries'
 import { usageQuery } from '#/instabox/snapshot-usage-queries'
 import { DashboardContext } from '#/lib/dashboard'
+import { markHydrated } from '#/lib/hydration'
 import { setPrefs, usePref } from '#/lib/prefs'
 import { useWorkspace } from '#/lib/workspace'
 
@@ -46,6 +47,10 @@ const changeNavOpen = (open: boolean) =>
   setPrefs((prefs) => ({ ...prefs, sidebar: open ? 'open' : 'rail' }))
 
 function AppLayout() {
+  // The layout and its page hydrate as one, after the shell: their first
+  // render matched the server's, whatever they show. The clock moves again,
+  // and the reads that finished on the server later enter the cache.
+  useEffect(markHydrated, [])
   return (
     <TooltipProvider delayDuration={200}>
       <AppState />
