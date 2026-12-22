@@ -31,7 +31,7 @@ import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { OFFICIAL, topUpQuery, usePortal, useUpdateBilling } from '#/instabox/billing-queries'
 import { errorMessage } from '#/instabox/client'
 import { startForWorkspace } from '#/instabox/preload'
-import { orgQuery } from '#/instabox/queries'
+import { orgQuery, orgsQuery } from '#/instabox/queries'
 import { manages } from '#/instabox/workspace-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { capitalize, usd } from '#/lib/format'
@@ -50,10 +50,18 @@ export const Route = createFileRoute('/_app/billing')({
     return section === BILLING[0].id ? {} : { section }
   },
   // Started, not waited for. The credits wait for Payment: only the owner and admins of a paid plan get them.
-  loader: ({ context: { queryClient, prefs } }) => {
-    void startForWorkspace(queryClient, prefs, (orgId) => [
-      queryClient.prefetchQuery(orgQuery(orgId)),
-    ])
+  // The open section, so that a pointer on another one's link starts its read.
+  loaderDeps: ({ search: { section } }) => ({ section }),
+  loader: ({ context: { queryClient, prefs }, deps: { section } }) => {
+    void startForWorkspace(queryClient, prefs, (orgId) => {
+      const org = queryClient.getQueryData(orgsQuery.queryKey)?.find((o) => o.id === orgId)
+      return [
+        queryClient.prefetchQuery(orgQuery(orgId)),
+        ...(section === 'payment' && org && paid(org) && manages(org)
+          ? [queryClient.prefetchQuery(topUpQuery(orgId))]
+          : []),
+      ]
+    })
   },
   head: () => ({ meta: [{ title: 'Billing · instabox' }] }),
   component: BillingPage,

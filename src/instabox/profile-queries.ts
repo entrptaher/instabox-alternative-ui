@@ -43,8 +43,14 @@ export function useUnlinkDiscord() {
   })
 }
 
-/** Profile: the sessions and Discord start; the account is in the shell already. */
-export function loadProfile({ context: { queryClient } }: { context: { queryClient: QueryClient } }) {
-  void queryClient.prefetchQuery(sessionsQuery)
-  void queryClient.prefetchQuery(discordQuery)
+/** Profile: the read of the open section starts; the account is in the shell already. */
+export function loadProfile({
+  context: { queryClient },
+  deps: { section },
+}: {
+  context: { queryClient: QueryClient }
+  deps: { section?: string }
+}) {
+  if (section === 'signins') void queryClient.prefetchQuery(sessionsQuery)
+  if (section === 'discord') void queryClient.prefetchQuery(discordQuery)
 }

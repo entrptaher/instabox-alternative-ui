@@ -92,6 +92,8 @@ export const Route = createFileRoute('/_app/settings')({
     const section = sectionOf(SETTINGS, search.section)
     return section === SETTINGS[0].id ? {} : { section }
   },
+  // The open section, so that a pointer on another one's link starts its read.
+  loaderDeps: ({ search: { section } }) => ({ section }),
   loader: loadSettings,
   head: () => ({ meta: [{ title: 'Settings · instabox' }] }),
   component: SettingsPage,

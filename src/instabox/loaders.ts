@@ -6,12 +6,6 @@ import {
   membersQuery,
   secretsQuery,
 } from './account-queries'
-import {
-  filesQuery,
-  machinePortsQuery,
-  metricsQuery,
-} from './machine-data-queries'
-import { logsQuery, machineQuery } from './machine-queries'
 import { startForWorkspace, within } from './preload'
 import {
   machineCostsQuery,
@@ -42,30 +36,6 @@ export function loadMachines({ context: { queryClient, prefs } }: Context) {
     queryClient.prefetchQuery(templatesQuery(orgId)),
   ])
   return within(queryClient.prefetchQuery(machinesQuery))
-}
-
-/** One machine: waits for it; the list beside it, its costs and the open tab's data follow. */
-export function loadMachine({
-  context: { queryClient },
-  params: { id },
-  location,
-}: Context & { params: { id: string }; location: { search: unknown } }) {
-  void queryClient.prefetchQuery(machinesQuery)
-  const tab = (location.search as { tab?: string } | undefined)?.tab
-  if (tab === 'metrics') void queryClient.prefetchQuery(metricsQuery(id, '1h'))
-  if (tab === 'logs') void queryClient.prefetchQuery(logsQuery(id, false))
-  if (tab === 'ports') void queryClient.prefetchQuery(machinePortsQuery(id))
-  const machine = queryClient.fetchQuery(machineQuery(id)).then(
-    (m) => {
-      if (!m.free) void queryClient.prefetchQuery(machineCostsQuery(m.orgId))
-      if (tab === 'files' && m.state === 'running')
-        void queryClient.prefetchQuery(filesQuery(id, '/'))
-    },
-    () => {
-      // The page shows the error, from the query.
-    },
-  )
-  return within(machine)
 }
 
 // The other pages: started, not waited for. Their skeletons render, and the

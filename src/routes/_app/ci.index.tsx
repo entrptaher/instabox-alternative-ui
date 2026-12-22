@@ -304,14 +304,12 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
   const { org } = useDashboard()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
+  // The range, the filter, the group and the sort change the page where the user is.
   const setSearch = (patch: Partial<Search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), state: true, replace: true })
-  // The filter, the group and the sort change the list where the user is.
-  const setView = (patch: Partial<Search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), state: true, replace: true, resetScroll: false })
   // Another page of jobs starts at its first job.
   const setPage = (patch: Pick<Search, 'page' | 'size'>) => {
-    void setView(patch)
+    void setSearch(patch)
     const tile = document.querySelector<HTMLElement>('[data-tile=history]')
     if (!tile) return
     for (const el of tile.querySelectorAll('[data-slot=table-container]')) el.scrollTop = 0
@@ -352,7 +350,7 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
         <GroupSelect
           options={GROUPS}
           value={group}
-          onChange={(v) => setView({ group: v === 'none' ? undefined : (v as Search['group']) })}
+          onChange={(v) => setSearch({ group: v === 'none' ? undefined : (v as Search['group']) })}
           fixed={GROUPS.length}
         />
         <ToolbarEnd>
@@ -400,7 +398,7 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
             window={w}
             query={query}
             group={group}
-            onSort={setView}
+            onSort={setSearch}
             onClear={() => {
               setQuery('')
               setSearch({ state: undefined, page: undefined })

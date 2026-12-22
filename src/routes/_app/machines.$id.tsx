@@ -110,7 +110,7 @@ function MachinePage() {
   const navigate = Route.useNavigate()
   const unnamed = !search.tab && open === 'last'
   useEffect(() => {
-    if (unnamed) navigate({ search: { tab: current }, replace: true })
+    if (unnamed) navigate({ search: { tab: current }, replace: true, resetScroll: false })
   }, [unnamed, current, navigate])
   useEffect(() => {
     if (!unnamed) storeValue('machineview', current)
@@ -267,13 +267,13 @@ function MachineWorkspace({
   const navigate = Route.useNavigate()
   // An old link to the terminal tab: the dock opens, and the address drops it.
   useEffect(() => {
-    if (openTerminal) navigate({ search: {}, replace: true })
+    if (openTerminal) navigate({ search: {}, replace: true, resetScroll: false })
   }, [openTerminal, navigate])
 
   // Each view is a step of the browser's Back.
   const named = usePref('machine').open === 'last'
   const show = (next: MachineView) =>
-    navigate({ search: next === 'overview' && !named ? {} : { tab: next } })
+    navigate({ search: next === 'overview' && !named ? {} : { tab: next }, resetScroll: false })
 
   // A machine that is not running: its plain reads wait for the user (see `useReads`).
   const [readsFor, setReadsFor] = useState<string | null>(null)
@@ -287,11 +287,12 @@ function MachineWorkspace({
 
   const content = useRef<HTMLDivElement>(null)
   const columns = usePaneColumns(useWidth(content))
-  // Another view or section starts at its top.
+  // Another view starts at its top; after Back, the router then sets the old
+  // position. The router does the same for another machine (src/router.tsx).
   const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0
-  }, [view, section])
+  }, [view])
   const overview = useOverviewTiles(machine, columns, reads.allowed)
   // The machine's Zen belongs to the page (the Overview's preset): the views below follow it.
   const files = useTiles('machinefiles', FILES_TILES, { shell: false })
@@ -375,7 +376,11 @@ function MachineWorkspace({
               </div>
             </div>
           </div>
-          <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+          <div
+            ref={scroller}
+            data-scroll-restoration-id="machine"
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4"
+          >
             <div
               ref={content}
               // The tiles fill the pane, whatever its width: they reflow to three columns.

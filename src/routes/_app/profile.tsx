@@ -57,6 +57,8 @@ export const Route = createFileRoute('/_app/profile')({
     const section = sectionOf(PROFILE, search.section)
     return section === PROFILE[0].id ? {} : { section }
   },
+  // The open section, so that a pointer on another one's link starts its read.
+  loaderDeps: ({ search: { section } }) => ({ section }),
   loader: loadProfile,
   head: () => ({ meta: [{ title: 'Profile · instabox' }] }),
   component: ProfilePage,

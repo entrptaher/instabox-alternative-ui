@@ -368,19 +368,28 @@ export function useRemoveMember() {
 
 interface Context {
   context: { queryClient: QueryClient; prefs: Prefs }
+  deps: { section?: string }
 }
 
-/** Workspace settings: the read of every section starts; none is waited for. */
-export function loadSettings({ context: { queryClient, prefs } }: Context) {
-  void startForWorkspace(queryClient, prefs, (orgId) => [
-    queryClient.prefetchQuery(orgQuery(orgId)),
+/**
+ * Workspace settings: the reads of the open section start; none is waited for.
+ * Not those of every section: a browser has six connections to a server, and
+ * the page's own code would wait for a free one.
+ */
+export function loadSettings({ context: { queryClient, prefs }, deps: { section } }: Context) {
+  void startForWorkspace(queryClient, prefs, (orgId) => {
+    const reads = [queryClient.prefetchQuery(orgQuery(orgId))]
+    const org = queryClient.getQueryData(orgsQuery.queryKey)?.find((o) => o.id === orgId)
     // Only a paid workspace has a code; the others answer 402.
-    queryClient.getQueryData(orgsQuery.queryKey)?.find((o) => o.id === orgId)?.tier === 'free'
-      ? Promise.resolve()
-      : queryClient.prefetchQuery(inviteCodeQuery(orgId)),
-    queryClient.prefetchQuery(oauthAppsQuery(orgId)),
-    queryClient.prefetchQuery(grantsQuery(orgId)),
-    queryClient.prefetchQuery(identitiesQuery(orgId)),
-    queryClient.prefetchQuery(exportsQuery(orgId)),
-  ])
+    if (section === 'invite' && org?.tier !== 'free')
+      reads.push(queryClient.prefetchQuery(inviteCodeQuery(orgId)))
+    if (section === 'apps')
+      reads.push(
+        queryClient.prefetchQuery(oauthAppsQuery(orgId)),
+        queryClient.prefetchQuery(grantsQuery(orgId)),
+      )
+    if (section === 'identities') reads.push(queryClient.prefetchQuery(identitiesQuery(orgId)))
+    if (section === 'export') reads.push(queryClient.prefetchQuery(exportsQuery(orgId)))
+    return reads
+  })
 }

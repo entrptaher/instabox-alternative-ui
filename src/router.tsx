@@ -51,9 +51,9 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
-    // On a wide screen the page scrolls in the frame, not in the window: a new
-    // page starts at its top there too.
-    scrollToTopSelectors: ['[data-slot=sidebar-inset]'],
+    // On a wide screen the page scrolls in the frame, not in the window, and a
+    // machine in its pane: a new page starts at its top there too.
+    scrollToTopSelectors: ['[data-slot=sidebar-inset]', '[data-scroll-restoration-id=machine]'],
     // One instant for the server's render and the browser's hydration: the
     // relative times are the same text on both sides (src/lib/now.ts).
     // On the server the router dehydrates after its loaders, before it renders.

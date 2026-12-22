@@ -121,7 +121,7 @@ function SnapshotsPage() {
   )
   const clear = () => {
     setQuery('')
-    navigate({ search: view === 'templates' ? { view } : {}, replace: true })
+    navigate({ search: view === 'templates' ? { view } : {}, replace: true, resetScroll: false })
   }
 
   return (
@@ -141,7 +141,10 @@ function SnapshotsPage() {
             { value: 'templates', label: 'Templates', count: foundTemplates?.length },
           ]}
           onChange={(next) =>
-            navigate({ search: { ...(next === 'templates' && { view: next }), system } })
+            navigate({
+              search: { ...(next === 'templates' && { view: next }), system },
+              resetScroll: false,
+            })
           }
         />
         <FilterToggle
@@ -155,6 +158,7 @@ function SnapshotsPage() {
             navigate({
               search: (prev) => ({ ...prev, system: next === 'all' ? undefined : next }),
               replace: true,
+              resetScroll: false,
             })
           }
         />
