@@ -80,24 +80,39 @@ api.use({
   },
   async onResponse({ response }) {
     // While names are masked the server refuses every change: say so once,
-    // with the way out, beside the page's own message of what failed.
+    // with the way out, before the page can say that its change failed.
     if (typeof window !== 'undefined' && response.status === 403) {
       const body = (await response.clone().json().catch(() => null)) as {
-        error?: { code?: string }
+        error?: { code?: string; message?: string }
       } | null
-      if (body?.error?.code === 'names_masked') void showMaskedNotice()
+      if (body?.error?.code === 'names_masked')
+        await showMaskedNotice(body.error.message ?? '').catch(() => {})
     }
     return response
   },
 })
 
-async function showMaskedNotice() {
+let quieted = false
+
+/** The one notice of a refused change: the page's own "Could not …" with the same reason does not show. */
+async function showMaskedNotice(reason: string) {
   const [{ toast }, { switchMask }] = await Promise.all([
     import('sonner'),
     import('#/lib/prefs'),
   ])
+  const id = 'names-masked'
+  // Every page reports a failed change with `toast.error` and the server's reason: here is the
+  // one place that all of them pass.
+  if (!quieted && reason) {
+    quieted = true
+    const error = toast.error
+    toast.error = (title, data) =>
+      [title, data?.description].some((text) => typeof text === 'string' && text.includes(reason))
+        ? id
+        : error(title, data)
+  }
   toast('Names are hidden, so nothing can change.', {
-    id: 'names-masked',
+    id,
     action: {
       label: 'Show names',
       onClick: () =>

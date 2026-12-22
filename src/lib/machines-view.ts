@@ -3,9 +3,10 @@
 // same order as the table did.
 import { useSyncExternalStore } from 'react'
 import { SORT_KEYS, STATE_FILTERS } from './fleet'
+import { readView, writeView } from './mask-stored'
+import { shownNames, switchingNames } from './prefs'
 import type { MachinesView, SortDir, SortKey, StateFilter } from './fleet'
 
-const KEY = 'instabox-ui:machines-view'
 const EMPTY: MachinesView = {}
 
 const listeners = new Set<() => void>()
@@ -33,35 +34,23 @@ function clean(raw: unknown): MachinesView {
   return view
 }
 
-function readRaw(): string {
-  try {
-    return sessionStorage.getItem(KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
-
 function parse(json: string): MachinesView {
   if (!json) return EMPTY
   try {
-    return clean(JSON.parse(json))
+    const stored = JSON.parse(json) as { names?: unknown } | null
+    // A search of another set of names finds nothing here (`mask-stored.ts` converts it).
+    return (stored?.names ?? 'off') === shownNames() ? clean(stored) : EMPTY
   } catch {
     return EMPTY
   }
 }
 
 /** The saved view; `{}` when there is none. */
-export const readMachinesView = (): MachinesView => parse(readRaw())
+export const readMachinesView = (): MachinesView => parse(readView())
 
 /** Keeps the view for the session and tells every reader. */
 export function saveMachinesView(view: MachinesView) {
-  const kept = clean(view)
-  try {
-    if (Object.keys(kept).length) sessionStorage.setItem(KEY, JSON.stringify(kept))
-    else sessionStorage.removeItem(KEY)
-  } catch {
-    // Storage is off or full: the view is not kept.
-  }
+  if (!switchingNames()) writeView(shownNames(), clean(view))
   for (const listener of listeners) listener()
 }
 
@@ -78,7 +67,7 @@ let cachedJson: string | undefined
 let cachedView: MachinesView = EMPTY
 
 function getSnapshot(): MachinesView {
-  const json = readRaw()
+  const json = readView()
   if (json !== cachedJson) {
     cachedJson = json
     cachedView = parse(json)

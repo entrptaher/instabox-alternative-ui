@@ -3,6 +3,7 @@
 // theme, density, sidebar and workspace, with no flash and no shift.
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { createContext, useContext, useSyncExternalStore } from 'react'
+import { followMask } from './mask-stored'
 
 export type Prefs = {
   /** `system` follows the operating system; the CSS resolves it. */
@@ -234,8 +235,9 @@ if (channel)
     const before = read()
     const next = toPrefs(e.data)
     if (before.mask === next.mask && before.maskSeed === next.maskSeed) return apply(next)
+    shownNames()
     current = next
-    void switchedAddress(before, next).then(
+    void followMask(maskText(next)).then(() => switchedAddress(before, next)).then(
       ({ href }) => location.replace(href),
       () => location.reload(),
     )
@@ -263,6 +265,13 @@ export function setPrefs(change: (prefs: Prefs) => Prefs) {
 }
 
 const maskText = (prefs: Prefs) => (prefs.mask ? `on.${prefs.maskSeed}` : 'off')
+
+let shown: string | undefined
+/** The names on this page: "off" for the real ones, or "on.<seed>". A switch loads the page again, so they stay for its life. */
+export const shownNames = (): string =>
+  typeof document === 'undefined' ? 'off' : (shown ??= maskText(read()))
+/** Between a switch and the page's load: what this page still shows is not to be kept any more. */
+export const switchingNames = () => shownNames() !== maskText(read())
 
 /** The page's address and workspace under the mask of `to`: the server converts the IDs and names in them. */
 async function switchedAddress(
@@ -306,7 +315,9 @@ export async function switchMask(to: 'on' | 'off' | 'shuffle'): Promise<void> {
     while (seed === before.maskSeed)
   const next = toPrefs({ ...before, mask: to !== 'off', maskSeed: seed })
   if (next.mask === before.mask && next.maskSeed === before.maskSeed) return
+  shownNames()
   const { href, workspace } = await switchedAddress(before, next)
+  await followMask(maskText(next))
   const stored = toPrefs({ ...next, workspace: workspace || null })
   // Stored, and sent to the other tabs, but not shown: the page that loads shows it.
   document.cookie = prefsCookie(stored)
@@ -346,6 +357,8 @@ const LEGACY_DOCK_MOVED = 'instabox-ui:dock-side-moved'
  */
 export function carryOverLegacyPrefs() {
   if (typeof localStorage === 'undefined') return
+  // Names that another set, or an earlier build, left in this browser.
+  void followMask(shownNames())
   try {
     const change: Partial<Prefs> = {}
     const workspace = localStorage.getItem(LEGACY_WORKSPACE)

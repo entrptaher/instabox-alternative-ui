@@ -3,67 +3,35 @@
 // them, and the browser reads them in an effect, so the first render is the
 // same on both sides.
 import { useEffect, useState } from 'react'
-import { getPrefs } from '#/lib/prefs'
+import { RECENT_EVENT, RECENT_KEY, readRecent, writeRecent } from '#/lib/mask-stored'
+import type { RecentMachine } from '#/lib/mask-stored'
+import { shownNames, switchingNames } from '#/lib/prefs'
 
-export interface RecentMachine {
-  id: string
-  name: string
-  /** The workspace (org) of the machine: the sidebar shows those of the current one. */
-  orgId: string
-}
-
-const KEY = 'instabox-ui:recent'
-const EVENT = 'instabox-ui:recent'
 const MAX = 5
-
-function read(): Array<RecentMachine> {
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    if (!Array.isArray(list)) return []
-    return list
-      .filter(
-        (m): m is RecentMachine =>
-          !!m &&
-          typeof m.id === 'string' &&
-          typeof m.name === 'string' &&
-          typeof m.orgId === 'string',
-      )
-      .slice(0, MAX * 4)
-  } catch {
-    return []
-  }
-}
 
 /**
  * The machine page calls this when a machine opens. It moves the machine to
- * the top. While names are masked it keeps nothing: the name on screen is an
- * invented one, which must not outlive the mask.
+ * the top. While names are hidden the list holds the invented ones, and a
+ * switch converts them (`mask-stored.ts`).
  */
-export function noteRecent(machine: RecentMachine) {
-  if (getPrefs().mask) return
-  const { id, name, orgId } = machine
-  const next = [{ id, name, orgId }, ...read().filter((m) => m.id !== id)]
-  try {
-    // A few per workspace, so that switching the workspace keeps its list.
-    localStorage.setItem(KEY, JSON.stringify(next.slice(0, MAX * 4)))
-  } catch {
-    // Storage is off or full: the list stays as it was.
-  }
-  window.dispatchEvent(new Event(EVENT))
+export function noteRecent({ id, name, orgId }: RecentMachine) {
+  if (switchingNames()) return
+  const names = shownNames()
+  writeRecent(names, [{ id, name, orgId }, ...readRecent(names).filter((m) => m.id !== id)])
 }
 
 /** The last machines opened in a workspace, at most five; empty during the server render. */
 export function useRecent(orgId: string): Array<RecentMachine> {
   const [list, setList] = useState<Array<RecentMachine>>([])
   useEffect(() => {
-    const update = () => setList(read())
+    const update = () => setList(readRecent(shownNames()))
     update()
-    window.addEventListener(EVENT, update)
+    window.addEventListener(RECENT_EVENT, update)
     // Another tab opened a machine.
-    const onStorage = (e: StorageEvent) => e.key === KEY && update()
+    const onStorage = (e: StorageEvent) => e.key === RECENT_KEY && update()
     window.addEventListener('storage', onStorage)
     return () => {
-      window.removeEventListener(EVENT, update)
+      window.removeEventListener(RECENT_EVENT, update)
       window.removeEventListener('storage', onStorage)
     }
   }, [])

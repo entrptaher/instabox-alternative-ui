@@ -1,11 +1,16 @@
 // The word lists of the name mask (src/server/mask.ts). They are general:
-// common words of infrastructure and public names, which stay as they are,
-// and invented words, people and companies, which replace the real ones.
+// words of names and what may stand in their place, invented people, companies
+// and texts, and the public words of files, commands and hosts.
 // Nothing here comes from an account.
 
 const list = (s: string) => s.trim().split(/\s+/)
 
-/** Words that say what a thing is, not whose it is: they stay. Lowercase. */
+/**
+ * Common words of infrastructure and public names. They stay in what a user did
+ * not name: a system path, a command, the answer of a third party, the parts of
+ * a public URL. In a name that a user gave they decide nothing: see `GLUE` and
+ * `CLASSES`. Lowercase.
+ */
 export const KEEP = new Set(
   list(`
   machine machines vm vms instance instances group groups cpu memory disk disks storage
@@ -69,6 +74,242 @@ export const KEEP = new Set(
   `),
 )
 
+/**
+ * Words that hold a name together ("pr" in `web-pr-12`): one stays while
+ * another part of the name changes. A name of such words alone changes too.
+ */
+export const GLUE = new Set(
+  list(`
+  a an and the of or for with without to in into on at by as via per from my our your new old next
+  last first before after no not non
+  pr prs mr mrs feat feature features fix fixes hotfix bugfix chore refactor revert wip tmp temp
+  linux macos mac osx ios ipados android windows win ubuntu debian alpine x86 x64 arm arm64 amd64
+  aarch64 cpu gpu gpus cli sdk
+  `),
+)
+
+/**
+ * Words of names, by what they say. A word of a name becomes another word of
+ * its class, so that `billing-api-main` stays the name of a machine and is no
+ * longer the user's. The first class that has a word is its class.
+ */
+export const CLASSES: ReadonlyArray<ReadonlyArray<string>> = [
+  // What a product does.
+  list(`
+  billing checkout storefront cart payment invoice order catalog pricing tax shipping inventory
+  booking customer account profile chat inbox calendar loyalty coupon refund ledger subscription
+  warehouse marketplace onboarding permission forecast survey campaign newsletter fleet dispatch
+  claims intake roster payroll procurement tracking portal wallet voucher quote returns wishlist
+  auction rental appointment timesheet shop store commerce recommendation referral
+  `),
+  // What a part of a system is.
+  list(`
+  api web www app frontend backend server service svc worker gateway proxy scheduler queue cron
+  daemon relay router edge hub broker cache db database console admin dashboard auth graphql rest
+  rpc websocket listener consumer producer collector resolver dispatcher
+  `),
+  // What a machine or a tool is.
+  list(`
+  runner builder agent bot helper assistant operator box lab sandbox playground workspace bench
+  desk studio harness toolkit crew pilot monitor watcher machine vm instance host workbench station
+  `),
+  // What a job does.
+  list(`
+  build compile bundle deploy publish test check lint verify scan train tune sync import export
+  backfill reindex migrate index crawl ingest transform package validate typecheck assemble
+  provision rollout release ship
+  `),
+  list('ci cicd checks pipeline pipelines verification'),
+  // Kinds of tests.
+  list(`
+  smoke sanity load soak stress perf performance e2e integration unit regression acceptance
+  benchmark eval conformance latency chaos fuzz
+  `),
+  // Branches and environments.
+  list(`
+  main trunk master develop dev staging stage preview prod production canary nightly qa uat demo
+  stable rc beta alpha weekly daily latest edge mainline default preprod pilot
+  `),
+  // Teams and fields.
+  list(`
+  ml ai data bi nlp vision analytics research platform infra ops core growth design mobile security
+  devops sre finance legal sales marketing product science robotics
+  `),
+  // Sites and documents.
+  list(`
+  docs doc guide handbook manual wiki blog site website landing notes help faq tutorial changelog
+  readme reference glossary cookbook magazine
+  `),
+  // Devices.
+  list('laptop desktop workstation macbook tablet phone thinkpad pc notebook netbook'),
+  // Formats.
+  list('pdf csv json xml xlsx yaml html parquet markdown toml svg png'),
+  // Tools that run on a port or in a job.
+  list(`
+  storybook jupyter grafana metabase superset adminer airflow minio prometheus kibana streamlit
+  gradio temporal playwright cypress selenium puppeteer vitest jest ladle histoire
+  `),
+  list('codex claude aider cline cursor copilot gemini devin goose opencode windsurf'),
+  list('chromium chrome firefox webkit safari brave opera vivaldi'),
+  list('next nextjs react vue svelte angular astro nuxt remix solid django rails laravel flask fastapi phoenix'),
+  list('node python ruby rust java php golang go elixir kotlin swift scala deno bun zig'),
+  list('postgres postgresql mysql sqlite redis mongo mongodb kafka rabbitmq elastic clickhouse duckdb valkey'),
+  list('cuda rocm torch pytorch tensorflow jax onnx triton keras vllm'),
+  list('vs msvc msbuild dotnet buildtools winsdk nuget mingw'),
+  // Work.
+  list(`
+  review audit triage planning discovery prototype study debug debugger profiler inspector tracer
+  experiment trial spike poc draft scratch exploration
+  `),
+  // Saved states and copies.
+  list(`
+  seed fixture sample snapshot image backup archive dump base template starter copy upgrade update
+  patch rollback migration cleanup restore clone mirror checkpoint baseline fork duplicate replica
+  `),
+  list('env config setup stack toolchain runtime environment settings kit'),
+  list('deps dependencies types tooling lockfile configs vendor packages'),
+  list('script task tool util macro snippet utility wrapper'),
+  list('personal private shared internal external public team common'),
+  list('cluster pod volume disk network vpn dns cdn registry tunnel bastion subnet'),
+  // The words of `GLUE`, for a name that has no other.
+  list('linux ubuntu debian alpine fedora arch centos rocky'),
+  list('macos mac osx ios ipados android windows win'),
+  list('feat feature fix hotfix bugfix chore refactor revert wip'),
+]
+
+/** Words of the classes that read badly in the place of another one ("Agent console" as "Vm www"): never the invented word. */
+export const POOR = new Set(
+  list('vm www machine instance svc server db desk host box pc doc rc uat edge cicd bi win mac osx android ios vs windows'),
+)
+
+/**
+ * Common words of messages. One of them alone, as the name of a thing, is
+ * replaced in a message only where the message names the thing (in quotes, or
+ * after "machine").
+ */
+export const PLAIN = new Set(
+  list(`
+  able about above access account across action active add added after again against ago all allow
+  allowed almost already also alone always amount another answer any anything apply around ask asked
+  available average away back bad be because become been before begin behind below best better between
+  both bring busy but call called came can cannot card care case cause change changed changes charge
+  check choose clean clear click close closed code come common complete completed connect connected
+  connection contact content continue control cost could create created current cut date day days dead
+  delete deleted denied deny detail did different direct disabled do does done down drop due during
+  each early easy edit eight either else empty enable enabled end ended ends enough enter entry error
+  errors even event ever every example exceeded except exist exists exit expected expired expires extra
+  fail failed failing fails failure fall false far fast few field file fill final find finish finished
+  first five follow following found four free frank fresh full function further future general get give
+  given gone good grace grant great ground group grow half hand handle hang hard has have he head health
+  healthy heavy held here high hold home hope host hour hours how however idle if ignore ignored inside
+  instead invalid is issue it item its join joined just keep kept key kill killed kind know large last
+  late later least leave left length less let level light like limit limits line link list listen
+  listening live load loaded local lock locked long look loop lost low made make many mark match max
+  maximum may mean member memory message method might min minimum minute minutes miss missing mode month
+  more most mount move moved much must name named near need needed needs never next nice night none
+  normal not nothing now number off offer often ok old once one only open opened operation option order
+  other others out outside over own owner page paid part pass passed past path pause paused pay pending
+  people per place plan please point policy port possible present press previous problem process
+  processes program provide pull push put question quick quiet quota rate reach reached read ready real
+  reason receive received recent record refused region reject rejected remain remote remove removed
+  repeat replace reply report request requests require required rerun reset resize resource response
+  rest restart restarted restore result resume resumed retry return right role root rose round rule run
+  running runs safe same save saved say second seconds section see seen select send sent serve session
+  set setting several she ship short should show shown shut side sign signal signed simple since single
+  size sky skip sleep slow small so some soon source space speed spend stand start started starting
+  starts state status stay step still stop stopped stopping stops storage store stream strong stuck
+  such support sure suspended switch system table take taken target task tell ten than that them then
+  there these they thing think this those three through time times timeout title today together too took
+  top total touch track traffic transfer true try turn two type unable under unknown unlinked until
+  unused up update upload usage use used user using usual valid value version very view visit volume
+  wait waited waiting waits wake want warm warning was watch way week well went were what when where
+  whether which while who whole why will window wish within word work worked workflow working works
+  world would write written wrong year yes yet zero
+  `),
+)
+
+/** What the app and the API use in an address: no invented name is one of these. */
+export const RESERVED = new Set(
+  list(`
+  v1 me orgs org machines machine snapshots snapshot ports port usage templates template support
+  tickets ticket sessions session operations operation members member invites invite keys key secrets
+  secret github stats installations jobs job webhooks webhook deliveries delivery events event
+  identities identity exports export oauth apps grants billing topup portal disk logs metrics
+  processes files file content vault desktop stream messages message close feedback volumes volume
+  discord start stop suspend resume fork retry test rotate resend regenerate invalidate app
+  profile preferences settings ci new login logout state name cost updated problem problems none all
+  running paused stopped error failed waiting starting completed asc desc yours linux macos windows gpu
+  overview terminal general size internet access services yes no true false null undefined instabox
+  success failure cancelled queued user idle
+  `),
+)
+
+/** Users that an operating system or an image brings: not a person. */
+export const SYSTEM_USERS = new Set(
+  list(`
+  root dev ubuntu debian admin administrator user guest runner node postgres redis mysql nginx nobody
+  daemon www-data systemd systemd-network systemd-resolve systemd-timesync messagebus syslog sshd git
+  docker codespace vscode ec2-user
+  `),
+)
+
+/** Accounts of public services that act on their own. */
+export const PUBLIC_BOTS = new Set(
+  list('dependabot[bot] renovate[bot] github-actions[bot] github-merge-queue[bot] dependabot renovate github-actions web-flow'),
+)
+
+/** Words of files, folders and programs that an operating system or a public package brings, with `KEEP`. */
+export const SYSTEM_WORDS = new Set(
+  list(`
+  proc sys srv boot sbin lost found systemd journald logind udevd resolved timesyncd networkd dockerd
+  containerd shim runc sshd init daemon modules bashrc profile zshrc gitconfig npmrc netrc ssh aws
+  viminfo history share lib32 lib64 libexec locale include games spool snap run lock locks tmux htop
+  vim nano less grep tail head cat ps top curl wget rsync nginx apache caddy haproxy uvicorn gunicorn
+  celery puma sidekiq turbo tsc npx bunx nuxt astro remix server manage background writer checkpointer
+  walwriter autovacuum launcher logical replication watch dir fd unix sock pid conf main index app data
+  authorized known hosts modprobe crond cron agetty getty tty dbus polkit rsyslogd chronyd ntpd snapd
+  exe dll so node_modules site dist venv virtualenv pycache wsgi asgi manage cargo rustup nvm pyenv
+  local state autostart applications fonts icons themes xfce xfce4 xorg xvfb pulseaudio pipewire
+  novnc websockify gnome kde session instabox-guest-agent readme licence contributing
+  `),
+)
+
+/** The words of environment variables that name a public service or say what the value is. */
+export const ENV_PUBLIC = new Set(
+  list(`
+  OPENAI ANTHROPIC CLAUDE GEMINI GOOGLE GITHUB GH GITLAB BITBUCKET NPM PYPI SENTRY STRIPE SLACK DISCORD
+  TELEGRAM TWILIO SENDGRID RESEND POSTMARK MAILGUN AWS GCP GCLOUD AZURE CLOUDFLARE CF R2 S3 VERCEL
+  NETLIFY SUPABASE FIREBASE HEROKU FLY RAILWAY RENDER NEON PLANETSCALE UPSTASH TURSO MONGO MONGODB
+  POSTGRES POSTGRESQL PG MYSQL REDIS KAFKA ELASTIC ELASTICSEARCH ALGOLIA DATADOG DD NEWRELIC HONEYCOMB
+  LINEAR NOTION JIRA ATLASSIAN FIGMA HF HUGGINGFACE HUGGING FACE HUB REPLICATE TOGETHER GROQ MISTRAL
+  COHERE DEEPSEEK OPENROUTER PERPLEXITY TAVILY EXA SERPER PINECONE WEAVIATE QDRANT LANGCHAIN LANGSMITH
+  LANGFUSE WANDB CLERK AUTH0 OKTA WORKOS DOCKER DOCKERHUB GHCR CARGO TURBO CODECOV SONAR CHROMATIC EXPO
+  POSTHOG SEGMENT MIXPANEL INSTABOX NEXT NEXTAUTH VITE NODE DJANGO FLASK RAILS LARAVEL
+  API KEY KEYS TOKEN TOKENS SECRET SECRETS URL URI DSN ID ACCESS REFRESH AUTH PASSWORD PASS PASSWD USER
+  USERNAME HOST PORT REGION DATABASE DB DIRECT CONNECTION STRING PRIVATE PUBLIC PUBLISHABLE WEBHOOK
+  SIGNING ENCRYPTION JWT SESSION COOKIE SERVICE ACCOUNT ROLE ANON APP CLIENT ENDPOINT BASE ENV DEFAULT
+  READ WRITE ONLY DEPLOY BOT SMTP MAIL EMAIL PERSONAL
+  `),
+)
+
+/** Public hosts whose first label a user chose (`acme.vercel.app`). */
+export const TENANT_DOMAINS = new Set(
+  list(`
+  github.io workers.dev pages.dev vercel.app netlify.app herokuapp.com railway.app fly.dev render.com
+  onrender.com supabase.co firebaseio.com web.app slack.com sentry.io notion.so ngrok.app ngrok.io
+  azurewebsites.net windows.net cloudfront.net atlassian.net zendesk.com okta.com auth0.com
+  `),
+)
+
+/** Labels of a host that say what it serves: they stay before a domain that changes. */
+export const HOST_LABELS = new Set(
+  list(`
+  www api app apps cdn static assets img media mail smtp imap ftp docs status hooks webhooks auth login
+  sso id accounts registry download downloads files s3 raw objects ws socket staging dev test prod
+  admin dashboard console internal git
+  `),
+)
+
 /** Domains of public mail providers: an address there keeps its domain. */
 export const MAIL_PROVIDERS = new Set(
   list(`
@@ -89,7 +330,9 @@ export const PUBLIC_DOMAINS = new Set(
   discord.com discord.gg docker.io docker.com ghcr.io huggingface.co sentry.io
   linear.app notion.so figma.com supabase.co firebaseio.com herokuapp.com railway.app
   fly.dev render.com microsoft.com azure.com windows.net apple.com ubuntu.com
-  debian.org alpinelinux.org nodejs.org python.org golang.org rust-lang.org
+  debian.org alpinelinux.org nodejs.org python.org golang.org rust-lang.org yarnpkg.com
+  onrender.com web.app ngrok.app ngrok.io azurewebsites.net atlassian.net zendesk.com okta.com
+  auth0.com bun.sh deno.land debian.net launchpad.net maven.org gradle.org nuget.org packagist.org
   crates.io rubygems.org jsdelivr.net unpkg.com cdnjs.com example.com example.org
   `),
 )
@@ -220,6 +463,40 @@ export const SUBJECTS = [
   'Request for a larger machine size',
   'SSH key not accepted on a new machine',
   'Usage page shows a cost I do not expect',
+  'Restore takes much longer than the save',
+  'Desktop view stays black after a resume',
+  'Two machines share the same name in the list',
+  'Private port asks for the token again',
+  'Runner does not start for one repository',
+  'How do I move a machine to another workspace',
+  'Clock is wrong after a long pause',
+  'Package mirror is slow since this morning',
+  'Request for a longer idle time before a pause',
+  'Fork fails with a capacity message',
+  'Log view stops after the first lines',
+  'Invoice has the wrong company address',
+  'Metrics show a gap last night',
+  'Copy and paste does not work in the terminal',
+  'Volume is read-only on one machine',
+  'Email about the spend limit came late',
+]
+
+/** After every subject is used once: what a second ticket of the same subject adds. */
+export const SUBJECT_ENDINGS = [
+  ' (again)', ' since the last update', ' on one machine only', ' in the second workspace',
+  ', only in the evening', ' for new members', ', urgent', ' after a restart',
+]
+
+/** What an agent typed in a desktop. */
+export const TYPED = [
+  'npm run dev',
+  'git status',
+  'python3 main.py',
+  'pnpm test --run',
+  'ls -la ~/app',
+  'make build',
+  'docker compose up -d',
+  'weekly report',
 ]
 
 /** Support messages: sentences of a customer, of the support team, and whole short replies. */
@@ -256,6 +533,11 @@ export const DESCRIPTIONS: Record<'hook' | 'image' | 'other', ReadonlyArray<stri
     'Notifications for the release team',
     'Sync of machine events to the data warehouse',
     'Machine errors to the incident tool',
+    'Copy of every event for the audit log',
+    'Pause and resume events for the cost report',
+    'Snapshot results for the backup check',
+    'Test endpoint for the new integration',
+    'Mirror of the production events',
   ],
   image: [
     'Nightly image with the toolchain',
@@ -263,12 +545,20 @@ export const DESCRIPTIONS: Record<'hook' | 'image' | 'other', ReadonlyArray<stri
     'Clean image after the last upgrade',
     'Image with the test databases loaded',
     'Starting point for new team members',
+    'Copy from before the large migration',
+    'Image with the browsers for the tests',
+    'State after the first full import',
+    'Smaller image for the short jobs',
+    'Known good state from last month',
   ],
   other: [
     'Bot that posts build results to chat',
     'Integration for the deploy pipeline',
     'Internal tool for the support team',
     'Reports for the weekly review',
+    'Helper for new team members',
+    'Command line access for the build machines',
+    'Assistant that sorts incoming requests',
   ],
 }
 
