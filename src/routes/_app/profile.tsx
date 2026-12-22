@@ -44,22 +44,18 @@ import {
 } from '#/instabox/profile-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { capitalize, timeAgo } from '#/lib/format'
+import { PROFILE } from '#/lib/settings-sections'
 import { cn } from '#/lib/utils'
 import type { Me } from '#/instabox/client'
 import type { Session } from '#/instabox/profile-queries'
 
-const SECTIONS = [
-  { id: 'account', label: 'Account' },
-  { id: 'signins', label: 'Sign-ins' },
-  { id: 'discord', label: 'Discord' },
-] as const
-type SectionId = (typeof SECTIONS)[number]['id']
+type SectionId = (typeof PROFILE)[number]['id']
 
 export const Route = createFileRoute('/_app/profile')({
   // The first section is the page's own address.
   validateSearch: (search: Record<string, unknown>): { section?: SectionId } => {
-    const section = sectionOf(SECTIONS, search.section)
-    return section === SECTIONS[0].id ? {} : { section }
+    const section = sectionOf(PROFILE, search.section)
+    return section === PROFILE[0].id ? {} : { section }
   },
   loader: loadProfile,
   head: () => ({ meta: [{ title: 'Profile · instabox' }] }),
@@ -68,11 +64,11 @@ export const Route = createFileRoute('/_app/profile')({
 
 function ProfilePage() {
   const { me, orgs } = useDashboard()
-  const section = sectionOf(SECTIONS, Route.useSearch().section)
+  const section = sectionOf(PROFILE, Route.useSearch().section)
   return (
     <Page>
       <PageHeader title="Profile" />
-      <Sections items={SECTIONS} value={section} label="Profile">
+      <Sections items={PROFILE} value={section} label="Profile">
         {section === 'account' && <AccountCard me={me} workspaces={orgs.length} />}
         {section === 'signins' && <SignInsCard />}
         {section === 'discord' && <DiscordCard />}

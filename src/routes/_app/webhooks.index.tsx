@@ -55,10 +55,22 @@ import {
   webhooksQuery,
 } from '#/instabox/webhooks-queries'
 import { useDashboard } from '#/lib/dashboard'
+import { columnsOf, listSearch, useFilterText } from '#/lib/list-search'
 import { cn } from '#/lib/utils'
 import type { Webhook } from '#/instabox/webhooks-queries'
+import type { ListSearch } from '#/lib/list-search'
+
+const SORT = {
+  url: (w: Webhook) => shortUrl(w.url),
+  state: (w: Webhook) => endpointState(w).label,
+  events: (w: Webhook) => w.events.length,
+  description: (w: Webhook) => w.description || undefined,
+  updated: (w: Webhook) => timeValue(w.updatedAt),
+}
+type Search = ListSearch<keyof typeof SORT>
 
 export const Route = createFileRoute('/_app/webhooks/')({
+  validateSearch: (search: Record<string, unknown>): Search => listSearch(search, columnsOf(SORT)),
   loader: loadWebhooks,
   head: () => ({ meta: [{ title: 'Webhooks · instabox' }] }),
   component: WebhooksPage,
@@ -73,18 +85,14 @@ const COL = {
   description: 'hidden @[62rem]/block:table-cell',
 }
 
-const SORT = {
-  url: (w: Webhook) => shortUrl(w.url),
-  state: (w: Webhook) => endpointState(w).label,
-  events: (w: Webhook) => w.events.length,
-  description: (w: Webhook) => w.description || undefined,
-  updated: (w: Webhook) => timeValue(w.updatedAt),
-}
-
 function WebhooksPage() {
   const { org } = useDashboard()
   const list = useQuery(webhooksQuery(org.id))
-  const [query, setQuery] = useState('')
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const setSearch = (patch: Partial<Search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
+  const [query, setQuery] = useFilterText(search.q, (q) => setSearch({ q }))
   const [editing, setEditing] = useState<Webhook | 'new' | null>(null)
   const [rotating, setRotating] = useState<Webhook | null>(null)
   const [deleting, setDeleting] = useState<Webhook | null>(null)
@@ -97,7 +105,12 @@ function WebhooksPage() {
       w.description.toLowerCase().includes(q) ||
       w.events.some((e) => e.includes(q) || eventLabel(e).toLowerCase().includes(q)),
   )
-  const { sorted, ...sortProps } = useSort(filtered, SORT, { key: 'url', dir: 'asc' })
+  const { sorted, ...sortProps } = useSort(
+    filtered,
+    SORT,
+    { key: 'url', dir: 'asc' },
+    { ...search, keep: setSearch },
+  )
 
   const refused =
     list.error instanceof ApiError && (list.error.status === 403 || list.error.status === 404)

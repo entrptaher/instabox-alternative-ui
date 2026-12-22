@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft, ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import {
   Block,
   Blocks,
@@ -21,6 +21,7 @@ import {
   Toolbar,
   share,
 } from '#/components/kit'
+import { BackLink } from '#/components/back-link'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -62,14 +63,7 @@ function JobPage() {
   const detail = useQuery({ ...ciJobQuery(org.id, id), enabled: valid })
   const job = detail.data?.job
 
-  const back = (
-    <Button variant="ghost" asChild className="-ml-3 text-muted-foreground hover:text-foreground">
-      <Link to="/ci">
-        <ArrowLeft aria-hidden />
-        All jobs
-      </Link>
-    </Button>
-  )
+  const back = <BackLink to="/ci">All jobs</BackLink>
 
   const missing =
     !valid || (detail.isError && detail.error instanceof ApiError && detail.error.status === 404)

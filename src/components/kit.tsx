@@ -51,7 +51,7 @@ import {
   LoaderCircle,
   Search,
 } from 'lucide-react'
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { OpenSection } from '#/components/sections'
 import {
   AlertDialog,
@@ -531,17 +531,26 @@ type SortValue = string | number | null | undefined
  * The rows in the order the user chose by a click on a head cell. `by` gives
  * the value of each column (keep it outside the component, so it is stable).
  * A column of numbers or times starts with the largest; text starts at A.
+ * `address`: the sort of a list whose address keeps it (`src/lib/list-search.ts`),
+ * and the function that writes a new one there (absent: the first sort).
  */
 export function useSort<T, K extends string>(
   rows: Array<T> | undefined,
   by: Record<K, (row: T) => SortValue>,
   initial: { key: NoInfer<K>; dir: SortDir },
+  address?: {
+    sort?: NoInfer<K>
+    dir?: SortDir
+    keep: (sort: { sort?: K; dir?: SortDir }) => void
+  },
 ) {
-  const [state, setState] = useState(initial)
+  const [own, setOwn] = useState(initial)
+  const key = address ? (address.sort ?? initial.key) : own.key
+  const dir = address ? (address.dir ?? initial.dir) : own.dir
   const sorted = useMemo(() => {
     if (!rows) return rows
-    const get = by[state.key]
-    const sign = state.dir === 'asc' ? 1 : -1
+    const get = by[key]
+    const sign = dir === 'asc' ? 1 : -1
     return [...rows].sort((a, b) => {
       const x = get(a)
       const y = get(b)
@@ -557,18 +566,17 @@ export function useSort<T, K extends string>(
             }))
       )
     })
-  }, [rows, by, state])
-  const onSort = useCallback(
-    (key: K) =>
-      setState((prev) => {
-        if (prev.key === key)
-          return { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-        const sample = rows?.map(by[key]).find((v) => v != null)
-        return { key, dir: typeof sample === 'number' ? 'desc' : 'asc' }
-      }),
-    [rows, by],
-  )
-  return { sorted, sort: state.key, dir: state.dir, onSort }
+  }, [rows, by, key, dir])
+  const onSort = (next: K) => {
+    const first = (): SortDir =>
+      typeof rows?.map(by[next]).find((v) => v != null) === 'number' ? 'desc' : 'asc'
+    const nextDir = next !== key ? first() : dir === 'asc' ? 'desc' : 'asc'
+    if (!address) setOwn({ key: next, dir: nextDir })
+    else if (next === initial.key && nextDir === initial.dir)
+      address.keep({ sort: undefined, dir: undefined })
+    else address.keep({ sort: next, dir: nextDir })
+  }
+  return { sorted, sort: key, dir, onSort }
 }
 
 /** The count in a foot row: "12 keys", or "3 of 12 keys" while the filter hides some. */
@@ -1031,15 +1039,15 @@ export function Hint({ id, children }: { id?: string; children: ReactNode }) {
 
 /**
  * A thin bar: an amount against its maximum (the month's cost against the
- * allowance). Green up to the maximum, red over it, or where `urgent` says so
- * (a disk that is almost full). The text beside it is the caller's; `label`
- * names the bar for a screen reader.
+ * included amount). It is grey, and red where `urgent` says that a limit is
+ * near (a disk that is almost full). The text beside it is the caller's;
+ * `label` names the bar for a screen reader.
  */
 export function Meter({
   value,
   max,
   label,
-  urgent = value > max,
+  urgent = false,
   className,
 }: {
   value: number
@@ -1059,7 +1067,7 @@ export function Meter({
       className={cn('h-1 w-full overflow-hidden rounded-full bg-accent-strong', className)}
     >
       <div
-        className={cn('h-full rounded-full', urgent ? 'bg-urgent' : 'bg-brand')}
+        className={cn('h-full rounded-full', urgent ? 'bg-urgent' : 'bg-muted-foreground')}
         style={{ width: `${share * 100}%` }}
       />
     </div>

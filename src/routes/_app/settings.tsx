@@ -71,6 +71,7 @@ import {
 } from '#/instabox/workspace-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { bytes, capitalize } from '#/lib/format'
+import { SETTINGS } from '#/lib/settings-sections'
 import { cn } from '#/lib/utils'
 import type { FormEvent } from 'react'
 import type { Me, Org } from '#/instabox/client'
@@ -83,20 +84,13 @@ import type {
   Scope,
 } from '#/instabox/workspace-queries'
 
-const SECTIONS = [
-  { id: 'general', label: 'General' },
-  { id: 'invite', label: 'Invite code' },
-  { id: 'apps', label: 'Apps' },
-  { id: 'identities', label: 'Service identities' },
-  { id: 'export', label: 'Data export' },
-] as const
-type SectionId = (typeof SECTIONS)[number]['id']
+type SectionId = (typeof SETTINGS)[number]['id']
 
 export const Route = createFileRoute('/_app/settings')({
   // The first section is the page's own address.
   validateSearch: (search: Record<string, unknown>): { section?: SectionId } => {
-    const section = sectionOf(SECTIONS, search.section)
-    return section === SECTIONS[0].id ? {} : { section }
+    const section = sectionOf(SETTINGS, search.section)
+    return section === SETTINGS[0].id ? {} : { section }
   },
   loader: loadSettings,
   head: () => ({ meta: [{ title: 'Settings · instabox' }] }),
@@ -123,11 +117,11 @@ function SettingsPage() {
   const { org: listed, me } = useDashboard()
   const detail = useQuery(orgQuery(listed.id))
   const org = detail.data ?? listed
-  const section = sectionOf(SECTIONS, Route.useSearch().section)
+  const section = sectionOf(SETTINGS, Route.useSearch().section)
   return (
     <Page>
       <PageHeader title="Settings" />
-      <Sections items={SECTIONS} value={section} label="Settings">
+      <Sections items={SETTINGS} value={section} label="Settings">
         {section === 'general' && (
           <>
             <WorkspaceCard org={org} />

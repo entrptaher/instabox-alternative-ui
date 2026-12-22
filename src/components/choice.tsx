@@ -14,7 +14,9 @@ import type { ComponentProps, KeyboardEvent } from 'react'
 const arrowKeys = (onPick: (value: string) => void) => (e: KeyboardEvent<HTMLElement>) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
   if (!step || e.metaKey || e.ctrlKey || e.altKey) return
-  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]:not([disabled])')]
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]:not([disabled])')].filter(
+    (el) => el.offsetParent !== null,
+  )
   const at = items.indexOf(document.activeElement as HTMLElement)
   if (at < 0) return
   e.preventDefault()

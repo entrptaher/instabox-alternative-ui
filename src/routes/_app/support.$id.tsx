@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft, Paperclip } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
+import { Paperclip } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   Block,
@@ -23,6 +23,7 @@ import {
   Time,
   Toolbar,
 } from '#/components/kit'
+import { BackLink } from '#/components/back-link'
 import { CloseTicketDialog, NewTicketDialog, TEXTAREA } from '#/components/ticket-dialog'
 import { Button } from '#/components/ui/button'
 import { ApiError, errorMessage } from '#/instabox/client'
@@ -53,14 +54,7 @@ function TicketPage() {
   const [creating, setCreating] = useState(false)
   const ticket = thread.data?.ticket
 
-  const back = (
-    <Button variant="ghost" asChild className="-ml-3 text-muted-foreground hover:text-foreground">
-      <Link to="/support">
-        <ArrowLeft aria-hidden />
-        All tickets
-      </Link>
-    </Button>
-  )
+  const back = <BackLink to="/support">All tickets</BackLink>
 
   if (thread.isError && thread.error instanceof ApiError && thread.error.status === 404)
     return (

@@ -654,6 +654,8 @@ interface ListState {
 
 /** Past this many, a list has a filter. */
 const FILTER_FROM = 9
+/** Of a longer list, the choices that show first where it cannot scroll in the step. */
+const FIRST = 6
 
 function SystemStep({
   system,
@@ -681,6 +683,8 @@ function SystemStep({
   onChange: (s: Source) => void
 }) {
   const [query, setQuery] = useState('')
+  const [whole, setWhole] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
   const q = query.trim().toLowerCase()
   const machineName = useMemo(() => new Map(machines.map((m) => [m.id, m.name])), [machines])
   // The default template first, then those this workspace uses most.
@@ -714,6 +718,7 @@ function SystemStep({
           detail: machineName.has(s.sourceMachineId) ? `From ${machineName.get(s.sourceMachineId)}` : s.template.id,
           side: <Time iso={s.createdAt} />,
         }))
+  const long = choices.length >= FILTER_FROM && !q && !whole
   const pick = (v: string) => {
     const at = v.indexOf(':')
     onChange({ kind: v.slice(0, at) as Source['kind'], id: v.slice(at + 1) })
@@ -730,6 +735,7 @@ function SystemStep({
           onValueChange={(v) => {
             if (!v) return
             setQuery('')
+            setWhole(false)
             onSystem(v as System)
           }}
           className="w-full @lg/step:w-auto [&>*]:flex-auto"
@@ -753,6 +759,7 @@ function SystemStep({
             onValueChange={(v) => {
               if (!v) return
               setQuery('')
+              setWhole(false)
               onTab(v as typeof tab)
             }}
             className="w-full @lg/step:w-auto [&>*]:flex-auto"
@@ -782,14 +789,19 @@ function SystemStep({
         <Empty title={`No ${SYSTEM_LABEL[system]} ${ofTemplates ? 'template' : 'snapshot'}`} />
       ) : (
         <Choices
+          ref={list}
           aria-label={ofTemplates ? 'Template' : 'Snapshot'}
           value={value ? `${value.kind}:${value.id}` : ''}
           onValueChange={pick}
-          // The list scrolls inside the step; the margin keeps the focus ring whole.
-          className="-m-1 max-h-[26rem] grid-cols-1 overflow-y-auto p-1 @xl/step:grid-cols-2"
+          // `roomy`: the list scrolls inside the step, and the page does not. The margin keeps the focus ring whole.
+          className="grid-cols-1 @xl/step:grid-cols-2 roomy:-m-1 roomy:max-h-[26rem] roomy:overflow-y-auto roomy:p-1"
         >
-          {choices.map((c) => (
-            <Choice key={c.id} value={`${c.kind}:${c.id}`}>
+          {choices.map((c, i) => (
+            <Choice
+              key={c.id}
+              value={`${c.kind}:${c.id}`}
+              className={cn(long && i >= FIRST && c.id !== value?.id && 'hidden roomy:flex')}
+            >
               <ChoiceMark />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">
@@ -807,6 +819,21 @@ function SystemStep({
             </Choice>
           ))}
         </Choices>
+      )}
+      {long && (
+        <Button
+          variant="outline"
+          className="justify-self-start roomy:hidden"
+          onClick={() => {
+            setWhole(true)
+            // The button goes away: the focus moves to the first choice that it shows.
+            requestAnimationFrame(() =>
+              list.current?.querySelectorAll<HTMLElement>('[role=radio]')[FIRST]?.focus(),
+            )
+          }}
+        >
+          Show all {choices.length}
+        </Button>
       )}
     </div>
   )

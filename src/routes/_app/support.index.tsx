@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -46,25 +46,10 @@ import {
   ticketState,
   ticketsQuery,
 } from '#/instabox/support-queries'
+import { columnsOf, listSearch, oneOf, useFilterText } from '#/lib/list-search'
 import { cn } from '#/lib/utils'
 import type { Ticket } from '#/instabox/support-queries'
-
-export const Route = createFileRoute('/_app/support/')({
-  loader: loadTickets,
-  head: () => ({ meta: [{ title: 'Support · instabox' }] }),
-  component: SupportPage,
-})
-
-// The subject is a sentence: it takes the room that is left, on two lines when
-// it must. The columns a narrow table leaves out are on the ticket's page.
-const COL = {
-  state: 'hidden w-27 @[24rem]/block:table-cell',
-  last: 'hidden w-32 @[34rem]/block:table-cell',
-  next: 'hidden w-28 @[42rem]/block:table-cell',
-  source: 'hidden w-24 @[58rem]/block:table-cell',
-  opened: 'hidden w-24 @[58rem]/block:table-cell',
-  messages: 'hidden w-24 @[74rem]/block:table-cell',
-}
+import type { ListSearch } from '#/lib/list-search'
 
 type Filter = 'all' | 'open' | 'done'
 
@@ -84,10 +69,40 @@ const SORT = {
   last: (t: Ticket) => timeValue(t.last_message_at ?? t.created_at),
 }
 
+interface Search extends ListSearch<keyof typeof SORT> {
+  state?: Exclude<Filter, 'all'>
+}
+
+export const Route = createFileRoute('/_app/support/')({
+  validateSearch: (search: Record<string, unknown>): Search => ({
+    ...listSearch(search, columnsOf(SORT)),
+    state: oneOf(['open', 'done'], search.state),
+  }),
+  loader: loadTickets,
+  head: () => ({ meta: [{ title: 'Support · instabox' }] }),
+  component: SupportPage,
+})
+
+// The subject is a sentence: it takes the room that is left, on two lines when
+// it must. The columns a narrow table leaves out are on the ticket's page.
+const COL = {
+  state: 'hidden w-27 @[24rem]/block:table-cell',
+  last: 'hidden w-32 @[34rem]/block:table-cell',
+  next: 'hidden w-28 @[42rem]/block:table-cell',
+  source: 'hidden w-24 @[58rem]/block:table-cell',
+  opened: 'hidden w-24 @[58rem]/block:table-cell',
+  messages: 'hidden w-24 @[74rem]/block:table-cell',
+}
+
 function SupportPage() {
   const tickets = useInfiniteQuery(ticketsQuery)
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const setSearch = (patch: Partial<Search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
+  const [query, setQuery] = useFilterText(search.q, (q) => setSearch({ q }))
+  const filter = search.state ?? 'all'
+  const setFilter = (v: Filter) => setSearch({ state: v === 'all' ? undefined : v })
   const [creating, setCreating] = useState(false)
   const [closing, setClosing] = useState<Ticket | null>(null)
 
@@ -105,7 +120,12 @@ function SupportPage() {
           (!q || t.subject.toLowerCase().includes(q) || t.id.includes(q)),
       )
     : undefined
-  const { sorted, ...sortProps } = useSort(filtered, SORT, { key: 'last', dir: 'desc' })
+  const { sorted, ...sortProps } = useSort(
+    filtered,
+    SORT,
+    { key: 'last', dir: 'desc' },
+    { ...search, keep: setSearch },
+  )
 
   return (
     <Page>

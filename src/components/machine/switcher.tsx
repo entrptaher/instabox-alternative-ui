@@ -10,6 +10,7 @@ import {
   StateDot,
 } from '#/components/kit'
 import { machineCostsQuery, machinesQuery } from '#/instabox/queries'
+import { useBackToList } from '#/lib/back-to-list'
 import { applyView, toFleet } from '#/lib/fleet'
 import { usd } from '#/lib/format'
 import { saveMachinesView, useMachinesView } from '#/lib/machines-view'
@@ -35,6 +36,7 @@ export function MachineSwitcher({
   const machines = useQuery(machinesQuery)
   const costs = useQuery(machineCostsQuery(orgId))
   const view = useMachinesView()
+  const back = useBackToList('/machines', view)
   const list = useRef<HTMLDivElement>(null)
 
   const fleet = useMemo(
@@ -122,8 +124,7 @@ export function MachineSwitcher({
     >
       <div className="flex h-14 flex-none items-center border-b border-border px-2">
         <Link
-          to="/machines"
-          search={view}
+          {...back.link}
           className="flex items-baseline gap-2 rounded-md px-2 py-1 font-medium hover:bg-accent/60"
         >
           Machines

@@ -16,6 +16,7 @@ import { Button } from '#/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { isArrangement, parseLayouts, storeMany } from '#/lib/layouts'
 import { DEFAULT_PREFS, setPrefs, usePrefs } from '#/lib/prefs'
+import { PREFERENCES } from '#/lib/settings-sections'
 import {
   ANSI,
   SAMPLE_SESSION,
@@ -29,20 +30,13 @@ import type { KeyboardEvent } from 'react'
 import type { Prefs } from '#/lib/prefs'
 import type { SampleLine, TerminalTheme } from '#/lib/terminal-themes'
 
-const SECTIONS = [
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'machines', label: 'Machines' },
-  { id: 'terminal', label: 'Terminal' },
-  { id: 'desktop', label: 'Desktop' },
-  { id: 'reset', label: 'Reset' },
-] as const
-type SectionId = (typeof SECTIONS)[number]['id']
+type SectionId = (typeof PREFERENCES)[number]['id']
 
 export const Route = createFileRoute('/_app/preferences')({
   // The first section is the page's own address.
   validateSearch: (search: Record<string, unknown>): { section?: SectionId } => {
-    const section = sectionOf(SECTIONS, search.section)
-    return section === SECTIONS[0].id ? {} : { section }
+    const section = sectionOf(PREFERENCES, search.section)
+    return section === PREFERENCES[0].id ? {} : { section }
   },
   head: () => ({ meta: [{ title: 'Preferences · instabox' }] }),
   component: PreferencesPage,
@@ -64,11 +58,11 @@ const defaultsFor = (p: Prefs): Prefs => ({
 
 function PreferencesPage() {
   const prefs = usePrefs()
-  const section = sectionOf(SECTIONS, Route.useSearch().section)
+  const section = sectionOf(PREFERENCES, Route.useSearch().section)
   return (
     <Page>
       <PageHeader title="Preferences" />
-      <Sections items={SECTIONS} value={section} label="Preferences">
+      <Sections items={PREFERENCES} value={section} label="Preferences">
         {section === 'appearance' && <AppearanceCard prefs={prefs} />}
         {section === 'machines' && <MachinesCard prefs={prefs} />}
         {section === 'terminal' && <TerminalCards prefs={prefs} />}

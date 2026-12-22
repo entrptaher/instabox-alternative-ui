@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, RotateCw, Send } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
+import { RotateCw, Send } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -34,6 +34,7 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
+import { BackLink } from '#/components/back-link'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import {
@@ -65,6 +66,7 @@ import {
   webhookQuery,
   webhooksQuery,
 } from '#/instabox/webhooks-queries'
+import { useBackToList } from '#/lib/back-to-list'
 import { useDashboard } from '#/lib/dashboard'
 import { cn } from '#/lib/utils'
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
@@ -97,7 +99,7 @@ const quantile = (values: Array<number>, q: number) => {
 function EndpointPage() {
   const { org } = useDashboard()
   const { id } = Route.useParams()
-  const navigate = useNavigate()
+  const { go: backToList } = useBackToList('/webhooks')
   const list = useQuery(webhooksQuery(org.id))
   const endpoint = useQuery(webhookQuery(org.id, id))
   const deliveries = useInfiniteQuery(deliveriesQuery(org.id, id))
@@ -144,14 +146,7 @@ function EndpointPage() {
       },
     )
 
-  const back = (
-    <Button variant="ghost" asChild className="-ml-3 text-muted-foreground hover:text-foreground">
-      <Link to="/webhooks">
-        <ArrowLeft aria-hidden />
-        All webhooks
-      </Link>
-    </Button>
-  )
+  const back = <BackLink to="/webhooks">All webhooks</BackLink>
 
   if (endpoint.isError && endpoint.error instanceof ApiError && endpoint.error.status === 404)
     return (
@@ -277,7 +272,7 @@ function EndpointPage() {
         orgId={org.id}
         endpoint={deleting}
         onClose={() => setDeleting(null)}
-        onDeleted={() => void navigate({ to: '/webhooks' })}
+        onDeleted={backToList}
       />
     </Page>
   )

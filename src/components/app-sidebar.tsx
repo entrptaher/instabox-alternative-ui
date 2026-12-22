@@ -58,13 +58,14 @@ import {
   TooltipTrigger,
 } from '#/components/ui/tooltip'
 import { errorMessage } from '#/instabox/client'
-import { machinesQuery } from '#/instabox/queries'
+import { machinesQuery, orgQuery } from '#/instabox/queries'
 import { usageQuery } from '#/instabox/snapshot-usage-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { capitalize, usd } from '#/lib/format'
 import { useMachinesView } from '#/lib/machines-view'
 import { switchMask, usePref } from '#/lib/prefs'
 import { useRecent } from '#/lib/recent'
+import { nearSpendLimit } from '#/lib/spend'
 import { cn } from '#/lib/utils'
 import { selectWorkspace } from '#/lib/workspace'
 import type { LucideIcon } from 'lucide-react'
@@ -339,12 +340,15 @@ function Recent() {
   )
 }
 
-/** The month's cost against the plan's allowance; a link to Usage. Not on a free plan. */
+/** The month's cost against the included amount; a link to Usage. Not on a free plan. */
 function MonthCost() {
   const { org } = useDashboard()
   const usage = useQuery({ ...usageQuery(org.id), enabled: org.tier !== 'free' })
+  // The spend cap and the payment state are only here, not in the list of workspaces. Billing reads the same.
+  const detail = useQuery({ ...orgQuery(org.id), enabled: org.tier !== 'free' })
   const cost = usage.data?.cost
   if (org.tier === 'free' || !cost) return null
+  const near = nearSpendLimit(detail.data ?? org, cost)
   return (
     <Link
       to="/usage"
@@ -357,7 +361,8 @@ function MonthCost() {
       <Meter
         value={cost.costUSD}
         max={cost.allowanceUSD}
-        label="The month's cost against the allowance"
+        label={`This month's cost against the included amount${near ? ', near a limit' : ''}`}
+        urgent={near}
         className="mt-2"
       />
       <span className="mt-1.5 block text-xs text-muted-foreground tabular-nums">

@@ -35,23 +35,19 @@ import { orgQuery } from '#/instabox/queries'
 import { manages } from '#/instabox/workspace-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { capitalize, usd } from '#/lib/format'
+import { BILLING } from '#/lib/settings-sections'
+import { nearSpendLimit } from '#/lib/spend'
 import type { FormEvent, ReactNode } from 'react'
 import type { BillingChange } from '#/instabox/billing-queries'
 import type { Me, Org, Schemas } from '#/instabox/client'
 
-const SECTIONS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'limits', label: 'Limits' },
-  { id: 'payment', label: 'Payment' },
-  { id: 'alerts', label: 'Alerts' },
-] as const
-type SectionId = (typeof SECTIONS)[number]['id']
+type SectionId = (typeof BILLING)[number]['id']
 
 export const Route = createFileRoute('/_app/billing')({
   // The first section is the page's own address.
   validateSearch: (search: Record<string, unknown>): { section?: SectionId } => {
-    const section = sectionOf(SECTIONS, search.section)
-    return section === SECTIONS[0].id ? {} : { section }
+    const section = sectionOf(BILLING, search.section)
+    return section === BILLING[0].id ? {} : { section }
   },
   // Started, not waited for. The credits wait for Payment: only the owner and admins of a paid plan get them.
   loader: ({ context: { queryClient, prefs } }) => {
@@ -98,12 +94,12 @@ function BillingPage() {
   const detail = useQuery(orgQuery(listed.id))
   // The list's org until the detail with its billing, limits and month is in.
   const org = detail.data ?? listed
-  const section = sectionOf(SECTIONS, Route.useSearch().section)
+  const section = sectionOf(BILLING, Route.useSearch().section)
 
   return (
     <Page>
       <PageHeader title="Billing" />
-      <Sections items={SECTIONS} value={section} label="Billing">
+      <Sections items={BILLING} value={section} label="Billing">
         {detail.isPending || (detail.isError && !detail.data) ? (
           <SettingsCard title={FIRST_CARD[section]}>
             {detail.isPending ? (
@@ -242,6 +238,7 @@ function MonthCard({ org, me }: { org: Org; me: Me }) {
   const freeMachines = org.limits?.freeSandboxes ?? 0
   const step = org.limits?.thresholdBillingUSD
   const charged = u.chargedUSD ?? 0
+  const near = nearSpendLimit(org, u)
 
   const included =
     u.allowanceUSD > 0
@@ -296,7 +293,8 @@ function MonthCard({ org, me }: { org: Org; me: Me }) {
             className="mt-4"
             value={included.used}
             max={included.max}
-            label="Used of what the plan includes this month"
+            label={`Used of what the plan includes this month${near ? ', near a limit' : ''}`}
+            urgent={near}
           />
         )}
       </div>

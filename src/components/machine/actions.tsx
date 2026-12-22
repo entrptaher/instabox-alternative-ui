@@ -32,7 +32,9 @@ import { errorMessage } from '#/instabox/client'
 import { useSaveSnapshot } from '#/instabox/machine-queries'
 import { useForkMachine } from '#/instabox/machine-overview-queries'
 import { actionsFor, useMachinesAction } from '#/instabox/queries'
+import { useBackToList } from '#/lib/back-to-list'
 import { fullTime, stateLabel } from '#/lib/format'
+import { useMachinesView } from '#/lib/machines-view'
 import { renderNow } from '#/lib/now'
 import type { ComponentProps, FormEvent, MouseEvent } from 'react'
 import type { Machine } from '#/instabox/client'
@@ -370,7 +372,7 @@ export function DeleteMachineAlert({
   onOpenChange: (open: boolean) => void
 }) {
   const remove = useMachinesAction()
-  const navigate = useNavigate()
+  const back = useBackToList('/machines', useMachinesView())
   const failed = (error: unknown) =>
     toast.error(`Could not delete ${machine.name}`, { description: errorMessage(error) })
 
@@ -385,7 +387,7 @@ export function DeleteMachineAlert({
         return
       }
       toast(`Deleting ${machine.name}`)
-      await navigate({ to: '/machines' })
+      back.go()
     } catch (error) {
       failed(error)
       onOpenChange(false)

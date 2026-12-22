@@ -15,6 +15,19 @@
   }
 }
 
+/* `roomy:` a long list may scroll inside its step: two columns of choices, the
+   price beside them, and a window that is higher than the page (New machine).
+   Elsewhere the page scrolls, and the list does not. */
+@custom-variant roomy {
+  @media (min-height: 55rem) {
+    @container page (min-width: 48rem) {
+      @container step (min-width: 36rem) {
+        @slot;
+      }
+    }
+  }
+}
+
 /* Two themes from one structure: context.dev's dashboard system on the
    instabox brand. Dark is the default (`data-theme="dark"`, or no attribute);
    `light` and `system` are below. The tokens are plain hex values, because

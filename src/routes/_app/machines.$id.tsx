@@ -40,6 +40,7 @@ import { ApiError } from '#/instabox/client'
 import { machineQuery } from '#/instabox/machine-queries'
 import { loadMachinePage } from '#/instabox/machine-overview-queries'
 import { actionsFor, machinesQuery } from '#/instabox/queries'
+import { useBackToList } from '#/lib/back-to-list'
 import { useDashboard } from '#/lib/dashboard'
 import { storeValue, useStoredValue } from '#/lib/layouts'
 import { useMachinesView } from '#/lib/machines-view'
@@ -88,7 +89,7 @@ function MachinePage() {
   const { id } = Route.useParams()
   const search = Route.useSearch()
   const { org } = useDashboard()
-  const view = useMachinesView()
+  const back = useBackToList('/machines', useMachinesView())
   const queryClient = useQueryClient()
   const machine = useQuery({
     ...machineQuery(id),
@@ -148,7 +149,7 @@ function MachinePage() {
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto">
               {gone ? (
                 <Empty title="No such machine">
-                  <Link to="/machines" search={view} className="rounded-sm text-brand hover:underline">
+                  <Link {...back.link} className="rounded-sm text-brand hover:underline">
                     Back to machines
                   </Link>
                 </Empty>
@@ -174,7 +175,7 @@ function PaneHeader({
   list: boolean
   children?: ReactNode
 }) {
-  const view = useMachinesView()
+  const back = useBackToList('/machines', useMachinesView())
   return (
     <header className="flex h-14 flex-none items-center border-b border-border px-4">
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -186,7 +187,7 @@ function PaneHeader({
               size="icon-sm"
               className={cn('-ml-2 flex-none text-muted-foreground hover:text-foreground', list && 'lg:hidden')}
             >
-              <Link to="/machines" search={view} aria-label="Machines">
+              <Link {...back.link} aria-label="Machines">
                 <ChevronLeft aria-hidden />
               </Link>
             </Button>

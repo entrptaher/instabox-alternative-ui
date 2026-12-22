@@ -16,7 +16,6 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react'
 import { toast } from 'sonner'
@@ -86,6 +85,7 @@ import {
   toFleet,
 } from '#/lib/fleet'
 import { memLabel, usd } from '#/lib/format'
+import { listSearch, oneOf, text, useFilterText, useFolds } from '#/lib/list-search'
 import { saveMachinesView } from '#/lib/machines-view'
 import { setPrefs, usePref } from '#/lib/prefs'
 import { SYSTEM_LABEL, systemOfMachine, templatesById } from '#/lib/systems'
@@ -115,10 +115,6 @@ export interface MachinesSearch {
   snapshot?: string
 }
 
-const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-const oneOf = <T extends string>(list: ReadonlyArray<T>, v: unknown) =>
-  list.includes(v as T) ? (v as T) : undefined
-
 const groupParam = (v: unknown) =>
   v === 'state' || v === 'template' || (typeof v === 'string' && /^label:./.test(v))
     ? v
@@ -126,10 +122,8 @@ const groupParam = (v: unknown) =>
 
 function validateSearch(search: Record<string, unknown>): MachinesSearch {
   return {
-    q: text(search.q),
+    ...listSearch(search, SORT_KEYS),
     state: oneOf(STATE_FILTERS, search.state),
-    sort: oneOf(SORT_KEYS, search.sort),
-    dir: oneOf(['asc', 'desc'] as const, search.dir),
     group: groupParam(search.group),
     new: search.new === '1' || search.new === 1 ? '1' : undefined,
     template: text(search.template),
@@ -217,7 +211,11 @@ function MachinesPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = useCallback(
     (patch: Partial<MachinesSearch>) =>
-      navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true }),
+      navigate({
+        search: (prev) => ({ ...prev, ...patch }),
+        replace: true,
+        resetScroll: false,
+      }),
     [navigate],
   )
 
@@ -258,20 +256,7 @@ function MachinesPage() {
     else if (machines.status === 'success') toast.dismiss(REFRESH_TOAST)
   }, [machines.status, machines.data, machines.error, machines.errorUpdatedAt])
 
-  // The filter field answers at once; the URL follows it. A change of the URL
-  // from elsewhere (back, a link) sets the field.
-  const [query, setQuery] = useState(search.q ?? '')
-  const written = useRef(search.q ?? '')
-  useEffect(() => {
-    if ((search.q ?? '') === written.current) return
-    written.current = search.q ?? ''
-    setQuery(written.current)
-  }, [search.q])
-  const changeQuery = (value: string) => {
-    setQuery(value)
-    written.current = value
-    setSearch({ q: value || undefined })
-  }
+  const [query, changeQuery] = useFilterText(search.q, (q) => setSearch({ q }))
   // The table follows the typing a moment later, so the field never waits for it.
   const tableQuery = useDeferredValue(query)
 
@@ -312,17 +297,7 @@ function MachinesPage() {
     })
   }, [search.q, search.state, search.sort, search.dir, search.group])
 
-  // Folded groups belong to one grouping; another grouping starts unfolded.
-  const [fold, setFold] = useState<{ group: GroupBy; keys: ReadonlySet<string> }>(
-    { group: 'none', keys: EMPTY_SET },
-  )
-  const folded = fold.group === group ? fold.keys : EMPTY_SET
-  const toggleFold = (key: string) => {
-    const keys = new Set(folded)
-    if (keys.has(key)) keys.delete(key)
-    else keys.add(key)
-    setFold({ group, keys })
-  }
+  const [folded, toggleFold] = useFolds('machines', group)
 
   // The rows on screen: a folded group's rows are out of view.
   const visible = useMemo(

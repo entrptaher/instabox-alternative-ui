@@ -10,7 +10,7 @@ import { AccessSection } from '#/components/machine/access'
 import { DeleteMachineAlert, LifecycleButton } from '#/components/machine/actions'
 import { FORK_OF, ForkOf } from '#/components/machine/details'
 import { ServicesSection } from '#/components/machine/integrations'
-import { MACHINE_SECTIONS } from '#/components/machine/sections'
+import { machineSections } from '#/components/machine/sections'
 import { Sections, sectionOf } from '#/components/sections'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
@@ -31,10 +31,10 @@ import { cn } from '#/lib/utils'
 import type { FormEvent } from 'react'
 import type { Machine, MachineSpec, Schemas } from '#/instabox/client'
 
-/** The sections, one open; Internet access only where the workspace has it. */
+/** The sections, one open. */
 export function MachineSettings({ machine, section }: { machine: Machine; section?: string }) {
   const { me } = useDashboard()
-  const items = MACHINE_SECTIONS.filter((s) => s.id !== 'internet' || me.networkPolicy)
+  const items = machineSections(me)
   const open = sectionOf(items, section)
 
   // A link to one control: it gets the focus once its section is on the page.

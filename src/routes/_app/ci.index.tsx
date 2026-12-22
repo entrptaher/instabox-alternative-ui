@@ -105,6 +105,7 @@ import { machinesQuery } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
 import { specLabel } from '#/lib/format'
 import { defaultLayout } from '#/lib/layouts'
+import { columnsOf, listSearch, oneOf, text, useFilterText, useFolds } from '#/lib/list-search'
 import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -120,10 +121,8 @@ import type {
   JobGroup,
   RangeKey,
 } from '#/instabox/ci-queries'
+import type { ListSearch } from '#/lib/list-search'
 
-const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-const oneOf = <T extends string | number>(list: ReadonlyArray<T>, v: unknown) =>
-  list.includes(v as T) ? (v as T) : undefined
 const isoText = (v: unknown) => {
   const t = text(v)
   return t && Number.isFinite(Date.parse(t)) ? t : undefined
@@ -137,7 +136,8 @@ const SETUP_STEPS = ['connect', 'size', 'run'] as const
 type SetupStep = (typeof SETUP_STEPS)[number]
 
 /** The page's address: the jobs in view, and during the first setup its step and the chosen size. */
-interface Search extends CiSearch {
+interface Search extends CiSearch, ListSearch<keyof typeof JOB_SORT> {
+  group?: Exclude<GroupKey, 'none'>
   step?: SetupStep
   machine?: string
 }
@@ -145,6 +145,8 @@ interface Search extends CiSearch {
 function validateSearch(search: Record<string, unknown>): Search {
   const from = isoText(search.from)
   return {
+    ...listSearch(search, columnsOf(JOB_SORT)),
+    group: oneOf(['repo', 'workflow', 'branch', 'size', 'state'], search.group),
     range: oneOf(RANGES, search.range),
     from,
     to: from ? isoText(search.to) : undefined,
@@ -300,14 +302,25 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
   const { org } = useDashboard()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const setSearch = (patch: Partial<CiSearch>) =>
+  const setSearch = (patch: Partial<Search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+  // The filter, the group and the sort change the list where the user is.
+  const setView = (patch: Partial<Search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
+  // Another page of jobs starts at its first job.
+  const setPage = (patch: Pick<Search, 'page' | 'size'>) => {
+    void setView(patch)
+    const tile = document.querySelector<HTMLElement>('[data-tile=history]')
+    if (!tile) return
+    for (const el of tile.querySelectorAll('[data-slot=table-container]')) el.scrollTop = 0
+    if (tile.getBoundingClientRect().top < 0) tile.scrollIntoView()
+  }
 
   const stats = useQuery(ciStatsQuery(org.id, w))
   const tiles = useTiles('ci', TILES, { columns: BASE })
 
-  const [query, setQuery] = useState('')
-  const [group, setGroup] = useState<GroupKey>('none')
+  const [query, setQuery] = useFilterText(search.q, (q) => setView({ q }))
+  const group = search.group ?? 'none'
   const counts = jobs.data?.counts
 
   return (
@@ -337,7 +350,7 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
         <GroupSelect
           options={GROUPS}
           value={group}
-          onChange={(v) => setGroup(v as GroupKey)}
+          onChange={(v) => setView({ group: v === 'none' ? undefined : (v as Search['group']) })}
           fixed={GROUPS.length}
         />
         <ToolbarEnd>
@@ -385,14 +398,15 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
             window={w}
             query={query}
             group={group}
+            onSort={setView}
             onClear={() => {
               setQuery('')
               setSearch({ state: undefined, page: undefined })
             }}
             onWider={() => setSearch({ range: '30d', from: undefined, to: undefined, page: undefined })}
-            onPage={(p) => setSearch({ page: p > 1 ? p : undefined })}
+            onPage={(p) => setPage({ page: p > 1 ? p : undefined })}
             onSize={(size) =>
-              setSearch({ size: size === DEFAULT_PAGE_SIZE ? undefined : size, page: undefined })
+              setPage({ size: size === DEFAULT_PAGE_SIZE ? undefined : size, page: undefined })
             }
           />
         </Tile>
@@ -817,16 +831,18 @@ function History({
   window: w,
   query,
   group,
+  onSort,
   onClear,
   onWider,
   onPage,
   onSize,
 }: {
   jobs: UseQueryResult<CiJobList>
-  search: CiSearch
+  search: Search
   window: CiWindow
   query: string
   group: GroupKey
+  onSort: (sort: Pick<Search, 'sort' | 'dir'>) => void
   onClear: () => void
   onWider: () => void
   onPage: (page: number) => void
@@ -837,14 +853,7 @@ function History({
     () => new Set(machines?.filter((m) => m.state !== 'deleted').map((m) => m.id)),
     [machines],
   )
-  const [folded, setFolded] = useState<{ group: GroupKey; keys: Set<string> }>({ group, keys: new Set() })
-  const foldedKeys = folded.group === group ? folded.keys : new Set<string>()
-  const toggle = (key: string) => {
-    const keys = new Set(foldedKeys)
-    if (keys.has(key)) keys.delete(key)
-    else keys.add(key)
-    setFolded({ group, keys })
-  }
+  const [folded, toggle] = useFolds('ci', group)
 
   const q = query.trim().toLowerCase()
   const filtered = jobs.data?.jobs.filter(
@@ -854,7 +863,12 @@ function History({
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q)),
   )
-  const { sorted, ...sortProps } = useSort(filtered, JOB_SORT, { key: 'queued', dir: 'desc' })
+  const { sorted, ...sortProps } = useSort(
+    filtered,
+    JOB_SORT,
+    { key: 'queued', dir: 'desc' },
+    { sort: search.sort, dir: search.dir, keep: onSort },
+  )
 
   const groups = useMemo(() => {
     if (!sorted) return []
@@ -936,7 +950,7 @@ function History({
       </TableHeader>
       <TableBody>
         {groups.map((g) => {
-          const open = !foldedKeys.has(g.key)
+          const open = !folded.has(g.key)
           const t = g.rows.map((j) => timesOf(j, renderNow()))
           return (
             <Fragment key={g.key}>
