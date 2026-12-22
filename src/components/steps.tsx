@@ -91,6 +91,8 @@ export function Steps({
       const item = root.current?.querySelector<HTMLElement>(`[data-step="${CSS.escape(id)}"]`)
       const head = item?.querySelector<HTMLElement>(`#${CSS.escape(headId(id))}`)
       const field = item?.querySelector<HTMLElement>('[data-step-focus]')
+      // The open step shows where the user is: its head has no outline until a key is pressed there.
+      if (!field && head) head.dataset.quiet = ''
       ;(field ?? head)?.focus({ preventScroll: true })
       head?.scrollIntoView({ block: 'nearest' })
     }, 0)
@@ -142,7 +144,9 @@ export function Step({
         <h2>
           <Accordion.Trigger
             id={headId(id)}
-            className="flex min-h-12 w-full items-center gap-3 px-(--pad) py-2.5 text-left transition-colors focus-visible:-outline-offset-2 data-[state=closed]:hover:bg-accent/60"
+            onKeyDown={(e) => delete e.currentTarget.dataset.quiet}
+            onBlur={(e) => delete e.currentTarget.dataset.quiet}
+            className="data-quiet:outline-none flex min-h-12 w-full items-center gap-3 px-(--pad) py-2.5 text-left transition-colors focus-visible:-outline-offset-2 data-[state=closed]:hover:bg-accent/60"
           >
             <StepMark state={error && !open ? 'error' : open ? 'now' : seen.has(id) ? 'done' : 'todo'} n={at + 1} />
             <span className={cn('flex-none font-medium', !open && !seen.has(id) && 'text-muted-foreground')}>

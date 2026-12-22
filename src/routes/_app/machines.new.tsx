@@ -662,7 +662,7 @@ function idleOptions(me: Schemas['Me'], org: Org): Array<number> {
 
 /** A choice among cards: the template, the snapshot, the size. */
 const CHOICE =
-  'group/choice relative flex min-w-0 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]'
+  'group/choice relative flex min-w-0 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]'
 
 function Dot() {
   return (
@@ -1257,7 +1257,7 @@ function OptionsStep({
             rows={3}
             spellCheck={false}
             placeholder={'github.com\n*.npmjs.org\n140.82.112.0/20'}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none placeholder:text-subtle-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none placeholder:text-subtle-foreground"
           />
           <Hint>One host or address range on each line. Empty: no internet.</Hint>
         </div>
