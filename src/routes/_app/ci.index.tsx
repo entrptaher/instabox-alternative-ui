@@ -161,9 +161,11 @@ function validateSearch(search: Record<string, unknown>): Search {
 export const Route = createFileRoute('/_app/ci/')({
   validateSearch,
   // The jobs answer decides the form of the page (the setup or the jobs), so
-  // the first paint waits for it; the rest streams in.
+  // the server's first paint waits for it; the rest streams in. A click in the
+  // browser waits for nothing: the page opens with its skeletons.
   loader: async (ctx) => {
     loadCi(ctx)
+    if (typeof window !== 'undefined') return
     const { queryClient, prefs } = ctx.context
     const search = ctx.location.search as CiSearch
     await within(

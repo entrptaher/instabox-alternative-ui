@@ -3,9 +3,10 @@ import { createRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { ApiError } from './instabox/client'
 import { startLive } from './instabox/live'
-import { holdUntilHydrated } from './lib/hydration'
+import { READ_LIMIT_MS, holdUntilHydrated, lateRead } from './lib/hydration'
 import { freezeNow, unfreezeNow } from './lib/now'
 import { routeTree } from './routeTree.gen'
+import type { DehydratedQuery } from './lib/hydration'
 
 // A new router and a new cache for each request on the server; one of each in the browser.
 export function getRouter() {
@@ -16,14 +17,16 @@ export function getRouter() {
         staleTime: 30_000,
       },
       dehydrate: {
-        // Only a finished read goes to the browser: one still running would
-        // finish there before React hydrates, and the browser's first render
-        // would differ from the server's skeleton. An error crosses only as
-        // an ApiError (status and body, see apiErrorAdapter), never with a stack.
+        // A finished read goes to the browser with the page, and one still
+        // running as its promise: the browser waits for that answer and does
+        // not ask again. An error crosses only as an ApiError (status and
+        // body, see apiErrorAdapter), never with a stack; the error of a
+        // running read does not cross at all: the browser then reads itself.
         shouldDehydrateQuery: (query) =>
           query.state.status === 'success' ||
+          (query.state.status === 'pending' && query.state.fetchStatus === 'fetching') ||
           (query.state.status === 'error' && query.state.error instanceof ApiError),
-        shouldRedactErrors: (error) => !(error instanceof ApiError),
+        shouldRedactErrors: () => true,
       },
     },
     queryCache: new QueryCache({
@@ -48,6 +51,9 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
+    // On a wide screen the page scrolls in the frame, not in the window: a new
+    // page starts at its top there too.
+    scrollToTopSelectors: ['[data-slot=sidebar-inset]'],
     // One instant for the server's render and the browser's hydration: the
     // relative times are the same text on both sides (src/lib/now.ts).
     // On the server the router dehydrates after its loaders, before it renders.
@@ -55,29 +61,39 @@ export function getRouter() {
       const renderedAt = Date.now()
       freezeNow(renderedAt)
       router.serverSsr?.onRenderFinished(() => unfreezeNow(renderedAt))
+      // The reads that go to the browser are fixed here. One that a loader
+      // starts later (after a slow account) could not follow: the browser does it.
+      queryClient.prefetchQuery = queryClient.prefetchInfiniteQuery = () => Promise.resolve()
+      // The document stays open for the running reads, but not for ever.
+      const limit = setTimeout(() => void queryClient.cancelQueries(), READ_LIMIT_MS)
+      router.serverSsr?.onCleanup(() => clearTimeout(limit))
       return { renderedAt }
     },
     hydrate: (dehydrated: { renderedAt?: number }) =>
       freezeNow(dehydrated.renderedAt),
   })
 
-  // The queries the server read go to the browser with the page (and stream
-  // when they finish later); the cache's provider wraps the app.
+  // The queries the server read go to the browser with the page (the answers
+  // that come later follow in the same document); the cache's provider wraps the app.
   setupRouterSsrQueryIntegration({ router, queryClient })
 
   // In the browser: the live stream that keeps the cache current, from the
   // end of hydration on (src/instabox/live.ts). The page itself never polls.
   startLive(queryClient)
 
-  // In the browser: a read that finished on the server after the HTML was
-  // sent streams in, but it enters the cache only after hydration, for the
-  // same reason. Until then the page shows the server's skeleton.
+  // In the browser: the answer of a read that finished on the server after the
+  // HTML was sent enters the cache only after hydration, so that the first
+  // render equals the server's skeleton.
   const hydrateQueries = router.options.hydrate
   if (hydrateQueries && typeof window !== 'undefined')
     router.options.hydrate = (dehydrated) => {
-      const query = (dehydrated as { query?: { stream?: ReadableStream } }).query
+      const query = (dehydrated as { query?: { stream?: ReadableStream; initial?: Array<DehydratedQuery> } }).query
       if (!query?.stream) return hydrateQueries(dehydrated)
-      const held = { ...query, stream: holdUntilHydrated(query.stream) }
+      const held = {
+        ...query,
+        initial: query.initial?.map((q) => (q.promise ? { ...q, promise: lateRead(queryClient, q) } : q)),
+        stream: holdUntilHydrated(query.stream),
+      }
       return hydrateQueries({ ...dehydrated, query: held } as typeof dehydrated)
     }
 
