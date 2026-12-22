@@ -555,7 +555,7 @@ function IdleText({
   if (!verb) return <>{stateLabel(machine.state)}</>
   const word = lifecycle === 'paused' ? 'Paused.' : 'Stopped.'
   // While names are masked nothing can be changed (the server refuses it).
-  if (mask) return <>{word} Show real names to {verb} it.</>
+  if (mask) return <>{word} Names are hidden: show them to {verb} it.</>
   const failed =
     action.data?.failed[0]?.error ?? (action.isError ? action.error : null)
   return (
@@ -642,7 +642,7 @@ function ThemeMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild onFocus={() => onPreview(null)}>
-          <Link to="/preferences" hash="terminal">
+          <Link to="/preferences" search={{ section: 'terminal' }}>
             Font, size and cursor…
           </Link>
         </DropdownMenuItem>

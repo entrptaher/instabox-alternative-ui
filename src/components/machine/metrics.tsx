@@ -1,7 +1,7 @@
 // The Metrics tile: CPU, memory, network and disk I/O over 1 hour or 24.
 import { useQuery } from '@tanstack/react-query'
 import { ErrorNote, Skeleton } from '#/components/kit'
-import { HEAD_CONTROL, ShortRow, useReads } from '#/components/machine/parts'
+import { HEAD_CONTROL, LoadRow, ShortRow, useReads } from '#/components/machine/parts'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { RANGE_MS, metricsQuery } from '#/instabox/machine-data-queries'
 import { bytes } from '#/lib/format'
@@ -76,11 +76,11 @@ const RANGE_WORDS: Record<MetricsRange, string> = { '1h': 'last hour', '24h': 'l
 
 /** CPU, memory, network and disk I/O over the range, each with its present value. */
 export function MetricsBody({ machine, range }: { machine: Machine; range: MetricsRange }) {
-  const { allowed } = useReads()
+  const { allowed, allow } = useReads()
   const query = useQuery({ ...metricsQuery(machine.id, range), enabled: allowed })
 
-  if (query.isPending && !query.isFetching && !allowed)
-    return <ShortRow>Not read: the machine is not running.</ShortRow>
+  // The other range of a machine that paused while the page was open.
+  if (query.isPending && !allowed) return <LoadRow machine={machine} what="metrics" onLoad={allow} />
   if (query.isPending)
     return (
       <div role="status" aria-label="Loading metrics" className={GRID}>
@@ -96,12 +96,9 @@ export function MetricsBody({ machine, range }: { machine: Machine; range: Metri
   // A machine that did not run in the range has no samples: one line says so.
   if (samples.length === 0)
     return (
-      <div className="flex min-h-(--row-h) items-center px-(--pad) py-3 text-muted-foreground">
-        No readings in the {RANGE_WORDS[range]}:{' '}
-        {machine.state === 'running'
-          ? 'the first one comes within a minute.'
-          : 'the machine did not run. They come while it runs.'}
-      </div>
+      <ShortRow>
+        No data in the {RANGE_WORDS[range]}.{machine.state === 'running' && ' The first comes within a minute.'}
+      </ShortRow>
     )
 
   const to = query.dataUpdatedAt

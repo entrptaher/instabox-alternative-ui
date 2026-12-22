@@ -183,14 +183,14 @@ export function DesktopView({ machine }: { machine: Machine }) {
                 )
               ) : null}
               <IconButton
-                label="Read the desktop's state again"
+                label="Refresh"
                 disabled={status.isFetching}
                 onClick={() => void status.refetch()}
               >
                 <RefreshCw aria-hidden className={cn(status.isFetching && 'animate-spin')} />
               </IconButton>
               <IconButton
-                label="Reload the viewer"
+                label="Reload the desktop view"
                 disabled={!frame}
                 onClick={() => {
                   setReconnects((n) => n + 1)
@@ -229,10 +229,10 @@ export function DesktopView({ machine }: { machine: Machine }) {
         <div ref={body} className="relative min-h-0 flex-1">
           {mask ? (
             <Middle>
-              <Empty title="The desktop is hidden while names are masked">
-                <p>It shows the machine's own screen, which can hold real names.</p>
+              <Empty title="Names are hidden">
+                <p>The desktop can show real names, so it is hidden too.</p>
                 <Button variant="outline" className="mt-4" onClick={() => void switchMask('off')}>
-                  Show real names
+                  Show names
                 </Button>
               </Empty>
             </Middle>
@@ -258,8 +258,8 @@ export function DesktopView({ machine }: { machine: Machine }) {
             </Middle>
           ) : !desktop.running ? (
             <Middle>
-              <Empty title="The desktop is not started">
-                <p>It is installed. Starting it takes a few seconds.</p>
+              <Empty title="The desktop is off">
+                <p>It starts in a few seconds.</p>
                 {desktop.hint && <p className="mt-1">{desktop.hint}</p>}
                 {action.isError && action.variables?.action === 'start' && (
                   <p role="alert" className="mt-1">
@@ -278,11 +278,11 @@ export function DesktopView({ machine }: { machine: Machine }) {
             </Middle>
           ) : forbidden ? (
             <Middle>
-              <Empty title="Only the machine's creator can open its desktop here">
+              <Empty title="Only the machine's creator can open this desktop">
                 <p>{errorMessage(forbidden)}</p>
                 <Button variant="outline" className="mt-4" asChild>
                   <a href={OFFICIAL_MACHINE(machine.id)} target="_blank" rel="noreferrer">
-                    Open it in the official dashboard
+                    Open the official dashboard
                     <ArrowUpRight aria-hidden />
                   </a>
                 </Button>
@@ -319,9 +319,9 @@ export function DesktopView({ machine }: { machine: Machine }) {
                   : action.isError && (action.variables?.action === 'takeover' || action.variables?.action === 'handback')
                     ? `Could not ${action.variables.action === 'takeover' ? 'take control' : 'hand back'}: ${errorMessage(action.error)}`
                     : how === 'watch'
-                      ? 'This machine is older than the desktop control: you can watch its desktop only.'
+                      ? 'This machine is too old for desktop control: you can only watch.'
                       : inControl && how === 'takeover'
-                        ? 'You hold control: it keeps the machine in use. Hand back when you are done; it goes back to the agent 30 s after you leave this view.'
+                        ? 'The machine stays awake while you are in control. Hand back when you are done.'
                         : null
             }
           />
@@ -333,11 +333,11 @@ export function DesktopView({ machine }: { machine: Machine }) {
 
 /** Who drives the desktop: the agent, you, or someone else. */
 function Driver({ desktop }: { desktop: Desktop }) {
-  if (desktop.kind === 'vm') return <StateText look="running" label="Every viewer drives" />
+  if (desktop.kind === 'vm') return <StateText look="running" label="Everyone has control" />
   if (desktop.kind === 'wayland') return <StateText look="paused" label="No agent" />
   if (desktop.controller === 'human')
-    return <StateText look="running" label={desktop.yours ? 'You drive' : 'Someone else drives'} />
-  return <StateText look="paused" label="The agent drives" />
+    return <StateText look="running" label={desktop.yours ? 'You are in control' : 'Someone else is in control'} />
+  return <StateText look="paused" label="Agent in control" />
 }
 
 function IconButton({
@@ -400,10 +400,8 @@ function NotRunning({ machine }: { machine: Machine }) {
   const failed = action.data?.failed[0]?.error ?? (action.isError ? action.error : null)
   return (
     <Middle>
-      <Empty title={lifecycle === 'paused' ? 'The machine is paused' : 'The machine is stopped'}>
-        <p>
-          {verb === 'resume' ? 'Resume it' : 'Start it'} to see its desktop; the desktop shows when it runs.
-        </p>
+      <Empty title={lifecycle === 'paused' ? 'Paused' : 'Stopped'}>
+        <p>The desktop shows while the machine runs.</p>
         {failed && (
           <p role="alert" className="mt-1">
             Could not {verb} it: {errorMessage(failed)}
@@ -444,7 +442,7 @@ function Blocked({
         <p>{errorMessage(error)}</p>
         <Button variant="outline" className="mt-4" asChild>
           <a href={OFFICIAL_MACHINE(machine.id)} target="_blank" rel="noreferrer">
-            Open it in the official dashboard
+            Open the official dashboard
             <ArrowUpRight aria-hidden />
           </a>
         </Button>
@@ -470,7 +468,7 @@ function Install({
       <div role="status" className="flex max-w-sm flex-col items-center gap-2 px-6 text-center">
         <Spinner className="size-5 text-muted-foreground" />
         <p className="font-medium">Installing the desktop</p>
-        <Hint>About half a minute. It starts by itself when the install ends.</Hint>
+        <Hint>About 30 seconds. It then starts by itself.</Hint>
       </div>
     )
   return (
@@ -479,7 +477,7 @@ function Install({
         {desktop.failed ? 'The last install failed' : 'No desktop on this machine yet'}
       </p>
       <p className="mt-1 text-balance text-muted-foreground">
-        The install takes about half a minute and about 1.4 GB of the root disk. Snapshots keep it.
+        It takes about 30 seconds and 1.4 GB of the system disk.
       </p>
       {desktop.failed && desktop.log && (
         <pre className="mt-3 max-h-40 w-full overflow-auto rounded-md bg-background p-3 text-left font-mono text-xs text-muted-foreground">
@@ -545,7 +543,7 @@ function Activity({
         </p>
         {readAt > 0 && (
           <span className="flex-none">
-            Read <Time iso={new Date(readAt).toISOString()} />
+            Updated <Time iso={new Date(readAt).toISOString()} />
           </span>
         )}
         {actions.length > 0 && (

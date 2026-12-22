@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowUp, File, Folder, Link2 } from 'lucide-react'
 import { useState } from 'react'
 import {
+  CARD,
   CopyButton,
   Empty,
   ErrorNote,
@@ -16,7 +17,7 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
-import { LifecycleButton, wakeOf } from '#/components/machine/actions'
+import { LifecycleButton, blockedStart, wakeOf } from '#/components/machine/actions'
 import { DiskBody } from '#/components/machine/health'
 import { NeedsRunning, ReadAt, RefreshButton, TileNote } from '#/components/machine/parts'
 import { Tile, Tiles } from '#/components/tiles'
@@ -31,7 +32,7 @@ import {
 } from '#/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
 import { filesQuery } from '#/instabox/machine-data-queries'
-import { bytes } from '#/lib/format'
+import { bytes, stateLabel } from '#/lib/format'
 import { cn } from '#/lib/utils'
 import type { LucideIcon } from 'lucide-react'
 import type { TileSpec, TilesHandle } from '#/components/tiles'
@@ -41,7 +42,7 @@ import type { FileEntry, Files } from '#/instabox/machine-data-queries'
 /** The files over 8 columns, the disks beside them over 4. */
 export const FILES_TILES = [
   { id: 'files', title: 'Files', size: 'fill', span: 8 },
-  { id: 'disk', title: 'Disk', size: 'fit', column: 1, span: 4 },
+  { id: 'disk', title: 'Disk use', size: 'fit', column: 1, span: 4 },
 ] as const satisfies ReadonlyArray<TileSpec>
 
 const join = (dir: string, name: string) => (dir.endsWith('/') ? dir + name : `${dir}/${name}`)
@@ -60,24 +61,21 @@ export function FilesView({ machine, tiles }: { machine: Machine; tiles: TilesHa
   const [path, setPath] = useState('/')
   // Read only after the user opens them: a read runs in the machine.
   const [opened, setOpened] = useState(false)
-  const running = machine.state === 'running'
+  // One calm message while it sleeps: neither its files nor its disk use can be loaded.
+  if (machine.state !== 'running') return <FilesAsleep machine={machine} />
   return (
     <Tiles tiles={tiles}>
-      <Tile id="files" tools={running && <FilesTools machine={machine} path={path} />}>
-        {running ? (
-          <FileBrowser
-            machine={machine}
-            path={path}
-            opened={opened}
-            onOpen={() => setOpened(true)}
-            onPath={(next) => {
-              setOpened(true)
-              setPath(next)
-            }}
-          />
-        ) : (
-          <FilesAsleep machine={machine} />
-        )}
+      <Tile id="files" tools={<FilesTools machine={machine} path={path} />}>
+        <FileBrowser
+          machine={machine}
+          path={path}
+          opened={opened}
+          onOpen={() => setOpened(true)}
+          onPath={(next) => {
+            setOpened(true)
+            setPath(next)
+          }}
+        />
       </Tile>
       <Tile id="disk">
         <DiskBody machine={machine} />
@@ -88,21 +86,21 @@ export function FilesView({ machine, tiles }: { machine: Machine; tiles: TilesHa
 
 function FilesAsleep({ machine }: { machine: Machine }) {
   const wake = wakeOf(machine)
-  const paused = machine.state === 'suspended'
+  const blocked = wake ? blockedStart(machine) : null
   return (
-    <NeedsRunning
-      title={paused ? 'The machine is paused' : 'The machine is not running'}
-      action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}
-    >
-      {paused
-        ? 'Its files are read while it runs: a read now would resume it.'
-        : 'Its files are read while it runs.'}
-    </NeedsRunning>
+    <div className={CARD}>
+      <NeedsRunning
+        title={stateLabel(machine.state)}
+        action={wake && !blocked && <LifecycleButton machine={machine} action={wake} size="sm" />}
+      >
+        {blocked ?? 'Files show while the machine runs.'}
+      </NeedsRunning>
+    </div>
   )
 }
 
 function FilesTools({ machine, path }: { machine: Machine; path: string }) {
-  // The last read of this path, from the cache; Refresh reads it again.
+  // The last answer for this path, from the cache; Refresh asks again.
   const query = useQuery({ ...filesQuery(machine.id, path), enabled: false })
   if (!query.data) return null
   return (
@@ -111,7 +109,6 @@ function FilesTools({ machine, path }: { machine: Machine; path: string }) {
         <ReadAt at={query.dataUpdatedAt} />
       </span>
       <RefreshButton
-        label="Read the folder again"
         busy={query.isFetching}
         onClick={() => query.refetch()}
       />
@@ -143,14 +140,14 @@ function FileBrowser({
   if (!opened && !query.data)
     return (
       <NeedsRunning
-        title="The files are read when you open them"
+        title="Files are not open"
         action={
           <Button size="sm" onClick={onOpen}>
-            Open the files
+            Open files
           </Button>
         }
       >
-        A read runs in the machine and keeps it awake, so nothing is read before you ask.
+        Each folder you open counts as activity and delays auto-pause.
       </NeedsRunning>
     )
   return (
@@ -185,15 +182,13 @@ function FileBrowser({
       ) : (
         <FileView files={query.data} />
       )}
-      <TileNote>
-        {query.data?.truncated
-          ? query.data.type === 'dir'
-            ? `Only the first ${query.data.entries?.length ?? 0} entries are shown. `
-            : 'Only the start of the file is shown. '
-          : ''}
-        Read only when you open a folder or press Refresh, never on a timer: each read runs in
-        the machine, which keeps it awake.
-      </TileNote>
+      {query.data?.truncated && (
+        <TileNote>
+          {query.data.type === 'dir'
+            ? `Only the first ${query.data.entries?.length ?? 0} items are shown.`
+            : 'Only the start of the file is shown.'}
+        </TileNote>
+      )}
     </>
   )
 }
@@ -260,7 +255,7 @@ function Directory({ files, onOpen }: { files: Files; onOpen: (entry: FileEntry)
       <TableFooter>
         <TableRow className={TABLE.headRow}>
           <TableCell className={TABLE.foot}>
-            {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+            {entries.length} {entries.length === 1 ? 'item' : 'items'}
           </TableCell>
           <TableCell className={cn(TABLE.foot, 'hidden @md/tile:table-cell')} />
           <TableCell className={cn(TABLE.foot, 'hidden @md/tile:table-cell')} />

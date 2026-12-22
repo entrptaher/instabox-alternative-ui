@@ -18,7 +18,7 @@ import {
   useSort,
 } from '#/components/kit'
 import { copyText } from '#/components/machine/actions'
-import { HEAD_CONTROL, ShortRow, useReads } from '#/components/machine/parts'
+import { HEAD_CONTROL, LoadRow, ShortRow, useReads } from '#/components/machine/parts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -82,7 +82,7 @@ export function PortsTools({ machine }: { machine: Machine }) {
     <>
       <Button variant="outline" size="sm" className={HEAD_CONTROL} onClick={() => setOpen(true)}>
         <Plus aria-hidden />
-        Publish port
+        Publish port…
       </Button>
       <PortDialog machine={machine} port={open ? 'new' : null} onClose={() => setOpen(false)} />
     </>
@@ -90,7 +90,7 @@ export function PortsTools({ machine }: { machine: Machine }) {
 }
 
 export function PortsBody({ machine }: { machine: Machine }) {
-  const { allowed } = useReads()
+  const { allowed, allow } = useReads()
   const ports = useQuery({ ...machinePortsQuery(machine.id), enabled: allowed })
   const [editing, setEditing] = useState<PublicPort | null>(null)
   const [unpublishing, setUnpublishing] = useState<PublicPort | null>(null)
@@ -98,17 +98,17 @@ export function PortsBody({ machine }: { machine: Machine }) {
   const { sorted, ...sortProps } = useSort(ports.data, PORT_SORT, { key: 'port', dir: 'asc' })
 
   let body
-  if (ports.isPending && !allowed) body = <ShortRow>Not read: the machine is not running.</ShortRow>
+  if (ports.isPending && !allowed) body = <LoadRow machine={machine} what="ports" onLoad={allow} />
   else if (ports.isPending) body = <Loading />
   else if (ports.isError) body = <ErrorNote error={ports.error} onRetry={() => ports.refetch()} />
   else if (ports.data.length === 0)
-    body = <ShortRow>No published ports. A published port gives a service in the machine an HTTPS address.</ShortRow>
+    body = <ShortRow>No ports. Publish one to give a service in the machine an HTTPS address.</ShortRow>
   else
     body = (
       <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <SortHead label="Port" column="port" style={share(40)} {...sortProps} />
+            <SortHead label="Port" column="port" className="w-20" {...sortProps} />
             <SortHead label="Name" column="name" style={share(50)} {...sortProps} />
             <SortHead
               label="URL"
@@ -120,8 +120,7 @@ export function PortsBody({ machine }: { machine: Machine }) {
             <SortHead
               label="Access"
               column="access"
-              className="hidden @lg/tile:table-cell"
-              style={share(32)}
+              className="hidden w-24 @lg/tile:table-cell"
               {...sortProps}
             />
             <TableHead className={cn(TABLE.head, TABLE.actions)}>
@@ -209,7 +208,7 @@ function PortAddress({ port }: { port: PublicPort }) {
         <CopyButton text={port.address} label="Copy the address" className="-my-1 flex-none" />
       </span>
     )
-  if (!port.url) return <span className="text-subtle-foreground">None</span>
+  if (!port.url) return null
   return (
     <span className="flex min-w-0 items-center gap-2">
       <a
@@ -231,7 +230,7 @@ function offerToken(port: number, published: PublicPort, verb: string) {
   const tokenLink = published.tokenUrl
   if (!tokenLink) return
   toast(`${verb} port ${port}`, {
-    description: 'Its link with the token is shown only now.',
+    description: 'Copy its link now: the token is shown only once.',
     duration: 60_000,
     action: { label: 'Copy link', onClick: () => void copyText(tokenLink, 'link') },
   })
@@ -257,8 +256,8 @@ function PortDialog({
           <DialogTitle>{editing ? `Edit port ${editing.port}` : 'Publish port'}</DialogTitle>
           <DialogDescription>
             {editing
-              ? 'A change of access ends the connections of the old one. The URL stays.'
-              : 'An HTTPS address for an HTTP service in the machine.'}
+              ? 'Its URL stays. A change of access closes its open connections.'
+              : 'Gives a service in the machine an HTTPS address.'}
           </DialogDescription>
         </DialogHeader>
         {port && <PortForm key={editing?.id ?? 'new'} machine={machine} port={editing} onDone={onClose} />}
@@ -342,7 +341,7 @@ function PortForm({
           </SelectContent>
         </Select>
         {access === 'private' && (
-          <Hint id="publish-access-hint">The link with the token is shown once, after you save.</Hint>
+          <Hint id="publish-access-hint">The link with its token is shown once, after you save.</Hint>
         )}
       </div>
       <DialogFooter>
@@ -387,7 +386,7 @@ function RotateTokenDialog({
       })
       offerToken(shown.port, published, 'New token for')
     } catch (error) {
-      toast.error(`Could not make a new token for port ${shown.port}`, {
+      toast.error(`Could not create a token for port ${shown.port}`, {
         description: errorMessage(error),
       })
     }
@@ -399,14 +398,14 @@ function RotateTokenDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>New token for port {shown?.port}?</AlertDialogTitle>
           <AlertDialogDescription>
-            The old token stops working, and its connections close.
+            The old token stops working and its open connections close.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={publish.isPending}>Cancel</AlertDialogCancel>
           <AlertDialogAction disabled={publish.isPending} aria-busy={publish.isPending} onClick={confirm}>
             {publish.isPending && <Spinner />}
-            Make a new token
+            Create token
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

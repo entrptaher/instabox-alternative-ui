@@ -134,7 +134,7 @@ export const machineVaultQuery = (id: string) =>
     staleTime: 60_000,
   })
 
-/** The machine identities the machine's proxy adds to its requests. */
+/** The service identities the machine's requests carry. */
 export const machineIdentitiesQuery = (id: string) =>
   queryOptions({
     queryKey: ['machine-identities', id],
@@ -223,8 +223,8 @@ interface Context {
 export function loadMachinePage({ context, params, location, preload }: Context) {
   const { queryClient } = context
   const id = params.id
-  const view = (location.search as { tab?: string } | undefined)?.tab
-  const overview = !view || view === 'terminal'
+  const { tab: view, section } = (location.search ?? {}) as { tab?: string; section?: string }
+  const overview = !view || view === 'terminal' || view === 'overview'
   void queryClient.prefetchQuery(machinesQuery)
   const machine = queryClient.fetchQuery(machineQuery(id)).then(
     (m) => {
@@ -235,8 +235,9 @@ export function loadMachinePage({ context, params, location, preload }: Context)
       if (overview && m.state === 'running') {
         void queryClient.prefetchQuery(metricsQuery(id, '1h'))
         void queryClient.prefetchQuery(machinePortsQuery(id))
-        void queryClient.prefetchQuery(sshTokensQuery(id))
       }
+      if (view === 'settings' && section === 'access' && m.state === 'running')
+        void queryClient.prefetchQuery(sshTokensQuery(id))
     },
     () => {
       // The page shows the error, from the query.

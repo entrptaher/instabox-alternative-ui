@@ -1,5 +1,5 @@
-// Ports (page type 1): every published port of the workspace in the one
-// table, each with its machine. Copy, open and unpublish; publishing is done
+// Ports: every published port of the workspace in one table over the full
+// width, each with its machine. Copy, open and unpublish; publishing is done
 // on the machine's page, where the port runs.
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -7,6 +7,8 @@ import { Copy } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
   ConfirmDialog,
   Empty,
   ErrorNote,
@@ -16,6 +18,7 @@ import {
   Loading,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   RowButton,
   SortHead,
@@ -23,13 +26,11 @@ import {
   TABLE,
   Time,
   Toolbar,
-  ToolbarEnd,
   countOf,
   share,
   timeValue,
   useSort,
 } from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '#/components/ui/dropdown-menu'
 import {
@@ -48,7 +49,6 @@ import { machinesQuery, portsQuery } from '#/instabox/queries'
 import { useDashboard } from '#/lib/dashboard'
 import { cn } from '#/lib/utils'
 import type { Machine, Schemas } from '#/instabox/client'
-import type { TileSpec } from '#/components/tiles'
 
 type Port = Schemas['PublicPort']
 
@@ -57,8 +57,6 @@ export const Route = createFileRoute('/_app/ports')({
   head: () => ({ meta: [{ title: 'Ports · instabox' }] }),
   component: PortsPage,
 })
-
-const TILES = [{ id: 'ports', title: 'Ports', size: 'fill' }] as const satisfies ReadonlyArray<TileSpec>
 
 const GROUPS = [
   { value: 'none', label: 'None', short: 'None' },
@@ -86,7 +84,6 @@ async function copy(text: string, what: string) {
 
 function PortsPage() {
   const { org } = useDashboard()
-  const tiles = useTiles('ports', TILES)
   const ports = useQuery(portsQuery)
   const machines = useQuery(machinesQuery)
   const [query, setQuery] = useState('')
@@ -140,6 +137,7 @@ function PortsPage() {
     }
     return [...map.values()].sort((a, b) => a.label.localeCompare(b.label))
   }, [sorted, group])
+  const used = new Set(filtered.map((r) => r.machine.id)).size
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
 
   let content
@@ -147,9 +145,7 @@ function PortsPage() {
   else if (ports.isError) content = <ErrorNote error={ports.error} onRetry={() => ports.refetch()} />
   else if (rows.length === 0)
     content = (
-      <Empty title="No published ports">
-        Publish one from a machine's page: a port of the machine gets a URL.
-      </Empty>
+      <Empty title="No ports">Publish one on a machine's page to give it a URL.</Empty>
     )
   else if (!sorted || sorted.length === 0)
     content = (
@@ -164,24 +160,30 @@ function PortsPage() {
       <Table className={TABLE.fixed}>
         <TableHeader>
           <TableRow className={TABLE.headRow}>
-            <SortHead label="Port" column="port" numeric style={share(30)} {...sortProps} />
-            <SortHead label="Name" column="name" style={share(60)} {...sortProps} />
+            <SortHead label="Port" column="port" numeric className="w-20" {...sortProps} />
+            <SortHead
+              label="Name"
+              column="name"
+              className="hidden @md/block:table-cell"
+              style={share(60)}
+              {...sortProps}
+            />
             <SortHead label="Machine" column="machine" style={share(80)} {...sortProps} />
             <SortHead
               label="Access"
               column="access"
-              className="hidden @lg/tile:table-cell"
-              style={share(36)}
+              className="hidden @xl/block:table-cell"
+              style={share(50)}
               {...sortProps}
             />
-            <TableHead className={cn(TABLE.head, 'hidden @2xl/tile:table-cell')} style={share(130)}>
+            <TableHead className={cn(TABLE.head, 'hidden @3xl/block:table-cell')} style={share(130)}>
               URL
             </TableHead>
             <SortHead
               label="Published"
               column="created"
-              className="hidden @4xl/tile:table-cell"
-              style={share(38)}
+              className="hidden @5xl/block:table-cell"
+              style={share(44)}
               {...sortProps}
             />
             <TableHead className={cn(TABLE.head, TABLE.actions)}>
@@ -196,7 +198,6 @@ function PortsPage() {
               <Fragment key={g.key}>
                 {g.key !== 'all' && (
                   <TableRow className={TABLE.groupRow}>
-                    <TableCell className={TABLE.groupCell} />
                     <TableCell className={TABLE.groupCell} colSpan={2}>
                       <GroupToggle
                         open={open}
@@ -210,9 +211,10 @@ function PortsPage() {
                         }}
                       />
                     </TableCell>
-                    <TableCell className={cn(TABLE.groupCell, 'hidden @lg/tile:table-cell')} />
-                    <TableCell className={cn(TABLE.groupCell, 'hidden @2xl/tile:table-cell')} />
-                    <TableCell className={cn(TABLE.groupCell, 'hidden @4xl/tile:table-cell')} />
+                    <TableCell className={cn(TABLE.groupCell, 'hidden @md/block:table-cell')} />
+                    <TableCell className={cn(TABLE.groupCell, 'hidden @xl/block:table-cell')} />
+                    <TableCell className={cn(TABLE.groupCell, 'hidden @3xl/block:table-cell')} />
+                    <TableCell className={cn(TABLE.groupCell, 'hidden @5xl/block:table-cell')} />
                     <TableCell className={TABLE.groupCell} />
                   </TableRow>
                 )}
@@ -226,13 +228,13 @@ function PortsPage() {
         </TableBody>
         <TableFooter>
           <TableRow className={TABLE.headRow}>
-            <TableCell className={TABLE.foot} colSpan={3}>
-              {countOf(sorted.length, rows.length, 'port')} on{' '}
-              {new Set(sorted.map((r) => r.machine.id)).size} machines
+            <TableCell className={TABLE.foot} colSpan={2}>
+              {countOf(sorted.length, rows.length, 'port')} on {countOf(used, used, 'machine')}
             </TableCell>
-            <TableCell className={cn(TABLE.foot, 'hidden @lg/tile:table-cell')} />
-            <TableCell className={cn(TABLE.foot, 'hidden @2xl/tile:table-cell')} />
-            <TableCell className={cn(TABLE.foot, 'hidden @4xl/tile:table-cell')} />
+            <TableCell className={cn(TABLE.foot, 'hidden @md/block:table-cell')} />
+            <TableCell className={cn(TABLE.foot, 'hidden @xl/block:table-cell')} />
+            <TableCell className={cn(TABLE.foot, 'hidden @3xl/block:table-cell')} />
+            <TableCell className={cn(TABLE.foot, 'hidden @5xl/block:table-cell')} />
             <TableCell className={TABLE.foot} />
           </TableRow>
         </TableFooter>
@@ -249,17 +251,16 @@ function PortsPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
         <GroupSelect options={GROUPS} value={group} onChange={setGroup} />
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="ports">{content}</Tile>
-      </Tiles>
+      <Blocks fill>
+        <Block>
+          <Panel>{content}</Panel>
+        </Block>
+      </Blocks>
       <ConfirmDialog
         subject={unpublishing}
         title={(r) => `Unpublish port ${r.port.port} of ${r.machine.name}?`}
-        description={() => 'Its URL stops answering. Publishing it again gives the same URL.'}
+        description={() => 'Its URL stops working. If you publish the port again, it gets the same URL.'}
         action="Unpublish port"
         onConfirm={async (r) => {
           try {
@@ -283,7 +284,10 @@ function PortRow({ row: { port, machine }, onUnpublish }: { row: Row; onUnpublis
   return (
     <TableRow className={TABLE.row}>
       <TableCell className={cn(TABLE.cell, TABLE.num, 'font-medium')}>{port.port}</TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)} title={port.appTitle ?? port.name}>
+      <TableCell
+        className={cn(TABLE.cell, TABLE.clip, 'hidden @md/block:table-cell')}
+        title={port.appTitle ?? port.name}
+      >
         {port.appTitle ?? port.name}
       </TableCell>
       <TableCell className={TABLE.cell}>
@@ -299,12 +303,12 @@ function PortRow({ row: { port, machine }, onUnpublish }: { row: Row; onUnpublis
           </Link>
         </span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @lg/tile:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}>
         {accessOf(port)}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden @2xl/tile:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden @3xl/block:table-cell')}>
         {!link ? (
-          <span className="text-muted-foreground">No URL: public ports are off on this server</span>
+          <span className="text-muted-foreground">No public address</span>
         ) : http ? (
           <a
             href={link}
@@ -319,7 +323,7 @@ function PortRow({ row: { port, machine }, onUnpublish }: { row: Row; onUnpublis
           <span className="font-mono text-muted-foreground">{link}</span>
         )}
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @4xl/tile:table-cell')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @5xl/block:table-cell')}>
         <Time iso={port.createdAt} />
       </TableCell>
       <TableCell className={TABLE.cell}>

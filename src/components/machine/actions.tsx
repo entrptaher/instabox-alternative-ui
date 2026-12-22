@@ -71,9 +71,9 @@ export const wakeOf = (m: Machine) =>
  */
 export function blockedStart(m: Machine, now = renderNow()): string | null {
   if (m.cooldownUntil && Date.parse(m.cooldownUntil) > now)
-    return `Locked until ${fullTime(m.cooldownUntil)}.`
+    return `Cannot start until ${fullTime(m.cooldownUntil)}.`
   if (m.earlyAllowanceEnded)
-    return "The workspace's free allowance ended: it cannot start more free machines."
+    return 'This workspace has more free machines than its plan allows.'
   return null
 }
 
@@ -180,8 +180,8 @@ export function SaveSnapshotDialog({
           <DialogTitle>Save snapshot</DialogTitle>
           <DialogDescription>
             {machine.state === 'running'
-              ? 'The disks are copied while the machine runs. Keep it running until the snapshot is ready.'
-              : 'The disks are saved as they are. Memory and running programs are not.'}
+              ? 'Saves the disks. Keep the machine running until the snapshot is ready.'
+              : 'Saves the disks, not memory or running programs.'}
           </DialogDescription>
         </DialogHeader>
         {/* The form unmounts when the dialog closes, so each open starts fresh. */}
@@ -256,8 +256,7 @@ export function ForkDialog({
         <DialogHeader>
           <DialogTitle>Fork {machine.name}</DialogTitle>
           <DialogDescription>
-            A new machine with a copy of its disks, made in seconds on the same host. Memory and
-            running programs are not copied.
+            Makes a new machine with a copy of the disks. Running programs are not copied.
           </DialogDescription>
         </DialogHeader>
         <ForkForm machine={machine} onDone={() => onOpenChange(false)} />
@@ -287,7 +286,7 @@ function ForkForm({ machine, onDone }: { machine: Machine; onDone: () => void })
           onDone()
           toast(`Forking ${machine.name}`, {
             action: {
-              label: 'Open the fork',
+              label: 'Open fork',
               onClick: () =>
                 void navigate({ to: '/machines/$id', params: { id: op.machineId } }),
             },
@@ -316,7 +315,7 @@ function ForkForm({ machine, onDone }: { machine: Machine; onDone: () => void })
       </div>
       {paused && (
         <div className="flex items-center justify-between gap-4 rounded-lg bg-background px-3 py-2">
-          <Hint>A paused machine cannot be forked. Resume it first.</Hint>
+          <Hint>Resume the machine before you fork it.</Hint>
           <LifecycleButton
             machine={machine}
             action="resume"

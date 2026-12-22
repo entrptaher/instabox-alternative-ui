@@ -16,6 +16,7 @@ import { saveMachinesView, useMachinesView } from '#/lib/machines-view'
 import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { KeyboardEvent } from 'react'
+import type { MachineSection } from '#/components/machine/sections'
 import type { FleetMachine } from '#/lib/fleet'
 import type { MachineView } from '#/routes/_app/machines.$id'
 
@@ -24,10 +25,12 @@ export function MachineSwitcher({
   currentId,
   orgId,
   tab,
+  section,
 }: {
   currentId: string
   orgId: string
-  tab?: string
+  tab: MachineView
+  section?: MachineSection
 }) {
   const machines = useQuery(machinesQuery)
   const costs = useQuery(machineCostsQuery(orgId))
@@ -76,8 +79,8 @@ export function MachineSwitcher({
   }
 
   const setQuery = (q: string) => saveMachinesView({ ...view, q })
-  // Another machine opens on the same view (Overview is left out of the address).
-  const search = tab === 'files' || tab === 'logs' || tab === 'desktop' ? { tab: tab as Exclude<MachineView, 'overview'> } : {}
+  // Another machine opens on the same view and section (Overview is left out of the address).
+  const search = tab === 'overview' ? {} : { tab, section }
 
   const row = (item: FleetMachine) => {
     const m = item.machine

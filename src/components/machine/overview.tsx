@@ -1,21 +1,22 @@
-// The Overview of a machine: everything about it, in tiles the user arranges.
+// The Overview of a machine: what one watches, in tiles the user arranges
+// (what one changes is the Settings tab, `#/components/machine/settings`).
+// A tile that would be empty only because the machine sleeps is put away; one
+// line on top says so and loads what can be loaded without a resume.
 // Its default arrangement is packed from the heights of its tiles at the
 // pane's width (see `overview-layout`): three columns in a wide pane, two in
 // a middle one, one under 48rem.
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CARD } from '#/components/kit'
-import { ShortRow, useReads } from '#/components/machine/parts'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { SettingsLink, asleepText, useReads } from '#/components/machine/parts'
 import { Tile, Tiles, measureNatural, useTiles } from '#/components/tiles'
-import { TITLES } from '#/components/machine/overview-layout'
 import {
-  DeleteMachineAlert,
   LifecycleButton,
   SaveSnapshotDialog,
   blockedStart,
   wakeOf,
 } from '#/components/machine/actions'
-import { DetailsBody, LabelsBody, LabelsTools } from '#/components/machine/details'
+import { DetailsBody } from '#/components/machine/details'
 import {
   ActivityBody,
   DiskBody,
@@ -23,28 +24,26 @@ import {
   LogsRefresh,
   ProcessesBody,
   ProcessesTools,
+  processesReadable,
 } from '#/components/machine/health'
-import { IntegrationsBody } from '#/components/machine/integrations'
 import { MetricsBody, MetricsTools } from '#/components/machine/metrics'
 import { PortsBody, PortsTools } from '#/components/machine/ports'
-import {
-  AutoPauseBody,
-  DeleteBody,
-  NetworkBody,
-  ResourcesBody,
-} from '#/components/machine/settings'
 import { SnapshotsBody, SnapshotsTools } from '#/components/machine/snapshots'
 import { Button } from '#/components/ui/button'
+import { machinePortsQuery, metricsQuery } from '#/instabox/machine-data-queries'
+import { diskQuery, processesQuery } from '#/instabox/machine-overview-queries'
 import { actionsFor } from '#/instabox/queries'
-import { useDashboard } from '#/lib/dashboard'
-import { findingsOf } from '#/lib/health'
+import { findingsOf, isBusy } from '#/lib/health'
 import {
   FLAGS_PAGE,
   ORDER,
+  SLEEPERS,
+  TITLES,
   assign,
   ratioKey,
   estimate,
   imbalance,
+  keepAsleep,
   layoutOf,
   packedIds,
   pageOf,
@@ -57,7 +56,9 @@ import {
   selectTab,
   shape,
   showTile,
+  storeMany,
   storeValue,
+  storedValue,
   toggleFold,
   usePageLayout,
   useStoredValue,
@@ -86,14 +87,29 @@ const CUSTOM_PAGES = [pageOf(1), pageOf(2), pageOf(3)]
  * The Overview's tiles at the pane's columns, in the preset of the machine
  * page (`overview`): Bento is the packing from their heights (see
  * `overview-layout`), Columns the tiles by topic, Custom the arrangement the
- * user made by hand at this width.
+ * user made by hand at this width. `allowed`: the user asked for the data of
+ * a machine that does not run (see `useReads`).
  */
-export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesHandle {
-  const { me } = useDashboard()
+export function useOverviewTiles(machine: Machine, columns: PaneColumns, allowed: boolean): TilesHandle {
+  const { id: machineId } = machine
   const compact = usePref('density') === 'compact'
   const problems = findingsOf(machine).length > 0
-  const network = !!me.networkPolicy
-  const specs = useMemo(() => specsFor(columns, { problems, network }), [columns, problems, network])
+  const running = machine.state === 'running'
+  // While it sleeps a tile stays for the data the page already holds; nothing is requested here.
+  const held = {
+    metrics: useQuery({ ...metricsQuery(machineId, '1h'), enabled: false }).data !== undefined,
+    ports: useQuery({ ...machinePortsQuery(machineId), enabled: false }).data !== undefined,
+    disk: useQuery({ ...diskQuery(machineId), enabled: false }).data !== undefined,
+    processes: useQuery({ ...processesQuery(machineId), enabled: false }).data !== undefined,
+  }
+  const metrics = running || allowed || held.metrics
+  const ports = running || allowed || held.ports
+  const disk = running || held.disk
+  const processes = running || (processesReadable(machine) && (allowed || held.processes))
+  const specs = useMemo(
+    () => specsFor(columns, { problems, metrics, processes, ports, disk }),
+    [columns, problems, metrics, processes, ports, disk],
+  )
   const page = pageOf(columns)
   const fspecs = useMemo(() => flagSpecs(specs), [specs])
   const flags = usePageLayout(FLAGS_PAGE, fspecs)
@@ -102,7 +118,6 @@ export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesH
   // whatever data has arrived; the correction below brings it near the real heights.
   const guess = estimate(machine, { row: compact ? 36 : 44, head: compact ? 32 : 36 })
   // The estimates, corrected by how the heights measured last stood to them (the server reads it too).
-  const running = machine.state === 'running'
   const corrected: Heights = { ...guess }
   for (const id of ORDER) {
     // A fixed list of hooks: ORDER does not change.
@@ -132,8 +147,8 @@ export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesH
   )
   const assigned = chosen?.key === key ? chosen.assigned : target
   const packed = useMemo(
-    () => layoutOf(assigned, ids, columns, flags),
-    [JSON.stringify(assigned), ids.join(','), columns, flags],
+    () => layoutOf(assigned, ids, columns, flags, metrics),
+    [JSON.stringify(assigned), ids.join(','), columns, flags, metrics],
   )
   const topic = useMemo(() => topicLayout(columns, specs), [columns, specs])
 
@@ -197,7 +212,26 @@ export function useOverviewTiles(machine: Machine, columns: PaneColumns): TilesH
     }
   }, [packing, shown, tiles.root])
 
-  return tiles
+  // A change made while tiles are put away keeps their place and fold for when they come back.
+  const away = SLEEPERS.filter((id) => !specs.some((s) => s.id === id))
+  const keeping = (change: () => void) => {
+    const before = { flags: storedValue(FLAGS_PAGE), custom: storedValue(page) }
+    change()
+    if (!away.length) return
+    const now = { flags: storedValue(FLAGS_PAGE), custom: storedValue(page) }
+    const changes: Record<string, string> = {}
+    const held = before.flags ?? before.custom
+    if (now.flags && held && now.flags !== before.flags)
+      changes[FLAGS_PAGE] = keepAsleep(now.flags, held, away)
+    if (now.custom && before.custom && now.custom !== before.custom)
+      changes[page] = keepAsleep(now.custom, before.custom, away)
+    if (Object.keys(changes).length) storeMany(changes)
+  }
+  return {
+    ...tiles,
+    commit: (next, message) => keeping(() => tiles.commit(next, message)),
+    tidy: () => keeping(tiles.tidy),
+  }
 }
 
 /** How much better a packing must balance the columns to replace the one on screen. */
@@ -212,22 +246,21 @@ const isFolded = (layout: Layout, id: string) => {
 export function Overview({
   machine,
   tiles,
-  onView,
+  onLogs,
 }: {
   machine: Machine
   tiles: TilesHandle
-  onView: (view: 'files' | 'logs') => void
+  onLogs: () => void
 }) {
-  const { me } = useDashboard()
   const [range, setRange] = useState<MetricsRange>('1h')
-  const [deleting, setDeleting] = useState(false)
   const findings = findingsOf(machine)
+  const has = (id: TileId) => tiles.specs.some((s) => s.id === id)
 
   /**
    * Brings a tile into view: shown again when hidden, unfolded when folded,
-   * scrolled to, its title focused (and `focus`, a control in it).
+   * scrolled to, its title focused.
    */
-  const reveal = (id: TileId, focus?: string) => {
+  const reveal = (id: TileId) => {
     let next = tiles.layout
     if (next.hidden.includes(id)) next = showTile(next, id, tiles.specs)
     if (isFolded(next, id)) next = toggleFold(next, id)
@@ -240,29 +273,23 @@ export function Overview({
         if (!el) return
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches
         el.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
-        const target =
-          (focus ? el.querySelector<HTMLElement>(focus) : null) ??
-          el.querySelector<HTMLElement>(`[data-handle="${id}"]`)
-        target?.focus({ preventScroll: true })
+        el.querySelector<HTMLElement>(`[data-handle="${id}"]`)?.focus({ preventScroll: true })
       }),
     )
   }
 
   const reads = useReads()
+  const asleep = asleepText(machine)
   return (
     <>
-      {!reads.allowed && (
-        <div className={`${CARD} mb-6 flex-none`}>
-          <ShortRow
-            action={
-              <Button variant="outline" size="sm" onClick={reads.allow}>
-                Read them
-              </Button>
-            }
-          >
-            It is not running: its metrics, ports, SSH tokens and attachments are read only when
-            you ask, so that nothing on this page can wake it.
-          </ShortRow>
+      {asleep && (
+        <div className="mb-4 flex min-h-8 flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-muted-foreground">{asleep}</p>
+          {!reads.allowed && !isBusy(machine) && (
+            <Button variant="outline" size="sm" onClick={reads.allow}>
+              Load metrics and ports
+            </Button>
+          )}
         </div>
       )}
       <Tiles tiles={tiles}>
@@ -271,8 +298,8 @@ export function Overview({
             <ProblemsBody
               machine={machine}
               findings={findings}
-              onView={onView}
-              reveal={reveal}
+              onLogs={onLogs}
+              onTile={(id) => (has(id) ? () => reveal(id) : undefined)}
             />
           </Tile>
         )}
@@ -282,22 +309,19 @@ export function Overview({
         <Tile id="details">
           <DetailsBody machine={machine} />
         </Tile>
-        <Tile id="labels" tools={<LabelsTools machine={machine} />}>
-          <LabelsBody machine={machine} />
-        </Tile>
         <Tile
           id="activity"
           action={<LogsReadAt machine={machine} />}
           tools={<LogsRefresh machine={machine} />}
         >
-          <ActivityBody machine={machine} onLogs={() => onView('logs')} />
+          <ActivityBody machine={machine} onLogs={onLogs} />
         </Tile>
         <Tile id="processes" tools={<ProcessesTools machine={machine} />}>
           {/* Folded, it reads nothing: a read runs a command in the machine. */}
           {!isFolded(tiles.layout, 'processes') && <ProcessesBody machine={machine} />}
         </Tile>
         <Tile id="disk">
-          <DiskBody machine={machine} onGrow={() => reveal('resources', '#disk-size')} />
+          <DiskBody machine={machine} />
         </Tile>
         <Tile id="ports" tools={<PortsTools machine={machine} />}>
           <PortsBody machine={machine} />
@@ -305,25 +329,7 @@ export function Overview({
         <Tile id="snapshots" tools={<SnapshotsTools machine={machine} />}>
           <SnapshotsBody machine={machine} />
         </Tile>
-        <Tile id="integrations">
-          <IntegrationsBody machine={machine} />
-        </Tile>
-        <Tile id="autopause">
-          <AutoPauseBody machine={machine} />
-        </Tile>
-        {me.networkPolicy && (
-          <Tile id="network">
-            <NetworkBody machine={machine} />
-          </Tile>
-        )}
-        <Tile id="resources">
-          <ResourcesBody machine={machine} />
-        </Tile>
-        <Tile id="delete">
-          <DeleteBody onDelete={() => setDeleting(true)} />
-        </Tile>
       </Tiles>
-      <DeleteMachineAlert machine={machine} open={deleting} onOpenChange={setDeleting} />
     </>
   )
 }
@@ -334,13 +340,14 @@ export function Overview({
 function ProblemsBody({
   machine,
   findings,
-  onView,
-  reveal,
+  onLogs,
+  onTile,
 }: {
   machine: Machine
   findings: Array<Finding>
-  onView: (view: 'files' | 'logs') => void
-  reveal: (id: TileId, focus?: string) => void
+  onLogs: () => void
+  /** Brings a tile into view; undefined while that tile is not on the page. */
+  onTile: (id: TileId) => (() => void) | undefined
 }) {
   const [saving, setSaving] = useState(false)
   const wake = wakeOf(machine)
@@ -348,8 +355,8 @@ function ProblemsBody({
 
   const steps = (f: Finding) => {
     const logs = (
-      <Button variant="outline" size="sm" onClick={() => onView('logs')}>
-        Open Logs
+      <Button variant="outline" size="sm" onClick={onLogs}>
+        Open logs
       </Button>
     )
     switch (f.key) {
@@ -364,17 +371,24 @@ function ProblemsBody({
         )
       case 'host':
         return logs
-      case 'oom':
+      case 'oom': {
+        const [processes, metrics] = [onTile('processes'), onTile('metrics')]
+        if (!processes && !metrics) return null
         return (
           <>
-            <Button variant="outline" size="sm" onClick={() => reveal('processes')}>
-              See processes
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => reveal('metrics')}>
-              See memory
-            </Button>
+            {processes && (
+              <Button variant="outline" size="sm" onClick={processes}>
+                See processes
+              </Button>
+            )}
+            {metrics && (
+              <Button variant="outline" size="sm" onClick={metrics}>
+                See memory
+              </Button>
+            )}
           </>
         )
+      }
       case 'delete':
         return (
           <Button variant="outline" size="sm" onClick={() => setSaving(true)}>
@@ -383,16 +397,20 @@ function ProblemsBody({
         )
       case 'always-on':
         return (
-          <Button variant="outline" size="sm" onClick={() => reveal('autopause', '#auto-pause')}>
-            Set auto-pause
+          <Button variant="outline" size="sm" asChild>
+            <SettingsLink machine={machine} section="auto-pause" hash="auto-pause">
+              Set auto-pause
+            </SettingsLink>
           </Button>
         )
       case 'long-run':
         return (
           <>
             {canPause && <LifecycleButton machine={machine} action="suspend" size="sm" />}
-            <Button variant="outline" size="sm" onClick={() => reveal('autopause', '#max-run')}>
-              Set max runtime
+            <Button variant="outline" size="sm" asChild>
+              <SettingsLink machine={machine} section="auto-pause" hash="max-run">
+                Set max runtime
+              </SettingsLink>
             </Button>
           </>
         )

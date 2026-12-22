@@ -1,5 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Spinner } from '#/components/kit'
 import {
@@ -15,42 +14,7 @@ import {
 import { errorMessage } from '#/instabox/client'
 import { useMachinesAction } from '#/instabox/queries'
 import type { MouseEvent } from 'react'
-import type { Machine, Org } from '#/instabox/client'
-
-export interface CreateMachineInitial {
-  templateId?: string
-  snapshotId?: string
-  /** Kept for the callers of the old dialog; the page shows the snapshot's name itself. */
-  snapshotName?: string
-}
-
-/**
- * "New machine" is a page now (`/machines/new`), not a dialog. This keeps the
- * old dialog's props for the callers that have not moved yet: when it opens,
- * it goes to the page with the same choice made, and closes.
- * @deprecated Link to `/machines/new` with `template` or `snapshot` instead.
- */
-export function CreateMachineDialog({
-  open,
-  onOpenChange,
-  initial,
-}: {
-  org?: Org
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  initial?: CreateMachineInitial
-}) {
-  const navigate = useNavigate()
-  useEffect(() => {
-    if (!open) return
-    onOpenChange(false)
-    void navigate({
-      to: '/machines/new',
-      search: { template: initial?.templateId, snapshot: initial?.snapshotId },
-    })
-  }, [open])
-  return null
-}
+import type { Machine } from '#/instabox/client'
 
 export function DeleteMachinesDialog({
   machines,

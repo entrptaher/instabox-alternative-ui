@@ -1,4 +1,4 @@
-// How the machine is doing: its last operations (Activity), its processes,
+// How the machine is doing: what happened to it (Activity), its processes,
 // how full its disks are. Processes are read on request only: a read runs a
 // command in the machine, which keeps it awake.
 import { useQuery } from '@tanstack/react-query'
@@ -14,8 +14,7 @@ import {
   share,
   useSort,
 } from '#/components/kit'
-import { LifecycleButton, wakeOf } from '#/components/machine/actions'
-import { ReadAt, RefreshButton, ShortRow, TileNote } from '#/components/machine/parts'
+import { ReadAt, RefreshButton, SettingsLink, ShortRow } from '#/components/machine/parts'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -29,35 +28,83 @@ import {
 import { ApiError } from '#/instabox/client'
 import { logsQuery } from '#/instabox/machine-queries'
 import { diskQuery, processesQuery } from '#/instabox/machine-overview-queries'
-import { capitalize, duration } from '#/lib/format'
+import { capitalize, duration, stateLabel } from '#/lib/format'
 import { cn } from '#/lib/utils'
 import type { Machine, Operation } from '#/instabox/client'
 import type { MachineFilesystem, Process } from '#/instabox/machine-overview-queries'
 
 // ---------------------------------------------------------------------------
-// Activity: the last operations
+// Activity: what happened to the machine
 
-// "max_run" → "Max run".
-const words = (s: string) => capitalize(s.replaceAll('_', ' '))
+/** An operation: done, under way, failed. The API's "suspend" is "pause" in this dashboard. */
+const OPERATIONS: Record<Operation['type'], [done: string, running: string, failed: string]> = {
+  create: ['Created', 'Creating', 'Create failed'],
+  start: ['Started', 'Starting', 'Start failed'],
+  stop: ['Stopped', 'Stopping', 'Stop failed'],
+  suspend: ['Paused', 'Pausing', 'Pause failed'],
+  resume: ['Resumed', 'Resuming', 'Resume failed'],
+  delete: ['Deleted', 'Deleting', 'Delete failed'],
+  restore: ['Restored', 'Restoring', 'Restore failed'],
+  resize: ['Resized', 'Resizing', 'Resize failed'],
+  move: ['Moved to another host', 'Moving to another host', 'Move failed'],
+  migrate: ['Moved to another host', 'Moving to another host', 'Move failed'],
+}
 
-/** The API's "suspend" is "Pause" everywhere in this dashboard. */
-export const opType = (type: string) => words(type.replace(/suspend/g, 'pause'))
+type Trigger = NonNullable<Operation['trigger']>
 
-/** Why instabox started an operation itself, in a few words; nothing for a request. */
-export const opTrigger = (trigger?: string) =>
-  !trigger || trigger === 'request'
-    ? ''
-    : trigger === 'idle'
-      ? 'Idle'
-      : trigger === 'max_run'
-        ? 'Max runtime'
-        : trigger === 'memory_pressure'
-          ? 'Memory pressure'
-          : trigger === 'wake'
-            ? 'Woken'
-            : words(trigger)
+/** Why instabox did it by itself, after the word: "Paused: idle". */
+const REASONS: Partial<Record<Trigger, string>> = {
+  idle: ': idle',
+  max_run: ': max runtime',
+  memory_pressure: ': out of memory',
+  timeout: ': timed out',
+  archive: ' on schedule',
+  delete_at: ' on schedule',
+  drain: ': host maintenance',
+  user_delete: ': account closed',
+  user_disable: ': account disabled',
+  admin: ' by instabox',
+  admin_delete: ' by instabox',
+  admin_hold: ' by instabox',
+  credit: ': included usage used up',
+  spend_cap: ': spending limit',
+  downgrade: ': plan change',
+  subscription_ended: ': subscription ended',
+  payment_method: ': no card on file',
+  members: ': too many members',
+  early_allowance_ended: ': too many free machines',
+}
 
-/** Refresh and when it was read, in the head of the tiles that read the console and the operations. */
+function reasonOf(op: Operation) {
+  const t = op.trigger
+  if (!t) return ''
+  // A visit or an SSH connection wakes a machine; of another operation this says nothing.
+  if (t === 'request' || t === 'wake')
+    return op.type === 'resume' || op.type === 'start' ? ' by a request' : ''
+  return REASONS[t] ?? (t.startsWith('abuse') ? ': abuse check' : `: ${t.replaceAll('_', ' ')}`)
+}
+
+/** What happened, in words: "Paused: idle", "Resumed by a request", "Start failed". */
+export function whatHappened(op: Operation) {
+  const words = OPERATIONS[op.type] ?? [capitalize(op.type), capitalize(op.type), `${capitalize(op.type)} failed`]
+  if (op.state === 'failed') return words[2]
+  return op.state === 'succeeded' ? words[0] + reasonOf(op) : words[1] + reasonOf(op)
+}
+
+/** What happened, in one cell; the API's own names are in its title. */
+export function Happened({ op }: { op: Operation }) {
+  const raw = [op.type, op.trigger, op.state === 'succeeded' ? null : op.state, op.error?.code]
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <span title={op.error ? `${op.error.message} (${raw})` : raw}>
+      <span className={cn(op.state === 'failed' && 'text-destructive-text')}>{whatHappened(op)}</span>
+      {op.error && <span className="text-muted-foreground"> · {op.error.message}</span>}
+    </span>
+  )
+}
+
+/** How old the console and the activity are, and Refresh, in the head of the tiles that show them. */
 export function LogsReadAt({ machine }: { machine: Machine }) {
   const logs = useQuery(logsQuery(machine.id))
   return <ReadAt at={logs.dataUpdatedAt} />
@@ -73,7 +120,7 @@ export function ActivityBody({ machine, onLogs }: { machine: Machine; onLogs: ()
   if (logs.isPending) return <Loading />
   if (logs.isError) return <ErrorNote error={logs.error} onRetry={() => logs.refetch()} />
   const operations = [...logs.data.operations].reverse()
-  if (operations.length === 0) return <ShortRow>No operations yet.</ShortRow>
+  if (operations.length === 0) return <ShortRow>Nothing happened yet.</ShortRow>
   return (
     <>
       {/* Six rows, more when the tile has room; the rest scrolls. */}
@@ -82,7 +129,7 @@ export function ActivityBody({ machine, onLogs }: { machine: Machine; onLogs: ()
           <TableHeader>
             <TableRow className={TABLE.headRow}>
               <TableHead className={TABLE.head} style={share(100)}>
-                Operation
+                What happened
               </TableHead>
               <TableHead className={TABLE.head} style={share(34)}>
                 When
@@ -91,42 +138,27 @@ export function ActivityBody({ machine, onLogs }: { machine: Machine; onLogs: ()
           </TableHeader>
           <TableBody>
             {operations.map((op) => (
-              <OperationRow key={op.id} op={op} />
+              <TableRow key={op.id} className={TABLE.row}>
+                <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+                  <Happened op={op} />
+                </TableCell>
+                <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
+                  <Time iso={op.createdAt} />
+                </TableCell>
+              </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
       <div className="flex h-(--head-h) flex-none items-center justify-between gap-3 border-t border-border px-(--pad) text-xs text-muted-foreground">
         <span className="tabular-nums">
-          {operations.length} {operations.length === 1 ? 'operation' : 'operations'}
+          {operations.length} {operations.length === 1 ? 'event' : 'events'}
         </span>
         <Button variant="link" size="xs" className="h-6 px-0 text-xs" onClick={onLogs}>
-          All in Logs
+          Open logs
         </Button>
       </div>
     </>
-  )
-}
-
-function OperationRow({ op }: { op: Operation }) {
-  const failed = op.state === 'failed'
-  const running = op.state === 'running' || op.state === 'queued'
-  // Why it ran, when instabox started it, or why it failed: after the operation, in grey.
-  const why = opTrigger(op.trigger) || (failed ? op.error?.code : '')
-  return (
-    <TableRow className={TABLE.row}>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-        <span title={op.error?.message}>
-          {opType(op.type)}
-          {failed && <span className="text-destructive-text"> failed</span>}
-          {running && <span className="text-muted-foreground"> · {capitalize(op.state)}</span>}
-          {why && <span className="text-muted-foreground"> · {why}</span>}
-        </span>
-      </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
-        <Time iso={op.createdAt} />
-      </TableCell>
-    </TableRow>
   )
 }
 
@@ -146,7 +178,7 @@ const PROCESS_SORT = {
   time: (p: Process) => p.elapsedSeconds,
 }
 
-/** The head of the Processes tile: when the list was read, and Refresh. */
+/** The head of the Processes tile: how old the list is, and Refresh. */
 export function ProcessesTools({ machine }: { machine: Machine }) {
   const live = machine.state === 'running'
   // The list is read only when the user asks (in the tile's body); here, the last one read.
@@ -159,13 +191,12 @@ export function ProcessesTools({ machine }: { machine: Machine }) {
           {query.data.live ? (
             <ReadAt at={query.dataUpdatedAt} />
           ) : (
-            <>As at the {query.data.trigger === 'suspend' ? 'pause' : 'stop'}</>
+            <>At the last {query.data.trigger === 'suspend' ? 'pause' : 'stop'}</>
           )}
         </span>
       )}
       {live && (
         <RefreshButton
-          label="Read the processes again"
           busy={query.isFetching}
           onClick={() => query.refetch()}
         />
@@ -185,24 +216,18 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
     key: 'mem',
     dir: 'desc',
   })
-  const wake = wakeOf(machine)
 
-  if (!readable)
-    return (
-      <ShortRow action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}>
-        Paused: its processes are read while it runs, and a read now would resume it.
-      </ShortRow>
-    )
+  if (!readable) return <ShortRow>{stateLabel(machine.state)}. Processes show while it runs.</ShortRow>
   if (live && !asked && !query.data)
     return (
       <ShortRow
         action={
           <Button variant="outline" size="sm" onClick={() => setAsked(true)}>
-            Read the processes
+            Load processes
           </Button>
         }
       >
-        Read when you ask: a read runs a command in the machine and keeps it awake.
+        Loading them counts as activity and delays auto-pause.
       </ShortRow>
     )
   if (!live && !asked && !query.data)
@@ -210,18 +235,18 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
       <ShortRow
         action={
           <Button variant="outline" size="sm" onClick={() => setAsked(true)}>
-            Show the list from its stop
+            Load processes
           </Button>
         }
       >
-        Not running: the server keeps the list it read at the stop.
+        The list from the last stop.
       </ShortRow>
     )
   if (query.isPending) return <Loading />
   if (query.isError) {
     const none = query.error instanceof ApiError && query.error.status === 404
     return none ? (
-      <ShortRow>No list yet: it is read while the machine runs, and kept at its stop.</ShortRow>
+      <ShortRow>No list was kept at the last stop.</ShortRow>
     ) : (
       <ErrorNote error={query.error} onRetry={() => query.refetch()} />
     )
@@ -301,12 +326,6 @@ export function ProcessesBody({ machine }: { machine: Machine }) {
           </TableFooter>
         </Table>
       </div>
-      {query.data.live && (
-        <TileNote>
-          Read only when you press Refresh, never on a timer: each read runs a command in the
-          machine, which keeps it awake.
-        </TileNote>
-      )}
     </>
   )
 }
@@ -321,18 +340,13 @@ const MOUNTS: Record<string, string> = { '/data': 'Disk', '/': 'System' }
 /** "45.5 GB of 50 GB": one decimal at most. */
 const gb = (n: number) => `${Math.round((n / 2 ** 30) * 10) / 10} GB`
 
-export function DiskBody({ machine, onGrow }: { machine: Machine; onGrow?: () => void }) {
+export function DiskBody({ machine }: { machine: Machine }) {
   const running = machine.state === 'running'
   const query = useQuery({ ...diskQuery(machine.id), enabled: running })
-  const wake = wakeOf(machine)
 
-  if (!running)
-    return (
-      <ShortRow action={wake && <LifecycleButton machine={machine} action={wake} size="sm" />}>
-        <span className="text-foreground">{machine.storage.sizeGiB} GB</span> at /data. How full it is
-        shows while the machine runs.
-      </ShortRow>
-    )
+  // What it held last stays; without that, only its size is known.
+  if (!running && !query.data)
+    return <ShortRow>{machine.storage.sizeGiB} GB. Disk use shows while the machine runs.</ShortRow>
   if (query.isPending)
     return (
       <div role="status" aria-label="Loading the disks" className="divide-y divide-line-subtle">
@@ -349,17 +363,24 @@ export function DiskBody({ machine, onGrow }: { machine: Machine; onGrow?: () =>
     )
   if (query.isError) return <ErrorNote error={query.error} onRetry={() => query.refetch()} />
   const warning = query.data.warning
+  const growable = !machine.free && warning?.mount === '/data'
   return (
     <div className="divide-y divide-line-subtle">
       {query.data.filesystems.map((fs) => (
         <FilesystemRow key={fs.mount} fs={fs} />
       ))}
       {warning && warning.level !== 'ok' && (
-        <div className="flex items-center justify-between gap-4 px-(--pad) py-2.5">
-          <p className="text-pretty">{warning.message}</p>
-          {onGrow && warning.mount === '/data' && (
-            <Button variant="outline" size="sm" className="flex-none" onClick={onGrow}>
-              Grow the disk
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-(--pad) py-2.5">
+          {/* The row above has the numbers. The API's own sentence names a CLI command; it stays
+              where the disk is not short of space but of inodes, which no row shows. */}
+          <p title={warning.message} className="text-pretty">
+            {growable && warning.usedPct >= 90 ? 'Delete files or grow the disk.' : warning.message}
+          </p>
+          {growable && (
+            <Button variant="outline" size="sm" className="flex-none" asChild>
+              <SettingsLink machine={machine} section="size" hash="disk-size">
+                Grow the disk
+              </SettingsLink>
             </Button>
           )}
         </div>

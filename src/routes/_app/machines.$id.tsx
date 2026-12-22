@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ChevronLeft, Ellipsis, LogOut, Play, Save } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Empty, ErrorNote, Loading, Spinner, StateDot, TITLE } from '#/components/kit'
 import {
   DeleteMachineAlert,
@@ -19,6 +19,8 @@ import { LOGS_TILES, LogsView } from '#/components/machine/logs'
 import { Overview, useOverviewTiles } from '#/components/machine/overview'
 import { columnsFor } from '#/components/machine/overview-layout'
 import { ReadsProvider } from '#/components/machine/parts'
+import { isMachineSection } from '#/components/machine/sections'
+import { MachineSettings } from '#/components/machine/settings'
 import { MachineSwitcher } from '#/components/machine/switcher'
 import { DesktopView } from '#/components/machine/desktop-view'
 import { TerminalDock } from '#/components/machine/terminal-dock-client'
@@ -48,15 +50,18 @@ import { selectWorkspace } from '#/lib/workspace'
 import type { ReactNode, RefObject } from 'react'
 import type { PaneColumns } from '#/components/machine/overview-layout'
 import type { Machine } from '#/instabox/client'
+import type { MachineSection } from '#/components/machine/sections'
 import type { MachineAction } from '#/instabox/queries'
 
-// The views of a machine. The Overview holds everything about it in tiles;
-// the Desktop, Files and Logs need the whole pane.
+// The views of a machine. The Overview holds what one watches, in tiles;
+// Settings what one changes, in sections; the Desktop, Files and Logs need
+// the whole pane.
 const VIEWS = [
   ['overview', 'Overview'],
   ['desktop', 'Desktop'],
   ['files', 'Files'],
   ['logs', 'Logs'],
+  ['settings', 'Settings'],
 ] as const
 
 export type MachineView = (typeof VIEWS)[number][0]
@@ -65,13 +70,17 @@ const isView = (v: unknown): v is MachineView => VIEWS.some(([t]) => t === v)
 
 export const Route = createFileRoute('/_app/machines/$id')({
   loader: loadMachinePage,
-  // The Overview is the default and is left out of the address. `terminal`
-  // is the tab of old links: the page opens with the terminal open. The old
-  // tabs (Details, Metrics, Ports, Settings) are tiles of the Overview now.
-  validateSearch: (search: Record<string, unknown>): { tab?: 'desktop' | 'files' | 'logs' | 'terminal' } =>
-    search.tab === 'terminal' || search.tab === 'desktop' || search.tab === 'files' || search.tab === 'logs'
-      ? { tab: search.tab }
-      : {},
+  // The Overview is the default and is left out of the address, except where
+  // the user opens machines on the view they had last. `terminal` is the tab
+  // of old links: the page opens with the terminal open. The old tabs
+  // Details, Metrics and Ports are tiles of the Overview. `section`: the open
+  // section of Settings; its first one is left out.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { tab?: MachineView | 'terminal'; section?: MachineSection } => ({
+    ...((isView(search.tab) || search.tab === 'terminal') && { tab: search.tab }),
+    ...(search.tab === 'settings' && isMachineSection(search.section) && { section: search.section }),
+  }),
   component: MachinePage,
 })
 
@@ -91,12 +100,20 @@ function MachinePage() {
   // The view: the address's; else, when the user chose so, the one they had last.
   const open = usePref('machine').open
   const last = useStoredValue('machineview')
-  const current: MachineView =
-    search.tab === 'desktop' || search.tab === 'files' || search.tab === 'logs'
-      ? search.tab
-      : !search.tab && open === 'last' && isView(last)
-        ? last
-        : 'overview'
+  const current: MachineView = isView(search.tab)
+    ? search.tab
+    : !search.tab && open === 'last' && isView(last)
+      ? last
+      : 'overview'
+  // The view that opened by itself goes into the address, so that Back comes back to it.
+  const navigate = Route.useNavigate()
+  const unnamed = !search.tab && open === 'last'
+  useEffect(() => {
+    if (unnamed) navigate({ search: { tab: current }, replace: true })
+  }, [unnamed, current, navigate])
+  useEffect(() => {
+    if (!unnamed) storeValue('machineview', current)
+  }, [unnamed, current])
   // Deleted while the page is open: the old data must not stay on screen.
   const gone = machine.error instanceof ApiError && machine.error.status === 404
 
@@ -114,13 +131,14 @@ function MachinePage() {
     // 3.5rem: the top bar of the shell below md. From md up it fills the app window.
     <div className="flex h-[calc(100dvh-3.5rem)] md:h-full">
       {/* Zen: the terminal or the desktop alone, without the list. */}
-      {list && !zen && <MachineSwitcher currentId={id} orgId={orgId} tab={current} />}
+      {list && !zen && <MachineSwitcher currentId={id} orgId={orgId} tab={current} section={search.section} />}
       {/* `group/pane`: a full-size terminal hides the views (see TerminalDock). */}
       <section className="group/pane flex min-w-0 flex-1 flex-col">
         {machine.data && !gone ? (
           <MachineWorkspace
             machine={machine.data}
             view={current}
+            section={search.section}
             openTerminal={search.tab === 'terminal'}
             list={list}
           />
@@ -217,11 +235,13 @@ const HEADER_MIDDLE = 600
 function MachineWorkspace({
   machine,
   view,
+  section,
   openTerminal,
   list,
 }: {
   machine: Machine
   view: MachineView
+  section?: MachineSection
   openTerminal: boolean
   list: boolean
 }) {
@@ -249,10 +269,10 @@ function MachineWorkspace({
     if (openTerminal) navigate({ search: {}, replace: true })
   }, [openTerminal, navigate])
 
-  const show = (next: MachineView) => {
-    storeValue('machineview', next)
-    navigate({ search: next === 'overview' ? {} : { tab: next }, replace: true })
-  }
+  // Each view is a step of the browser's Back.
+  const named = usePref('machine').open === 'last'
+  const show = (next: MachineView) =>
+    navigate({ search: next === 'overview' && !named ? {} : { tab: next } })
 
   // A machine that is not running: its plain reads wait for the user (see `useReads`).
   const [readsFor, setReadsFor] = useState<string | null>(null)
@@ -266,7 +286,12 @@ function MachineWorkspace({
 
   const content = useRef<HTMLDivElement>(null)
   const columns = usePaneColumns(useWidth(content))
-  const overview = useOverviewTiles(machine, columns)
+  // Another view or section starts at its top.
+  const scroller = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [view, section])
+  const overview = useOverviewTiles(machine, columns, reads.allowed)
   // The machine's Zen belongs to the page (the Overview's preset): the views below follow it.
   const files = useTiles('machinefiles', FILES_TILES, { shell: false })
   const logs = useTiles('machinelogs', LOGS_TILES, { shell: false })
@@ -327,7 +352,7 @@ function MachineWorkspace({
           )}
         >
           <div className={cn('flex h-10 flex-none border-b border-border px-4', zen && 'hidden')}>
-            <div className="flex min-w-0 flex-1 items-stretch gap-2">
+            <div className="@container/bar flex min-w-0 flex-1 items-stretch gap-2 @max-lg/bar:gap-0">
               {/* -mb-px and pb-1: the active tab's line covers the bar's border, inside the scroll box. */}
               <TabsList
                 variant="line"
@@ -340,18 +365,19 @@ function MachineWorkspace({
                   </TabsTrigger>
                 ))}
               </TabsList>
-              <div className="ml-auto flex flex-none items-center">
-                {view !== 'desktop' && (
+              {/* A narrow bar has room for the five tabs only if "Layout" is its icon alone. */}
+              <div className="ml-auto flex flex-none items-center @max-lg/bar:[&>[data-slot=tiles-menu]]:w-10 @max-lg/bar:[&>[data-slot=tiles-menu]]:justify-start @max-lg/bar:[&>[data-slot=tiles-menu]]:gap-8 @max-lg/bar:[&>[data-slot=tiles-menu]]:overflow-hidden @max-lg/bar:[&>[data-slot=tiles-menu]]:px-[11px]">
+                {(view === 'overview' || view === 'logs' || (view === 'files' && machine.state === 'running')) && (
                   <TilesMenu tiles={tiles} onZen={tiles === overview ? undefined : () => overview.setPreset('zen')} />
                 )}
               </div>
             </div>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+          <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
             <div
               ref={content}
               // The tiles fill the pane, whatever its width: they reflow to three columns.
-              className="@container/page flex min-h-0 w-full flex-1 flex-col [&_[data-slot=tiles]]:mt-0"
+              className="@container/page flex min-h-0 w-full flex-1 flex-col [&_[data-slot=sections]]:mt-0 [&_[data-slot=sections]>nav]:top-0 [&_[data-slot=tiles]]:mt-0"
             >
               {/* Only the shown view is mounted. */}
               <TabsContent value="overview" className="flex min-h-0 flex-1 flex-col">
@@ -361,7 +387,7 @@ function MachineWorkspace({
                   <Overview
                     machine={machine}
                     tiles={overview}
-                    onView={(next) => show(next)}
+                    onLogs={() => show('logs')}
                   />
                 )}
               </TabsContent>
@@ -373,6 +399,12 @@ function MachineWorkspace({
               </TabsContent>
               <TabsContent value="logs" className="flex min-h-0 flex-col">
                 {view === 'logs' && !zen && <LogsView machine={machine} tiles={logs} />}
+              </TabsContent>
+              <TabsContent value="settings" className="flex min-h-0 flex-col">
+                {view === 'settings' && !zen && (
+                  // Another machine's settings are another form.
+                  <MachineSettings key={machine.id} machine={machine} section={section} />
+                )}
               </TabsContent>
             </div>
           </div>

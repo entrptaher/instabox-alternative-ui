@@ -1,4 +1,4 @@
-// The Logs view: the machine's operations beside the end of its console,
+// The Logs view: what happened to the machine beside the end of its console,
 // both tiles. Read when the view opens, when the user presses Refresh or
 // acts on the machine: never on a timer, so an open tab costs nothing.
 import { useQuery } from '@tanstack/react-query'
@@ -14,7 +14,7 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
-import { LogsReadAt, LogsRefresh, opTrigger, opType } from '#/components/machine/health'
+import { Happened, LogsReadAt, LogsRefresh, whatHappened } from '#/components/machine/health'
 import { Tile, Tiles } from '#/components/tiles'
 import {
   Table,
@@ -25,14 +25,13 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { logsQuery } from '#/instabox/machine-queries'
-import { capitalize } from '#/lib/format'
 import { cn } from '#/lib/utils'
 import type { TileSpec, TilesHandle } from '#/components/tiles'
 import type { Machine, Operation } from '#/instabox/client'
 
-/** The operations over 5 columns, the console beside them over 7. */
+/** The activity over 5 columns, the console beside them over 7. */
 export const LOGS_TILES = [
-  { id: 'operations', title: 'Operations', size: 'fill', span: 5 },
+  { id: 'operations', title: 'Activity', size: 'fill', span: 5 },
   { id: 'console', title: 'Console', size: 'fill', column: 1, span: 7, main: true },
 ] as const satisfies ReadonlyArray<TileSpec>
 
@@ -51,7 +50,7 @@ export function LogsView({ machine, tiles }: { machine: Machine; tiles: TilesHan
         ) : logs.isError ? (
           <ErrorNote error={logs.error} onRetry={() => logs.refetch()} />
         ) : logs.data.operations.length === 0 ? (
-          <Empty title="No operations yet" />
+          <Empty title="Nothing happened yet" />
         ) : (
           <Operations operations={logs.data.operations} />
         )}
@@ -103,48 +102,26 @@ function Console({ text }: { text: string }) {
 }
 
 const OP_SORT = {
-  type: (op: Operation) => opType(op.type),
-  state: (op: Operation) => op.state,
-  trigger: (op: Operation) => opTrigger(op.trigger) || undefined,
-  started: (op: Operation) => timeValue(op.createdAt),
+  what: (op: Operation) => whatHappened(op),
+  when: (op: Operation) => timeValue(op.createdAt),
 }
 
 function Operations({ operations }: { operations: Array<Operation> }) {
-  const { sorted, ...sortProps } = useSort(operations, OP_SORT, { key: 'started', dir: 'desc' })
+  const { sorted, ...sortProps } = useSort(operations, OP_SORT, { key: 'when', dir: 'desc' })
   const failed = operations.filter((op) => op.state === 'failed').length
   return (
     <Table className={TABLE.fixed}>
       <TableHeader>
         <TableRow className={TABLE.headRow}>
-          <SortHead label="Operation" column="type" style={share(40)} {...sortProps} />
-          <SortHead label="State" column="state" style={share(34)} {...sortProps} />
-          <SortHead
-            label="Why"
-            column="trigger"
-            className="hidden @md/tile:table-cell"
-            style={share(40)}
-            {...sortProps}
-          />
-          <SortHead label="Started" column="started" style={share(30)} {...sortProps} />
+          <SortHead label="What happened" column="what" style={share(100)} {...sortProps} />
+          <SortHead label="When" column="when" style={share(44)} {...sortProps} />
         </TableRow>
       </TableHeader>
       <TableBody>
         {(sorted ?? []).map((op) => (
           <TableRow key={op.id} className={TABLE.row}>
-            <TableCell className={cn(TABLE.cell, TABLE.clip)}>{opType(op.type)}</TableCell>
-            <TableCell
-              className={cn(
-                TABLE.cell,
-                TABLE.clip,
-                op.state === 'failed' ? 'text-destructive-text' : 'text-muted-foreground',
-              )}
-            >
-              <span title={op.error?.message}>
-                {capitalize(op.state)}
-              </span>
-            </TableCell>
-            <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @md/tile:table-cell')}>
-              <span title={op.error?.message}>{opTrigger(op.trigger) || op.error?.code}</span>
+            <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+              <Happened op={op} />
             </TableCell>
             <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
               <Time iso={op.createdAt} />
@@ -155,10 +132,9 @@ function Operations({ operations }: { operations: Array<Operation> }) {
       <TableFooter>
         <TableRow className={TABLE.headRow}>
           <TableCell className={TABLE.foot}>
-            {operations.length} {operations.length === 1 ? 'operation' : 'operations'}
+            {operations.length} {operations.length === 1 ? 'event' : 'events'}
+            {failed > 0 && `, ${failed} failed`}
           </TableCell>
-          <TableCell className={TABLE.foot}>{failed > 0 && `${failed} failed`}</TableCell>
-          <TableCell className={cn(TABLE.foot, 'hidden @md/tile:table-cell')} />
           <TableCell className={TABLE.foot} />
         </TableRow>
       </TableFooter>

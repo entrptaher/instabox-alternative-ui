@@ -56,7 +56,7 @@ export function ZenEmpty({ machine }: { machine: Machine }) {
   const blocked = wake ? blockedStart(machine) : null
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center">
-      <Empty title="The terminal shows while the machine runs">
+      <Empty title="The terminal opens when the machine runs">
         {blocked ? (
           <span>{blocked}</span>
         ) : wake ? (

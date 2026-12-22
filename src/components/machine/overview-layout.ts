@@ -14,13 +14,17 @@
 // growing is switched off for the moment of the measure) and packed again
 // when that balances the columns better.
 //
+// A tile that would be empty only because the machine sleeps is not one of
+// the tiles then (`Flags`): the others take its room, and it comes back to
+// its place, with its fold, when the machine runs (`keepAsleep`).
+//
 // This packing is the Overview's Bento; its Columns are the tiles by topic
 // (`topicLayout`). An arrangement the user made by hand (a move, a new
 // width) is its Custom, kept for each count of columns; folding, hiding and
 // showing a tile is not one: it is kept apart (`overviewflags`, the same in
 // every preset) and the packing goes on.
 import { findingsOf } from '#/lib/health'
-import { COLS, locate } from '#/lib/layouts'
+import { COLS, decodeLayout, encodeLayout, locate } from '#/lib/layouts'
 import type { TileSpec } from '#/components/tiles'
 import type { Machine } from '#/instabox/client'
 import type { Layout } from '#/lib/layouts'
@@ -39,17 +43,11 @@ export const TITLES = {
   problems: 'Problems',
   metrics: 'Metrics',
   details: 'Details',
-  labels: 'Labels',
   activity: 'Activity',
   processes: 'Processes',
-  disk: 'Disk',
+  disk: 'Disk use',
   ports: 'Ports',
   snapshots: 'Snapshots',
-  integrations: 'Integrations',
-  autopause: 'Auto-pause and max runtime',
-  network: 'Outbound network',
-  resources: 'Size and disk',
-  delete: 'Delete',
 } as const
 
 export type TileId = keyof typeof TITLES
@@ -63,7 +61,7 @@ export type TileId = keyof typeof TITLES
 export const ratioKey = (columns: PaneColumns, running: boolean, id: string) =>
   `k${columns}${running ? 'r' : 'o'}${id}`
 
-/** The order of importance: the packing places them in it, Delete last. */
+/** The order of importance: the packing places them in it. */
 export const ORDER: Array<TileId> = [
   'problems',
   'details',
@@ -72,21 +70,22 @@ export const ORDER: Array<TileId> = [
   'ports',
   'disk',
   'snapshots',
-  'labels',
-  'integrations',
-  'autopause',
-  'network',
-  'resources',
-  'delete',
 ]
 
 /** The tiles that show more rows when they have room. */
 const GROW = new Set<TileId>(['activity', 'processes', 'ports'])
 
+/** Whether the tiles that come and go have something to show now. */
 export interface Flags {
   problems: boolean
-  network: boolean
+  metrics: boolean
+  processes: boolean
+  ports: boolean
+  disk: boolean
 }
+
+/** The tiles that need the machine to run, or a click on "Load". */
+export const SLEEPERS = ['metrics', 'processes', 'ports', 'disk'] as const satisfies ReadonlyArray<TileId>
 
 /** The page key of the arrangement the user made at this many columns. */
 export const pageOf = (columns: PaneColumns) => `overview${columns}`
@@ -97,12 +96,14 @@ export const FLAGS_PAGE = 'overviewflags'
  * The tiles, with a designed place each for an arrangement made by hand (a
  * tile shown again goes there). The packing does not use these places.
  */
-export function specsFor(columns: PaneColumns, { problems, network }: Flags): Array<TileSpec> {
-  const ids = ORDER.filter((id) => (id !== 'problems' || problems) && (id !== 'network' || network))
+export function specsFor(columns: PaneColumns, flags: Flags): Array<TileSpec> {
+  const shown = (id: TileId) => !(id in flags) || flags[id as keyof Flags]
   const span = COLS / columns
   return [
-    { id: 'metrics', title: TITLES.metrics, size: 'fit', band: 0, span: COLS, grow: false },
-    ...ids.map((id, i) => ({
+    ...(flags.metrics
+      ? [{ id: 'metrics', title: TITLES.metrics, size: 'fit' as const, band: 0, span: COLS, grow: false }]
+      : []),
+    ...ORDER.filter(shown).map((id, i) => ({
       id,
       title: TITLES[id],
       size: 'fit' as const,
@@ -114,42 +115,65 @@ export function specsFor(columns: PaneColumns, { problems, network }: Flags): Ar
   ]
 }
 
+/**
+ * A stored arrangement after a change made while some tiles were put away:
+ * those (`ids`) keep the place, the fold or the hiding they had in `before`.
+ * One whose neighbours are gone is left out: it takes its default place.
+ */
+export function keepAsleep(now: string, before: string, ids: ReadonlyArray<string>): string {
+  const next = decodeLayout(now)
+  const old = decodeLayout(before)
+  if (!next || !old) return now
+  for (const id of ids) {
+    if (locate(next, id) || next.hidden.includes(id)) continue
+    if (old.hidden.includes(id)) {
+      next.hidden.push(id)
+      continue
+    }
+    const at = locate(old, id)
+    if (!at) continue
+    const stack = old.bands[at.band].columns[at.column].tiles
+    const tile = { id, folded: stack[at.index].folded }
+    const above = stack.slice(0, at.index).reverse().find((t) => locate(next, t.id))
+    const below = stack.slice(at.index + 1).find((t) => locate(next, t.id))
+    if (above || below) {
+      const to = locate(next, (above ?? below)!.id)!
+      next.bands[to.band].columns[to.column].tiles.splice(to.index + (above ? 1 : 0), 0, tile)
+    } else if (old.bands[at.band].columns.length === 1)
+      // A band of its own (the metrics on top).
+      next.bands.splice(Math.min(at.band, next.bands.length), 0, {
+        columns: [{ span: COLS, tiles: [tile] }],
+        height: null,
+      })
+  }
+  return encodeLayout(next)
+}
+
 export type Heights = Partial<Record<string, number>>
 
 /**
  * An estimate of each tile's height for the first paint, from the machine
- * alone: its state, its problems, its labels, its details (ports and
- * snapshots count two rows). `row`: the row height of the density; `head`:
- * the height of a table's head row.
+ * alone: its state, its problems, its details (ports and snapshots count two
+ * rows). `row`: the row height of the density; `head`: the height of a
+ * table's head row.
  */
 export function estimate(
   m: Machine,
   { row, head }: { row: number; head: number },
 ): Heights {
-  const running = m.state === 'running'
-  const labels = Object.keys(m.metadata).length
+  const labels = Math.min(Object.keys(m.metadata).length, 4)
   const findings = findingsOf(m).length
-  const setting = row + 40
   const table = (n: number) => row + head + n * row
-  const details =
-    10 + (running && m.runStartedAt ? 1 : 0) + (m.cooldownUntil ? 1 : 0) + (m.deleteAt ? 1 : 0) + (m.archiveAt ? 1 : 0)
-  // A short row whose action wraps under its sentence in a third of the pane.
-  const short = row + row + 34
+  const details = 8 + (m.state === 'running' && m.runStartedAt ? 1 : 0) + (m.archiveAt ? 1 : 0)
   return {
     problems: row + findings * (row + 88),
-    details: row + details * row,
+    details: row + details * row + Math.max(0, labels - 1) * 20,
     activity: table(6) + head,
-    // Read only on a click: a short row until then.
+    // Loaded only on a click: a short row until then.
     processes: row + 100,
     ports: table(2),
-    disk: running ? row + 138 : short,
+    disk: row + 138,
     snapshots: table(2),
-    labels: row + Math.max(1, labels) * row,
-    integrations: row + 4 * row,
-    autopause: row + 2 * (setting + 35),
-    network: row + setting + 42 + (m.networkPolicy?.outbound === 'restricted' ? 353 : 0),
-    resources: row + 2 * (setting + 35),
-    delete: row + setting + 26,
   }
 }
 
@@ -223,12 +247,13 @@ export function packedIds(specs: ReadonlyArray<TileSpec>, hidden: ReadonlyArray<
   return ORDER.filter((id) => known.has(id) && !hidden.includes(id))
 }
 
-/** The arrangement: the metrics on top, then the columns of the assignment. */
+/** The arrangement: the metrics on top (`metrics`: they are on the page), then the columns of the assignment. */
 export function layoutOf(
   assigned: Record<string, number>,
   ids: Array<string>,
   columns: PaneColumns,
   flags: Layout,
+  metrics: boolean,
 ): Layout {
   const folded = (id: string) => {
     const at = locate(flags, id)
@@ -238,7 +263,7 @@ export function layoutOf(
   for (const id of ids) cols[assigned[id] ?? 0].push({ id, folded: folded(id) })
   const used = cols.filter((c) => c.length > 0)
   const bands: Layout['bands'] = []
-  if (!flags.hidden.includes('metrics'))
+  if (metrics && !flags.hidden.includes('metrics'))
     bands.push({ columns: [{ span: COLS, tiles: [{ id: 'metrics', folded: folded('metrics') }] }], height: null })
   if (used.length)
     bands.push({
@@ -250,18 +275,18 @@ export function layoutOf(
 
 /**
  * Columns for the Overview: the tiles by topic. The machine itself (its
- * problems, details, labels and attachments), what happens in it (activity,
- * processes, disk, snapshots), and how it is set up (ports and the settings).
+ * problems and details), what happens in it (activity, processes), and what
+ * it holds (ports, disk, snapshots).
  */
 const TOPICS: Record<PaneColumns, Array<Array<TileId>>> = {
   3: [
-    ['problems', 'details', 'labels', 'integrations'],
-    ['activity', 'processes', 'disk', 'snapshots'],
-    ['ports', 'autopause', 'network', 'resources', 'delete'],
+    ['problems', 'details'],
+    ['activity', 'processes'],
+    ['ports', 'disk', 'snapshots'],
   ],
   2: [
-    ['problems', 'details', 'labels', 'integrations', 'disk', 'resources', 'snapshots'],
-    ['activity', 'processes', 'ports', 'autopause', 'network', 'delete'],
+    ['problems', 'details', 'snapshots'],
+    ['activity', 'processes', 'ports', 'disk'],
   ],
   1: [ORDER],
 }
@@ -274,7 +299,9 @@ export function topicLayout(columns: PaneColumns, specs: ReadonlyArray<TileSpec>
     .filter((tiles) => tiles.length > 0)
   return {
     bands: [
-      { columns: [{ span: COLS, tiles: [{ id: 'metrics', folded: false }] }], height: null },
+      ...(known.has('metrics')
+        ? [{ columns: [{ span: COLS, tiles: [{ id: 'metrics', folded: false }] }], height: null }]
+        : []),
       { columns: cols.map((tiles) => ({ span: COLS / cols.length, tiles })), height: null },
     ],
     hidden: [],

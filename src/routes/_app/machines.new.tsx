@@ -1207,7 +1207,7 @@ function OptionsStep({
       <SettingRow
         label="Max runtime"
         htmlFor={free ? undefined : `${id}-run`}
-        hint="Ends a run after this long, also while it works."
+        hint={`${system === 'macos' ? 'Ends a run' : 'Pauses'} after this long, also while it works.`}
       >
         {free ? (
           <Fixed>2 to 8 hours</Fixed>

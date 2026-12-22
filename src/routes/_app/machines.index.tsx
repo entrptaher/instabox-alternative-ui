@@ -90,6 +90,7 @@ import { setPrefs, usePref } from '#/lib/prefs'
 import { SYSTEM_LABEL, systemOfMachine, templatesById } from '#/lib/systems'
 import { cn } from '#/lib/utils'
 import type { ReactNode } from 'react'
+import type { Finding } from '#/lib/health'
 import type { System } from '#/lib/systems'
 import type { Machine } from '#/instabox/client'
 import type { MachineAction } from '#/instabox/queries'
@@ -186,12 +187,12 @@ const FILTERS: Array<{ value: StateFilter | 'all'; label: string }> = [
 const REFRESH_TOAST = 'machines-refresh'
 
 // The machines over 9 columns; beside them what a user acts on: the
-// machines with a problem, and where the month's cost goes.
-const TILES = [
+// machines with a problem, and where the month's cost goes ("Cost by team").
+const tilesFor = (cost: string): Array<TileSpec> => [
   { id: 'machines', title: 'Machines', size: 'fill', span: 9 },
   { id: 'problems', title: 'Problems', size: 'fill', column: 1, span: 3 },
-  { id: 'cost', title: 'Cost by group', size: 'fill', column: 1, span: 3 },
-] as const satisfies ReadonlyArray<TileSpec>
+  { id: 'cost', title: cost, size: 'fill', column: 1, span: 3 },
+]
 
 /** The columns the user can hide; the name and the actions always show. */
 const COLUMNS = [
@@ -211,7 +212,6 @@ const EMPTY_SET: ReadonlySet<string> = new Set()
 
 function MachinesPage() {
   const { org } = useDashboard()
-  const tiles = useTiles('machines', TILES)
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = useCallback(
@@ -295,6 +295,9 @@ function MachinesPage() {
     [fleet, tableQuery],
   )
   const options = useMemo(() => groupOptions(fleet), [fleet])
+  const costTitle = costTitleOf(options, group)
+  const specs = useMemo(() => tilesFor(costTitle), [costTitle])
+  const tiles = useTiles('machines', specs)
   const grouped = group !== 'none'
 
   // The list beside an open machine shows this same view.
@@ -463,7 +466,7 @@ function MachinesPage() {
           </TableCell>
         )}
         {show('cost') && (
-          <TableCell className={cn(cell, TABLE.num)}>
+          <TableCell className={cn(cell, TABLE.num, COST)}>
             {usd(sum(list, (f) => f.cost ?? 0))}
           </TableCell>
         )}
@@ -474,7 +477,7 @@ function MachinesPage() {
       <>
         {show('state') && <TableCell className={cn(cell, 'hidden @lg/tile:table-cell')} />}
         {show('problem') && <TableCell className={cn(cell, 'hidden @2xl/tile:table-cell')} />}
-        {show('system') && <TableCell className={cn(cell, 'hidden @4xl/tile:table-cell')} />}
+        {show('system') && <TableCell className={cn(cell, 'hidden @5xl/tile:table-cell')} />}
         {show('template') && <TableCell className={cn(cell, 'hidden @6xl/tile:table-cell')} />}
       </>
     )
@@ -494,7 +497,7 @@ function MachinesPage() {
                 />
               </div>
             </TableHead>
-            <SortHead label="Name" column="name" style={share(90)} {...sortProps} />
+            <SortHead label="Name" column="name" style={share(85)} {...sortProps} />
             {show('state') && (
               <SortHead
                 label="State"
@@ -509,13 +512,13 @@ function MachinesPage() {
                 label="Problem"
                 column="problem"
                 className="hidden @2xl/tile:table-cell"
-                style={share(70)}
+                style={share(85)}
                 {...sortProps}
               />
             )}
             {show('system') && (
               <TableHead
-                className={cn(TABLE.head, 'hidden @4xl/tile:table-cell')}
+                className={cn(TABLE.head, 'hidden @5xl/tile:table-cell')}
                 style={share(30)}
               >
                 System
@@ -561,7 +564,8 @@ function MachinesPage() {
                 column="cost"
                 numeric
                 title="This month, at list prices"
-                style={share(34)}
+                className={COST}
+                style={share(35)}
                 {...sortProps}
               />
             )}
@@ -657,9 +661,8 @@ function MachinesPage() {
           <TableRow className={TABLE.headRow}>
             <TableCell className={TABLE.foot} />
             <TableCell className={cn(TABLE.foot, TABLE.clip)}>
-              {shown.length === own.length
-                ? `${own.length} machines`
-                : `${shown.length} of ${own.length} machines`}
+              {/* The State filter has the count of each choice. */}
+              {shown.length === own.length ? 'Total' : `Total of ${shown.length}`}
             </TableCell>
             {lead(TABLE.foot)}
             {sums(shown, TABLE.foot)}
@@ -706,7 +709,7 @@ function MachinesPage() {
               className="text-destructive-text hover:text-destructive-text"
               onClick={() => setToDelete(selected)}
             >
-              Delete
+              Delete…
             </Button>
             <ToolbarEnd>
               <Button variant="ghost" onClick={() => setSelectedIds(EMPTY_SET)}>
@@ -730,7 +733,7 @@ function MachinesPage() {
               type="single"
               variant="outline"
               aria-label="State"
-              className="w-full sm:w-auto [&>*]:flex-auto max-sm:[&>*]:px-2 sm:[&>*]:flex-none"
+              className="w-full @xl/page:w-auto [&>*]:flex-auto [&>*]:px-2 @xl/page:[&>*]:flex-none @xl/page:[&>*]:px-3"
               value={search.state ?? 'all'}
               onValueChange={(v) => {
                 // A click on the active item would clear it; keep one chosen.
@@ -741,8 +744,8 @@ function MachinesPage() {
               {FILTERS.map((f) => (
                 <ToggleGroupItem key={f.value} value={f.value}>
                   {f.label}
-                  {/* On a phone the five states fill the width without their counts. */}
-                  <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums sm:inline">
+                  {/* In a narrow page the five states fill the width without their counts. */}
+                  <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums @xl/page:inline">
                     {counts[f.value]}
                   </span>
                 </ToggleGroupItem>
@@ -756,8 +759,8 @@ function MachinesPage() {
             <ToolbarEnd>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  {/* A phone shows the name and the cost: no columns to choose. */}
-                  <Button variant="outline" className="max-md:hidden">
+                  {/* A narrow page shows the name and the cost: no columns to choose. */}
+                  <Button variant="outline" className="hidden @xl/page:inline-flex">
                     <Columns3 aria-hidden />
                     Columns
                     {hidden.length > 0 && (
@@ -788,7 +791,7 @@ function MachinesPage() {
                           setPrefs((p) => ({ ...p, machines: { ...p.machines, hidden: [] } }))
                         }
                       >
-                        Show every column
+                        Show all columns
                       </DropdownMenuItem>
                     </>
                   )}
@@ -802,13 +805,10 @@ function MachinesPage() {
 
       <Tiles tiles={tiles}>
         <Tile id="machines">{content}</Tile>
-        <Tile
-          id="problems"
-          action={fleet.filter((f) => f.health.severity > 0).length || undefined}
-        >
+        <Tile id="problems">
           <ProblemsTile fleet={fleet} loading={machines.isPending} />
         </Tile>
-        <Tile id="cost" action={costGroupLabel(options, group)}>
+        <Tile id="cost">
           <CostTile
             fleet={fleet}
             groupBy={costGroupOf(options, group)}
@@ -829,6 +829,38 @@ function MachinesPage() {
     </Page>
   )
 }
+
+/**
+ * The first problem and the count of the others. The column is narrow, so the
+ * time in "Out of memory 41×, 6h ago" shows only in a wide table; the Problems
+ * tile and the title always have it.
+ */
+function ProblemCell({ findings }: { findings: Array<Finding> }) {
+  if (findings.length === 0) return null
+  const [first] = findings
+  const comma = first.label.indexOf(', ')
+  const what = comma < 0 ? first.label : first.label.slice(0, comma)
+  return (
+    <span title={findings.map((f) => f.label).join(', ')} className="flex min-w-0 gap-1">
+      <span
+        className={cn('truncate', first.severity >= 2 ? 'text-foreground' : 'text-muted-foreground')}
+      >
+        {what}
+        {comma >= 0 && (
+          <span className="hidden @7xl/tile:inline">{first.label.slice(comma)}</span>
+        )}
+      </span>
+      {findings.length > 1 && (
+        <span className="flex-none text-subtle-foreground tabular-nums">
+          +{findings.length - 1}
+        </span>
+      )}
+    </span>
+  )
+}
+
+// The smallest phones have room for the name alone; the cost is also in the machine's Details.
+const COST = 'hidden @min-[21rem]/tile:table-cell'
 
 // A click on these does its own job, not open the machine.
 const CONTROLS = 'a, button, input, label, [role="checkbox"], [data-no-open]'
@@ -915,11 +947,11 @@ const MachineRow = memo(function MachineRow({
       )}
       {show('problem') && (
         <TableCell className={cn(TABLE.cell, 'hidden @2xl/tile:table-cell')}>
-          <ProblemText findings={health.findings} />
+          <ProblemCell findings={health.findings} />
         </TableCell>
       )}
       {show('system') && (
-        <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @4xl/tile:table-cell')}>
+        <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @5xl/tile:table-cell')}>
           {SYSTEM_LABEL[system]}
           {system === 'gpu' && machine.spec.gpuType && (
             <span className="text-subtle-foreground">
@@ -956,7 +988,7 @@ const MachineRow = memo(function MachineRow({
         </TableCell>
       )}
       {show('cost') && (
-        <TableCell className={cn(TABLE.cell, TABLE.num)}>
+        <TableCell className={cn(TABLE.cell, TABLE.num, COST)}>
           {machine.free ? (
             <span className="text-muted-foreground">Free</span>
           ) : (
@@ -1029,7 +1061,7 @@ function ProblemsTile({ fleet, loading }: { fleet: Array<FleetMachine>; loading:
     [fleet],
   )
   if (loading) return <Loading />
-  if (list.length === 0) return <Empty title="No problems">Every machine is well.</Empty>
+  if (list.length === 0) return <Empty title="No problems" />
   return (
     <ul className="min-h-0 flex-1 divide-y divide-line-subtle overflow-y-auto">
       {list.map(({ machine, health }) => (
@@ -1059,9 +1091,11 @@ function costGroupOf(options: Array<{ value: string }>, group: string) {
   return options.find((o) => o.value.startsWith('label:'))?.value ?? 'template'
 }
 
-function costGroupLabel(options: Array<{ value: string; short: string }>, group: string) {
+/** "Cost by team": the title of the cost tile. */
+function costTitleOf(options: Array<{ value: string }>, group: string) {
   const by = costGroupOf(options, group)
-  return `By ${options.find((o) => o.value === by)?.short.toLowerCase() ?? by}`
+  // A label's name stays as the user wrote it.
+  return `Cost by ${by.startsWith('label:') ? by.slice('label:'.length) : by}`
 }
 
 /** This month's cost of the workspace's machines by group, the largest first, with a way to Usage. */
@@ -1117,7 +1151,7 @@ function CostTile({
         to="/usage"
         className="flex h-(--head-h) flex-none items-center justify-between gap-3 border-t border-border px-(--pad) text-xs whitespace-nowrap text-muted-foreground hover:text-foreground"
       >
-        <span className="truncate tabular-nums">{usd(total)} this month</span>
+        <span className="truncate">This month</span>
         <span>Open Usage</span>
       </Link>
     </div>
