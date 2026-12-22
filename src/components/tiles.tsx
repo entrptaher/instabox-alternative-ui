@@ -1590,7 +1590,7 @@ function TabButton({
         // The line under the tab that shows sits on the head's border.
         'relative -mb-px flex flex-none items-center rounded-sm border-b-2 px-2 font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2',
         selected
-          ? 'border-brand text-foreground'
+          ? 'border-foreground text-foreground'
           : 'border-transparent text-muted-foreground hover:text-foreground',
         !disabled && '@3xl/page:cursor-grab',
         lifted && 'opacity-40',

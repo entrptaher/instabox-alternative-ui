@@ -39,7 +39,8 @@
 // Each row of a settings card is a `SettingRow`, also a row that only shows a
 // value; its field or menu is as wide as `CONTROL`, its toggle has `SEGMENTS`.
 //
-// The base type is 13px on a 20px line; labels are 12px (`text-xs`).
+// The base type is 14px on a 22px line (compact: 13px on 20px); labels are 12px
+// (`text-xs`).
 import {
   ArrowDown,
   ArrowUp,

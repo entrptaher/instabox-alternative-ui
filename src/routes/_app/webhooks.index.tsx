@@ -91,8 +91,8 @@ function WebhooksPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = (patch: Partial<Search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
-  const [query, setQuery] = useFilterText(search.q, (q) => setSearch({ q }))
+    navigate({ search: (prev) => ({ ...prev, ...patch }), state: true, replace: true, resetScroll: false })
+  const [query, setQuery] = useFilterText('/webhooks')
   const [editing, setEditing] = useState<Webhook | 'new' | null>(null)
   const [rotating, setRotating] = useState<Webhook | null>(null)
   const [deleting, setDeleting] = useState<Webhook | null>(null)

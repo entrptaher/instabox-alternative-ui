@@ -3,7 +3,7 @@
 // theme, density, sidebar and workspace, with no flash and no shift.
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { followMask } from './mask-stored'
+import { followFilter, followMask, openAgain } from './mask-stored'
 
 export type Prefs = {
   /** `system` follows the operating system; the CSS resolves it. */
@@ -237,8 +237,12 @@ if (channel)
     if (before.mask === next.mask && before.maskSeed === next.maskSeed) return apply(next)
     shownNames()
     current = next
-    void followMask(maskText(next)).then(() => switchedAddress(before, next)).then(
-      ({ href }) => location.replace(href),
+    void Promise.all([
+      switchedAddress(before, next),
+      followFilter(maskText(next)),
+      followMask(maskText(next)),
+    ]).then(
+      ([{ href }, filter]) => openAgain(href, filter),
       () => location.reload(),
     )
   }
@@ -317,13 +321,14 @@ export async function switchMask(to: 'on' | 'off' | 'shuffle'): Promise<void> {
   if (next.mask === before.mask && next.maskSeed === before.maskSeed) return
   shownNames()
   const { href, workspace } = await switchedAddress(before, next)
+  const filter = await followFilter(maskText(next))
   await followMask(maskText(next))
   const stored = toPrefs({ ...next, workspace: workspace || null })
   // Stored, and sent to the other tabs, but not shown: the page that loads shows it.
   document.cookie = prefsCookie(stored)
   current = stored
   channel?.postMessage(stored)
-  location.replace(href)
+  openAgain(href, filter)
 }
 
 // The request's cookie on the server (its module stays out of the browser's

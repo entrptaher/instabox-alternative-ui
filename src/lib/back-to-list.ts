@@ -1,11 +1,12 @@
 // The way back from a page to the list that it was opened from: "All jobs",
 // "All tickets", "All webhooks" and the arrow of a machine. It is a step back
-// in the browser's history, to the list as the user left it: its address has
-// the filter, the group, the sort and the page, and the router brings the
-// scroll position back. The browser's Back does the same. A page that was
+// in the browser's history, to the list as the user left it: the history entry
+// has the filter, the state, the group, the sort and the page, and the router
+// brings the scroll position back. The browser's Back does the same. A page that was
 // opened from elsewhere goes to the plain list.
 import { useLocation, useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { filterOf, filterState } from './list-search'
 import { shownNames } from './prefs'
 import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
 import type { MouseEvent } from 'react'
@@ -57,7 +58,7 @@ function note(from: ParsedLocation | undefined, to: ParsedLocation) {
   const list = listOf(to)
   if (!list) return
   if (pathOf(to) === list) {
-    views.set(placeOf(to), to.search)
+    views.set(placeOf(to), { ...to.search, q: filterOf(to.state) })
     return
   }
   if (!from || origins.has(keyOf(to)) || listOf(from) !== list) return
@@ -115,7 +116,7 @@ export function useBackToList(list: List, view?: MachinesView) {
   const here = useLocation()
   const origin = origins.get(keyOf(here))
   const left = origin === undefined ? undefined : views.get(origin)
-  const search = view ?? left ?? {}
+  const { q, ...search } = (view ?? left ?? {}) as MachinesView
 
   const back = () => {
     const now = router.state.location
@@ -131,6 +132,7 @@ export function useBackToList(list: List, view?: MachinesView) {
     link: {
       to: list,
       search: search as never,
+      state: filterState(q),
       onClick: (e: MouseEvent) => {
         // A click with a key opens a new tab: that is the browser's.
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -138,7 +140,7 @@ export function useBackToList(list: List, view?: MachinesView) {
       },
     },
     go: () => {
-      if (!back()) void router.navigate({ to: list, search: search as never })
+      if (!back()) void router.navigate({ to: list, search: search as never, state: filterState(q) })
     },
   }
 }

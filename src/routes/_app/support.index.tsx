@@ -99,8 +99,8 @@ function SupportPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = (patch: Partial<Search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
-  const [query, setQuery] = useFilterText(search.q, (q) => setSearch({ q }))
+    navigate({ search: (prev) => ({ ...prev, ...patch }), state: true, replace: true, resetScroll: false })
+  const [query, setQuery] = useFilterText('/support')
   const filter = search.state ?? 'all'
   const setFilter = (v: Filter) => setSearch({ state: v === 'all' ? undefined : v })
   const [creating, setCreating] = useState(false)

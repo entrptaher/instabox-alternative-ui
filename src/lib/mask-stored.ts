@@ -1,16 +1,23 @@
 // What this browser keeps between two pages and that holds names or IDs of the
-// account: the machines opened last (`recent.ts`) and the view of the machines
-// table with its search (`machines-view.ts`). Each stored value says whose
+// account: the machines opened last (`recent.ts`), the view of the machines
+// table with its search (`machines-view.ts`), and the filter text of a list in
+// its history entry (`list-search.ts`). Each stored value says whose
 // names it holds (`names`): the real ones ("off") or an invented set
-// ("on.<seed>"). A switch of the mask converts both before the page loads
-// again: no real name stays in the browser while names are hidden, and no
-// invented one after. A reader takes only a value of the names that its page shows.
+// ("on.<seed>"). A switch of the mask converts them before the page loads
+// again, except in older history entries, which only their own page can write.
+// A reader takes only a value of the names that its page shows.
 
 export interface RecentMachine {
   id: string
   name: string
   /** The workspace (org) of the machine: the sidebar shows those of the current one. */
   orgId: string
+}
+
+/** The filter text of a list, in the state of its history entry. */
+export interface KeptFilter {
+  q: string
+  names: string
 }
 
 const RECENT = 'instabox-ui:recent'
@@ -131,6 +138,27 @@ async function followView(to: string) {
     // Not converted: the view keeps its order, and not its search.
   }
   writeView(to, kept)
+}
+
+/** The filter text of the open page under the names `to`; none when it has none, or cannot be converted. */
+export async function followFilter(to: string): Promise<KeptFilter | undefined> {
+  const { filter } = (history.state ?? {}) as { filter?: KeptFilter }
+  if (!filter) return undefined
+  try {
+    const q = (await convert(new URLSearchParams({ q: filter.q }), filter.names, to)).get('q')
+    return q ? { q, names: to } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Loads the page again at `href`, in the same history entry, with this filter text in its list. */
+export function openAgain(href: string, filter: KeptFilter | undefined) {
+  if (!filter) return location.replace(href)
+  // The router watches `history.replaceState` of the page and would open the
+  // address in the old page first: this is the browser's own function.
+  History.prototype.replaceState.call(history, { ...history.state, filter }, '', href)
+  location.reload()
 }
 
 /** Converts what the browser keeps to the names `to`; nothing to do when it holds these already. */

@@ -303,10 +303,10 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = (patch: Partial<Search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+    navigate({ search: (prev) => ({ ...prev, ...patch }), state: true, replace: true })
   // The filter, the group and the sort change the list where the user is.
   const setView = (patch: Partial<Search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
+    navigate({ search: (prev) => ({ ...prev, ...patch }), state: true, replace: true, resetScroll: false })
   // Another page of jobs starts at its first job.
   const setPage = (patch: Pick<Search, 'page' | 'size'>) => {
     void setView(patch)
@@ -319,7 +319,7 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
   const stats = useQuery(ciStatsQuery(org.id, w))
   const tiles = useTiles('ci', TILES, { columns: BASE })
 
-  const [query, setQuery] = useFilterText(search.q, (q) => setView({ q }))
+  const [query, setQuery] = useFilterText('/ci')
   const group = search.group ?? 'none'
   const counts = jobs.data?.counts
 

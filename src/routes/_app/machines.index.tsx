@@ -104,7 +104,6 @@ import type {
 } from '#/lib/fleet'
 
 export interface MachinesSearch {
-  q?: string
   state?: StateFilter
   sort?: SortKey
   dir?: SortDir
@@ -213,6 +212,7 @@ function MachinesPage() {
     (patch: Partial<MachinesSearch>) =>
       navigate({
         search: (prev) => ({ ...prev, ...patch }),
+        state: true,
         replace: true,
         resetScroll: false,
       }),
@@ -256,7 +256,7 @@ function MachinesPage() {
     else if (machines.status === 'success') toast.dismiss(REFRESH_TOAST)
   }, [machines.status, machines.data, machines.error, machines.errorUpdatedAt])
 
-  const [query, changeQuery] = useFilterText(search.q, (q) => setSearch({ q }))
+  const [query, changeQuery] = useFilterText('/machines')
   // The table follows the typing a moment later, so the field never waits for it.
   const tableQuery = useDeferredValue(query)
 
@@ -289,13 +289,13 @@ function MachinesPage() {
   // The list beside an open machine shows this same view.
   useEffect(() => {
     saveMachinesView({
-      q: search.q,
+      q: query,
       state: search.state,
       sort: search.sort,
       dir: search.dir,
       group: search.group,
     })
-  }, [search.q, search.state, search.sort, search.dir, search.group])
+  }, [query, search.state, search.sort, search.dir, search.group])
 
   const [folded, toggleFold] = useFolds('machines', group)
 
@@ -386,7 +386,7 @@ function MachinesPage() {
 
   const clearFilters = () => {
     changeQuery('')
-    setSearch({ q: undefined, state: undefined })
+    setSearch({ state: undefined })
   }
 
   const openCreate = () => navigate({ to: '/machines/new' })

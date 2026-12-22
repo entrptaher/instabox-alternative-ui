@@ -62,6 +62,7 @@ import { machinesQuery, orgQuery } from '#/instabox/queries'
 import { usageQuery } from '#/instabox/snapshot-usage-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { capitalize, usd } from '#/lib/format'
+import { filterState } from '#/lib/list-search'
 import { useMachinesView } from '#/lib/machines-view'
 import { switchMask, usePref } from '#/lib/prefs'
 import { useRecent } from '#/lib/recent'
@@ -240,7 +241,7 @@ function Navigation() {
   const { isMobile, setOpenMobile } = useSidebar()
   const pathname = useLocation({ select: (location) => location.pathname })
   // The table opens with the filter, sort and grouping it had.
-  const machinesView = useMachinesView()
+  const { q, ...machinesView } = useMachinesView()
 
   return (
     <>
@@ -273,6 +274,7 @@ function Navigation() {
                       <Link
                         to={item.to}
                         search={item.to === '/machines' ? machinesView : undefined}
+                        state={item.to === '/machines' ? filterState(q) : undefined}
                         // On a phone the sidebar is a sheet over the page: close it once the user has chosen.
                         onClick={() => isMobile && setOpenMobile(false)}
                       >
