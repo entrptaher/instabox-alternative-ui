@@ -472,6 +472,14 @@ function MachinesPage() {
         )}
       </>
     )
+    // The last cell of a group row and of the foot row: the cost, where its column is hidden.
+    const end = (list: Array<FleetMachine>, cell: string) => (
+      <TableCell className={cn(cell, TABLE.num)}>
+        {show('cost') && (
+          <span className={COST_IN_ROW}>{usd(sum(list, (f) => f.cost ?? 0))}</span>
+        )}
+      </TableCell>
+    )
     // The empty cells of a group row and of the foot row, before the sums and after them.
     const lead = (cell: string) => (
       <>
@@ -624,7 +632,7 @@ function MachinesPage() {
                       {show('updated') && (
                         <TableCell className={cn(TABLE.groupCell, 'hidden @4xl/tile:table-cell')} />
                       )}
-                      <TableCell className={TABLE.groupCell} />
+                      {end(g.machines, cn(TABLE.groupCell, 'text-muted-foreground'))}
                     </TableRow>
                     {open &&
                       g.machines.map((item) => (
@@ -669,7 +677,7 @@ function MachinesPage() {
             {show('updated') && (
               <TableCell className={cn(TABLE.foot, 'hidden @4xl/tile:table-cell')} />
             )}
-            <TableCell className={TABLE.foot} />
+            {end(shown, TABLE.foot)}
           </TableRow>
         </TableFooter>
       </Table>
@@ -751,54 +759,59 @@ function MachinesPage() {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <GroupSelect
-              options={options}
-              value={group}
-              onChange={(v) => setSearch({ group: v === 'none' ? undefined : v })}
-            />
-            <ToolbarEnd>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  {/* A narrow page shows the name and the cost: no columns to choose. */}
-                  <Button variant="outline" className="hidden @xl/page:inline-flex">
-                    <Columns3 aria-hidden />
-                    Columns
-                    {hidden.length > 0 && (
-                      <span className="text-xs font-normal text-subtle-foreground tabular-nums">
-                        {COLUMNS.length - COLUMNS.filter(([c]) => hidden.includes(c)).length}/{COLUMNS.length}
-                      </span>
-                    )}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-44">
-                  <DropdownMenuLabel>Columns</DropdownMenuLabel>
-                  {COLUMNS.map(([c, label]) => (
-                    <DropdownMenuCheckboxItem
-                      key={c}
-                      checked={show(c)}
-                      // The menu stays open: the user often changes more than one column.
-                      onSelect={(e) => e.preventDefault()}
-                      onCheckedChange={(on) => toggleColumn(c, on === true)}
-                    >
-                      {label}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                  {hidden.length > 0 && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          setPrefs((p) => ({ ...p, machines: { ...p.machines, hidden: [] } }))
-                        }
+            {/* In a narrow page these two share one row; in a wide one they are the toolbar's own. */}
+            <div className="flex w-full items-center gap-2 @xl/page:contents">
+              <div className="min-w-0 flex-1 @xl/page:contents">
+                <GroupSelect
+                  options={options}
+                  value={group}
+                  onChange={(v) => setSearch({ group: v === 'none' ? undefined : v })}
+                />
+              </div>
+              <ToolbarEnd>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    {/* A narrow page shows the name and the cost: no columns to choose. */}
+                    <Button variant="outline" className="hidden @xl/page:inline-flex">
+                      <Columns3 aria-hidden />
+                      Columns
+                      {hidden.length > 0 && (
+                        <span className="text-xs font-normal text-subtle-foreground tabular-nums">
+                          {COLUMNS.length - COLUMNS.filter(([c]) => hidden.includes(c)).length}/{COLUMNS.length}
+                        </span>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-44">
+                    <DropdownMenuLabel>Columns</DropdownMenuLabel>
+                    {COLUMNS.map(([c, label]) => (
+                      <DropdownMenuCheckboxItem
+                        key={c}
+                        checked={show(c)}
+                        // The menu stays open: the user often changes more than one column.
+                        onSelect={(e) => e.preventDefault()}
+                        onCheckedChange={(on) => toggleColumn(c, on === true)}
                       >
-                        Show all columns
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <TilesMenu tiles={tiles} />
-            </ToolbarEnd>
+                        {label}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                    {hidden.length > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setPrefs((p) => ({ ...p, machines: { ...p.machines, hidden: [] } }))
+                          }
+                        >
+                          Show all columns
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <TilesMenu tiles={tiles} />
+              </ToolbarEnd>
+            </div>
           </>
         )}
       </Toolbar>
@@ -859,8 +872,10 @@ function ProblemCell({ findings }: { findings: Array<Finding> }) {
   )
 }
 
-// The smallest phones have room for the name alone; the cost is also in the machine's Details.
-const COST = 'hidden @min-[21rem]/tile:table-cell'
+// A tile as narrow as a phone gives the Cost column's width to the name: the
+// cost is then under the name, and a sum is at the row's end.
+const COST = 'hidden @md/tile:table-cell'
+const COST_IN_ROW = '@md/tile:hidden'
 
 // A click on these does its own job, not open the machine.
 const CONTROLS = 'a, button, input, label, [role="checkbox"], [data-no-open]'
@@ -889,6 +904,7 @@ const MachineRow = memo(function MachineRow({
   const show = (c: Column) => !hidden.includes(c)
   const [first, ...rest] = pending ? [] : actionsFor(machine)
   const FirstIcon = first ? ACTION_ICON[first] : null
+  const costText = machine.free ? 'Free' : cost !== undefined && usd(cost)
 
   const copy = (value: string, what: string) =>
     navigator.clipboard.writeText(value).then(
@@ -939,6 +955,12 @@ const MachineRow = memo(function MachineRow({
             {machine.name}
           </Link>
         </div>
+        {show('cost') && (
+          // In line with the name, after the state dot.
+          <span className={cn('block pl-4 text-xs text-muted-foreground tabular-nums', COST_IN_ROW)}>
+            {costText}
+          </span>
+        )}
       </TableCell>
       {show('state') && (
         <TableCell className={cn(TABLE.cell, 'hidden @lg/tile:table-cell')}>
@@ -989,11 +1011,7 @@ const MachineRow = memo(function MachineRow({
       )}
       {show('cost') && (
         <TableCell className={cn(TABLE.cell, TABLE.num, COST)}>
-          {machine.free ? (
-            <span className="text-muted-foreground">Free</span>
-          ) : (
-            cost !== undefined && usd(cost)
-          )}
+          {machine.free ? <span className="text-muted-foreground">{costText}</span> : costText}
         </TableCell>
       )}
       {show('updated') && (

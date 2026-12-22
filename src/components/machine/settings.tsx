@@ -27,6 +27,7 @@ import { errorMessage } from '#/instabox/client'
 import { useUpdateMachine } from '#/instabox/machine-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { autoPauseLabel, duration, specLabel } from '#/lib/format'
+import { isBusy } from '#/lib/health'
 import type { FormEvent } from 'react'
 import type { Machine, MachineSpec, Schemas } from '#/instabox/client'
 
@@ -530,6 +531,9 @@ function SizeSection({ machine }: { machine: Machine }) {
   const sizes = org?.allowedSpecs ?? []
   const free = !!machine.free
   const stopped = machine.state === 'stopped'
+  // The API resumes a paused machine, stops it, and starts it at the new size: it then runs, and costs.
+  const paused = machine.state === 'suspended'
+  const busy = isBusy(machine)
   const size = useSave(machine, 'the size')
   const disk = useSave(machine, 'the disk')
   const [chosen, setChosen] = useState(() => specToString(machine.spec))
@@ -563,7 +567,9 @@ function SizeSection({ machine }: { machine: Machine }) {
               : stopped
                 ? 'A new size applies at the next start.'
                 : me.resizeRestart
-                  ? 'A new size restarts the machine: programs end, files stay.'
+                  ? paused
+                    ? 'A new size starts the machine: programs end, files stay.'
+                    : 'A new size restarts the machine: programs end, files stay.'
                   : 'Stop the machine to change its size.'
         }
       >
@@ -571,7 +577,7 @@ function SizeSection({ machine }: { machine: Machine }) {
           <span className="text-muted-foreground tabular-nums">{specLabel(machine.spec)}</span>
         ) : (
           <>
-            <Select value={chosen} onValueChange={setChosen} disabled={size.pending}>
+            <Select value={chosen} onValueChange={setChosen} disabled={size.pending || busy}>
               <SelectTrigger id="machine-size" aria-describedby="machine-size-hint" className="w-48 tabular-nums">
                 <SelectValue />
               </SelectTrigger>
@@ -585,9 +591,9 @@ function SizeSection({ machine }: { machine: Machine }) {
             </Select>
             {sizeChanged &&
               (stopped || me.resizeRestart ? (
-                <Button size="sm" disabled={size.pending} aria-busy={size.pending} onClick={resize}>
-                  {size.pending && <Spinner />}
-                  {stopped ? 'Save size' : 'Resize and restart'}
+                <Button size="sm" disabled={size.pending || busy} aria-busy={size.pending || busy} onClick={resize}>
+                  {(size.pending || busy) && <Spinner />}
+                  {stopped ? 'Save size' : paused ? 'Resize and start' : 'Resize and restart'}
                 </Button>
               ) : (
                 <LifecycleButton machine={machine} action="stop" size="sm" />
