@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-21T11:50:34.190Z",
+  "generatedAt": "2026-12-22T02:50:58.000Z",
   "title": "Design System: instabox-alternative-ui",
   "extensions": {
     "colorMeta": {
@@ -16,7 +16,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#f2f2f2"
       },
       "canvas": {
         "role": "neutral",
@@ -30,7 +31,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#fafafa"
       },
       "card": {
         "role": "neutral",
@@ -44,7 +46,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#ffffff"
       },
       "popover": {
         "role": "neutral",
@@ -58,7 +61,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#ffffff"
       },
       "accent": {
         "role": "neutral",
@@ -72,7 +76,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#f2f2f2"
       },
       "accent-strong": {
         "role": "neutral",
@@ -86,7 +91,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#e6e6e6"
       },
       "border": {
         "role": "neutral",
@@ -100,7 +106,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#e6e6e6"
       },
       "line-subtle": {
         "role": "neutral",
@@ -114,7 +121,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#f0f0f0"
       },
       "line-strong": {
         "role": "neutral",
@@ -128,7 +136,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#cccccc"
       },
       "hairline": {
         "role": "neutral",
@@ -143,7 +152,8 @@
           "#929299",
           "#f4f4f5"
         ],
-        "canonical": "#ffffff12"
+        "canonical": "#ffffff12",
+        "light": "#0000000f"
       },
       "input": {
         "role": "neutral",
@@ -158,7 +168,8 @@
           "#929299",
           "#f4f4f5"
         ],
-        "canonical": "#ffffff26"
+        "canonical": "#ffffff26",
+        "light": "#00000024"
       },
       "foreground": {
         "role": "neutral",
@@ -172,7 +183,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#0c0c0d"
       },
       "muted-foreground": {
         "role": "neutral",
@@ -186,11 +198,12 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#4d4d4d"
       },
       "subtle-foreground": {
         "role": "neutral",
-        "displayName": "Subtle Grey",
+        "displayName": "Subtle Grey (also the focus outline)",
         "tonalRamp": [
           "#0c0c0d",
           "#151517",
@@ -200,7 +213,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#67676c"
       },
       "primary": {
         "role": "neutral",
@@ -214,7 +228,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#0c0c0d"
       },
       "primary-foreground": {
         "role": "neutral",
@@ -228,7 +243,8 @@
           "#3a3a3e",
           "#929299",
           "#f4f4f5"
-        ]
+        ],
+        "light": "#fafafa"
       },
       "brand": {
         "role": "primary",
@@ -243,7 +259,8 @@
           "oklch(86% 0.11 160)",
           "oklch(95% 0.04 160)"
         ],
-        "canonical": "#3ecf8e"
+        "canonical": "#3ecf8e",
+        "light": "#0f7044"
       },
       "urgent": {
         "role": "tertiary",
@@ -257,7 +274,8 @@
           "oklch(71% 0.166 22)",
           "oklch(82% 0.1 20)",
           "oklch(94% 0.03 18)"
-        ]
+        ],
+        "light": "#dc2626"
       },
       "destructive-text": {
         "role": "tertiary",
@@ -271,7 +289,8 @@
           "oklch(71% 0.166 22)",
           "oklch(82% 0.1 20)",
           "oklch(94% 0.03 18)"
-        ]
+        ],
+        "light": "#b91c1c"
       },
       "destructive-soft": {
         "role": "tertiary",
@@ -285,7 +304,8 @@
           "oklch(71% 0.166 22)",
           "oklch(82% 0.1 20)",
           "oklch(94% 0.03 18)"
-        ]
+        ],
+        "light": "#fef2f2"
       },
       "destructive-line": {
         "role": "tertiary",
@@ -299,50 +319,56 @@
           "oklch(71% 0.166 22)",
           "oklch(82% 0.1 20)",
           "oklch(94% 0.03 18)"
-        ]
+        ],
+        "light": "#fecaca"
       }
     },
     "typographyMeta": {
       "headline": {
         "displayName": "Headline",
-        "purpose": "The page title and the page's one key figure. One for each page."
+        "purpose": "The page title, one for each page, and the value of a number tile."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "The machine name in the workspace header; every dialog and sheet title."
+        "purpose": "The machine name in the workspace header; every dialog title."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "All UI text and data, 13px on 20px. Inputs go to 16px below 768px."
+        "purpose": "All UI text and data: 14px on 22px, compact 13px on 20px. Fields go to 16px below 768px."
       },
       "body-strong": {
         "displayName": "Body Strong",
-        "purpose": "Buttons, a machine name in a table, the current list item, the active nav item."
+        "purpose": "Buttons, a card's title, the label of a setting, the current item in a list, the title of an empty state."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Table headers, section titles, group rows, tooltips, the terminal bar, counts."
+        "purpose": "Table heads, group rows, hints, tooltips, counts, chart axes. The same in both densities."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "IDs, template references, SSH commands, files, logs and the terminal."
+        "purpose": "IDs, commands, file and console content. The terminal has a font and a size of its own."
       }
     },
     "shadows": [
       {
         "name": "card",
         "value": "0 0 0 1px var(--hairline), 0 1px 1px #0000000d, 0 2px 4px #0000000f, 0 4px 14px -4px #0000001a",
-        "purpose": "Every panel, and the app window on the frame. The hairline ring is the edge; no border."
+        "purpose": "Every card and tile, and the app window on the frame. The hairline ring is the edge; no border."
       },
       {
         "name": "raised",
         "value": "0 0 0 1px var(--hairline), 0 4px 12px -2px #00000066, 0 12px 32px -8px #00000080",
-        "purpose": "Menus, selects, popovers, tooltips, dialogs and the command menu."
+        "purpose": "Menus, selects, popovers, tooltips, dialogs and the search."
+      },
+      {
+        "name": "raised-light",
+        "value": "0 0 0 1px var(--hairline), 0 1px 3px #0000000a, 0 4px 12px -6px #00000012, 0 12px 32px -8px #0000001f",
+        "purpose": "The same in the light theme: softer."
       },
       {
         "name": "scrim",
-        "value": "rgb(0 0 0 / 0.6)",
-        "purpose": "The overlay behind a dialog or alert dialog."
+        "value": "#00000099",
+        "purpose": "Behind a dialog; #0000004d in the light theme."
       }
     ],
     "motion": [
@@ -355,6 +381,11 @@
         "name": "overlay-enter",
         "value": "fade-in + zoom-in-95, 200ms (dialogs); fade + zoom 95 + 8px slide (menus, tooltips)",
         "purpose": "Menus, tooltips and dialogs appearing."
+      },
+      {
+        "name": "step",
+        "value": "accordion-down / accordion-up",
+        "purpose": "A step opens and closes, after the user opened one; not at the load."
       },
       {
         "name": "changing-dot",
@@ -374,10 +405,6 @@
     ],
     "breakpoints": [
       {
-        "name": "sm",
-        "value": "640px"
-      },
-      {
         "name": "md",
         "value": "768px"
       },
@@ -386,8 +413,12 @@
         "value": "1024px"
       },
       {
-        "name": "xl",
-        "value": "1280px"
+        "name": "container page",
+        "value": "48rem"
+      },
+      {
+        "name": "container rows",
+        "value": "32rem"
       }
     ]
   },
@@ -396,25 +427,17 @@
       "name": "Main-action pill",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The white pill: the one main action of a view, such as New machine, or Start in the workspace header.",
+      "description": "The one main action of a view, such as New machine, or Start in the workspace header.",
       "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>New machine</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; padding: 0 16px 0 12px; border: none; background: var(--primary); color: var(--primary-foreground); } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary) 90%, transparent); } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--control-h); padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; padding: 0 12px; border: none; background: var(--primary); color: var(--primary-foreground); } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary) 90%, transparent); } .ds-btn-primary:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
     },
     {
       "name": "Outline pill",
       "kind": "button",
       "refersTo": "button-outline",
-      "description": "Every secondary action: Pause, Stop, Clear filters, Try again, bulk actions.",
+      "description": "Every secondary action: Pause, Stop, Continue, Clear filters, Try again, bulk actions.",
       "html": "<button class=\"ds-btn-outline\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/></svg>Pause</button>",
-      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; padding: 0 16px 0 12px; border: 1px solid var(--input); background: transparent; color: var(--foreground); } .ds-btn-outline:hover { background: var(--accent); color: var(--accent-foreground); } .ds-btn-outline:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
-    },
-    {
-      "name": "Ghost icon button",
-      "kind": "button",
-      "refersTo": "button-ghost-icon",
-      "description": "An icon-only row action (the first action, More); it always has an aria-label and a tooltip.",
-      "html": "<button class=\"ds-btn-icon\" aria-label=\"More for storefront-pr-482\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/></svg></button>",
-      "css": ".ds-btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; border-radius: 9999px; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-btn-icon:hover { background: var(--accent); color: var(--foreground); } .ds-btn-icon:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--control-h); padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; padding: 0 12px; border: 1px solid var(--input); background: transparent; color: var(--foreground); } .ds-btn-outline:hover { background: var(--accent); color: var(--accent-foreground); } .ds-btn-outline:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; }"
     },
     {
       "name": "Destructive confirm",
@@ -422,31 +445,47 @@
       "refersTo": "button-destructive",
       "description": "Only the confirm button of a destructive dialog; it names the verb and the object.",
       "html": "<button class=\"ds-btn-destructive\">Delete machine</button>",
-      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; border: 1px solid var(--destructive-line); background: var(--destructive-soft); color: var(--destructive-text); } .ds-btn-destructive:hover { background: color-mix(in srgb, var(--destructive-soft) 80%, transparent); } .ds-btn-destructive:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--control-h); padding: 0 16px; border-radius: 9999px; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); font-weight: 450; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; border: 1px solid var(--destructive-line); background: var(--destructive-soft); color: var(--destructive-text); } .ds-btn-destructive:hover { background: color-mix(in srgb, var(--destructive-soft) 80%, transparent); } .ds-btn-destructive:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; }"
     },
     {
       "name": "Filter field",
       "kind": "input",
       "refersTo": "input",
-      "description": "A darker well with a search icon; the same on every list page.",
+      "description": "A well with a search icon; the same on every list. Its focus is on its own edge; \"/\" focuses it.",
       "html": "<label class=\"ds-filter\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-input\" type=\"search\" placeholder=\"Filter\" aria-label=\"Filter machines\"></label>",
-      "css": ".ds-filter { position: relative; display: block; width: 256px; } .ds-filter svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; } .ds-input { width: 100%; height: 32px; padding: 4px 12px 4px 36px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); color: var(--foreground); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; caret-color: var(--brand); transition: border-color 150ms; } .ds-input::placeholder { color: var(--subtle-foreground); } .ds-input:focus { outline: none; } .ds-input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; } .ds-input[aria-invalid=\"true\"] { border-color: var(--destructive-line); }"
+      "css": ".ds-filter { position: relative; display: block; width: 256px; } .ds-filter svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; } .ds-input { width: 100%; height: var(--control-h); padding: 4px 12px 4px 36px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); color: var(--foreground); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); caret-color: var(--brand); transition: border-color 150ms; } .ds-input::placeholder { color: var(--subtle-foreground); } .ds-input:focus { outline: none; } .ds-input:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; } .ds-input[aria-invalid=\"true\"] { border-color: var(--destructive-line); }"
     },
     {
       "name": "State filter",
       "kind": "chip",
       "refersTo": "toggle-on",
       "description": "A segmented pill control; one item is always chosen; counts follow labels in subtle figures.",
-      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"State\"><button class=\"ds-seg-item\" aria-checked=\"true\" role=\"radio\">All <span>24</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Running <span>3</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Paused <span>15</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Problems <span>8</span></button></div>",
-      "css": ".ds-seg { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 2px; border: 1px solid var(--input); border-radius: 9999px; } .ds-seg-item { display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border: none; border-radius: 9999px; background: transparent; color: var(--muted-foreground); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 450; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-seg-item span { font-size: 12px; font-weight: 400; color: var(--subtle-foreground); font-variant-numeric: tabular-nums; } .ds-seg-item:hover { background: var(--accent); color: var(--foreground); } .ds-seg-item[aria-checked=\"true\"] { background: var(--accent-strong); color: var(--foreground); } .ds-seg-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"State\"><button class=\"ds-seg-item\" aria-checked=\"true\" role=\"radio\">All <span>27</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Running <span>5</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Paused <span>15</span></button><button class=\"ds-seg-item\" aria-checked=\"false\" role=\"radio\">Problems <span>7</span></button></div>",
+      "css": ".ds-seg { box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; height: var(--control-h); padding: 2px; border: 1px solid var(--input); border-radius: 9999px; } .ds-seg-item { display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border: none; border-radius: 9999px; background: transparent; color: var(--muted-foreground); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); font-weight: 450; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-seg-item span { font-size: 12px; font-weight: 400; color: var(--subtle-foreground); font-variant-numeric: tabular-nums; } .ds-seg-item:hover { background: var(--accent); color: var(--foreground); } .ds-seg-item[aria-checked=\"true\"] { background: var(--accent-strong); color: var(--foreground); } .ds-seg-item:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; }"
     },
     {
-      "name": "Machines panel",
+      "name": "Machines tile",
       "kind": "card",
       "refersTo": "card",
-      "description": "The signature: a card with a hairline ring and soft shadow holding one-line rows; each fact has its own column; numbers right-aligned.",
-      "html": "<div class=\"ds-panel\"><table class=\"ds-table\"><thead><tr><th>Name</th><th>State</th><th>Problem</th><th class=\"ds-num\">Memory</th><th class=\"ds-num\">Cost</th><th>Updated</th></tr></thead><tbody><tr><td class=\"ds-name\">storefront-pr-482</td><td><span class=\"ds-dot ds-dot-running\"></span>Running</td><td class=\"ds-problem\">2 OOM kills, last 6h ago <span>+1</span></td><td class=\"ds-num\">16 GB</td><td class=\"ds-num\">$11.57</td><td class=\"ds-muted\">20m ago</td></tr><tr><td class=\"ds-name\">docs-build</td><td><span class=\"ds-dot ds-dot-paused\"></span>Paused</td><td></td><td class=\"ds-num\">4 GB</td><td class=\"ds-num\">$0.88</td><td class=\"ds-muted\">1d ago</td></tr><tr><td class=\"ds-name\">infra-sandbox</td><td><span class=\"ds-dot ds-dot-stopped\"></span>Stopped</td><td></td><td class=\"ds-num\">8 GB</td><td class=\"ds-num\">$0.44</td><td class=\"ds-muted\">12d ago</td></tr><tr><td class=\"ds-name\">data-backfill</td><td><span class=\"ds-dot ds-dot-error\"></span>Error</td><td class=\"ds-problem\">Error: host_oom</td><td class=\"ds-num\">16 GB</td><td class=\"ds-num\">$10.92</td><td class=\"ds-muted\">5h ago</td></tr></tbody></table></div>",
-      "css": ".ds-panel { overflow: hidden; border-radius: var(--radius); background: var(--card); box-shadow: var(--card-shadow); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; color: var(--foreground); } .ds-table { width: 100%; border-collapse: collapse; } .ds-table th { height: 36px; padding: 0 12px; text-align: left; font-size: 12px; font-weight: 450; color: var(--muted-foreground); border-bottom: 1px solid var(--border); } .ds-table td { height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line-subtle); white-space: nowrap; } .ds-table th:first-child, .ds-table td:first-child { padding-left: 16px; } .ds-table th:last-child, .ds-table td:last-child { padding-right: 16px; } .ds-table tbody tr:last-child td { border-bottom: none; } .ds-table tbody tr { cursor: pointer; transition: background-color 150ms; } .ds-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 60%, transparent); } .ds-name { font-weight: 450; } .ds-num { text-align: right !important; font-variant-numeric: tabular-nums; } .ds-muted { color: var(--muted-foreground); } .ds-problem span { color: var(--subtle-foreground); } .ds-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 9999px; vertical-align: 0; box-sizing: border-box; } .ds-dot-running { background: var(--brand); } .ds-dot-paused { background: var(--subtle-foreground); } .ds-dot-stopped { border: 1px solid var(--subtle-foreground); } .ds-dot-error { background: var(--urgent); }"
+      "description": "The signature: a tile that holds a table. A head as high as a row, one line for each machine, a column for each fact, numbers right-aligned, a foot with the totals.",
+      "html": "<section class=\"ds-tile\"><header class=\"ds-tile-head\"><h2>Machines</h2></header><table class=\"ds-table\"><thead><tr><th>Name</th><th>State</th><th>Problem</th><th class=\"ds-num\">Memory</th><th class=\"ds-num\">Cost</th></tr></thead><tbody><tr><td class=\"ds-name\">storefront-pr-482</td><td><span class=\"ds-dot ds-dot-running\"></span>Running</td><td>Out of memory 41×, 6h ago <span class=\"ds-more\">+1</span></td><td class=\"ds-num\">16 GB</td><td class=\"ds-num\">$11.57</td></tr><tr><td class=\"ds-name\">docs-build</td><td><span class=\"ds-dot ds-dot-paused\"></span>Paused</td><td></td><td class=\"ds-num\">4 GB</td><td class=\"ds-num\">$0.88</td></tr><tr><td class=\"ds-name\">scratch-notes</td><td><span class=\"ds-dot ds-dot-stopped\"></span>Stopped</td><td></td><td class=\"ds-num\">8 GB</td><td class=\"ds-num\">$0.44</td></tr><tr><td class=\"ds-name\">data-backfill</td><td><span class=\"ds-dot ds-dot-error\"></span>Error</td><td>Host out of memory</td><td class=\"ds-num\">16 GB</td><td class=\"ds-num\">$10.92</td></tr></tbody><tfoot><tr><td>Total</td><td></td><td></td><td class=\"ds-num\">44 GB</td><td class=\"ds-num\">$23.81</td></tr></tfoot></table></section>",
+      "css": ".ds-tile { overflow: hidden; border-radius: var(--radius); background: var(--card); box-shadow: var(--card-shadow); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); color: var(--foreground); } .ds-tile-head { display: flex; align-items: center; height: var(--row-h); padding: 0 var(--pad); border-bottom: 1px solid var(--border); } .ds-tile-head h2 { margin: 0; font-size: inherit; font-weight: 450; } .ds-table { width: 100%; border-collapse: collapse; } .ds-table th { height: var(--head-h); padding: 0 12px; text-align: left; font-size: 12px; line-height: 16px; font-weight: 450; color: var(--muted-foreground); border-bottom: 1px solid var(--border); } .ds-table td { height: var(--row-h); padding: 0 12px; border-bottom: 1px solid var(--line-subtle); white-space: nowrap; } .ds-table :is(th, td):first-child { padding-left: var(--pad); } .ds-table :is(th, td):last-child { padding-right: var(--pad); } .ds-table tbody tr:last-child td { border-bottom: none; } .ds-table tbody tr { cursor: pointer; transition: background-color 150ms; } .ds-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 60%, transparent); } .ds-table tfoot td { height: var(--head-h); border-top: 1px solid var(--border); border-bottom: none; font-size: 12px; color: var(--muted-foreground); } .ds-name { font-weight: 450; } .ds-table .ds-num { text-align: right; font-variant-numeric: tabular-nums; } .ds-more { color: var(--subtle-foreground); } .ds-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 9999px; box-sizing: border-box; } .ds-dot-running { background: var(--brand); } .ds-dot-paused { background: var(--subtle-foreground); } .ds-dot-stopped { border: 1px solid var(--subtle-foreground); } .ds-dot-error { background: var(--urgent); }"
+    },
+    {
+      "name": "Steps",
+      "kind": "custom",
+      "refersTo": "step-mark-now",
+      "description": "A task with an order, in one card (New machine, the first setup of CI). One step is open; a closed step shows what is chosen.",
+      "html": "<div class=\"ds-steps\"><button class=\"ds-step\"><span class=\"ds-mark ds-mark-done\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></span><span class=\"ds-step-title\">System and template</span><span class=\"ds-step-sum\">Linux · ubuntu-24.04</span></button><div><button class=\"ds-step\" aria-expanded=\"true\"><span class=\"ds-mark ds-mark-now\">2</span><span class=\"ds-step-title\">Size</span></button><div class=\"ds-choices\" role=\"radiogroup\" aria-label=\"Size\"><button class=\"ds-choice\" role=\"radio\" aria-checked=\"false\"><span class=\"ds-round\"></span><span>2 vCPU · 4 GB</span></button><button class=\"ds-choice\" role=\"radio\" aria-checked=\"true\"><span class=\"ds-round\"></span><span>4 vCPU · 8 GB</span></button></div></div><button class=\"ds-step\"><span class=\"ds-mark\">3</span><span class=\"ds-step-title ds-step-todo\">Name</span><span class=\"ds-step-sum\">api-1</span></button></div>",
+      "css": ".ds-steps { overflow: hidden; border-radius: var(--radius); background: var(--card); box-shadow: var(--card-shadow); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); color: var(--foreground); } .ds-steps > * + * { border-top: 1px solid var(--border); } .ds-step { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px var(--pad); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms; } .ds-step:not([aria-expanded=\"true\"]):hover { background: color-mix(in srgb, var(--accent) 60%, transparent); } .ds-step:focus-visible { outline: 1.5px solid var(--ring); outline-offset: -2px; } .ds-step-title { flex: none; font-weight: 450; } .ds-step-todo { color: var(--muted-foreground); } .ds-step-sum { margin-left: auto; color: var(--muted-foreground); font-variant-numeric: tabular-nums; } .ds-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 9999px; font-size: 12px; line-height: 1; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--line-strong); } .ds-mark-now { background: var(--foreground); color: var(--background); font-weight: 450; box-shadow: none; } .ds-mark-done { background: var(--accent-strong); color: var(--foreground); box-shadow: none; } .ds-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 var(--pad) var(--pad); } .ds-choice { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: var(--radius); background: var(--background); box-shadow: inset 0 0 0 1px var(--input); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms; } .ds-choice:hover { background: color-mix(in srgb, var(--accent) 60%, transparent); } .ds-choice[aria-checked=\"true\"] { background: var(--accent); box-shadow: inset 0 0 0 1px var(--foreground); } .ds-choice:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; } .ds-round { flex: none; width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 9999px; } .ds-choice[aria-checked=\"true\"] .ds-round { border: 5px solid var(--brand); background: var(--background); }"
+    },
+    {
+      "name": "Sections",
+      "kind": "custom",
+      "refersTo": "setting-row",
+      "description": "A page of settings: the list of sections at the left names the open one, so its card has no title of its own; one row for each setting.",
+      "html": "<div class=\"ds-sections\"><nav class=\"ds-sec-list\" aria-label=\"Preferences\"><a href=\"#\" aria-current=\"page\">Machines</a><a href=\"#\">Terminal</a><a href=\"#\">Desktop</a></nav><section class=\"ds-settings\" aria-label=\"Machines\"><div class=\"ds-setting\"><div><div class=\"ds-setting-label\">Refresh machines every</div><p class=\"ds-hint\">Off: only when you open a page or act on a machine.</p></div><button class=\"ds-select\">30 s</button></div><div class=\"ds-setting\"><div class=\"ds-setting-label\">Open a machine on</div><button class=\"ds-select\">Overview</button></div></section></div>",
+      "css": ".ds-sections { display: grid; grid-template-columns: 3fr 9fr; gap: 24px; align-items: start; font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); color: var(--foreground); } .ds-sec-list { display: flex; flex-direction: column; gap: 2px; } .ds-sec-list a { display: flex; align-items: center; height: var(--control-h); padding: 0 12px; border-radius: var(--radius); color: var(--muted-foreground); text-decoration: none; transition: background-color 150ms, color 150ms; } .ds-sec-list a:hover { background: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--foreground); } .ds-sec-list a[aria-current] { background: var(--accent); color: var(--foreground); } .ds-sec-list a:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; } .ds-settings { overflow: hidden; border-radius: var(--radius); background: var(--card); box-shadow: var(--card-shadow); } .ds-setting { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: var(--row-h); padding: 10px var(--pad); box-sizing: border-box; } .ds-setting + .ds-setting { border-top: 1px solid var(--line-subtle); } .ds-setting-label { font-weight: 450; } .ds-hint { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--muted-foreground); } .ds-select { flex: none; width: 192px; height: var(--control-h); padding: 0 12px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); color: inherit; font: inherit; text-align: left; cursor: pointer; } .ds-select:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }"
     },
     {
       "name": "Menu",
@@ -454,37 +493,43 @@
       "refersTo": "menu",
       "description": "Row menu and select content: raised colour, 10px corners, raised shadow; a destructive item last, in red, ending in an ellipsis.",
       "html": "<div class=\"ds-menu\" role=\"menu\"><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Resume</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Copy SSH command</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Copy ID</div><div class=\"ds-menu-sep\"></div><div class=\"ds-menu-item ds-menu-danger\" role=\"menuitem\" tabindex=\"0\">Delete…</div></div>",
-      "css": ".ds-menu { min-width: 176px; padding: 4px; border-radius: var(--radius-window); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--card-shadow-raised); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 20px; } .ds-menu-item { padding: 6px 8px; border-radius: 6px; cursor: default; } .ds-menu-item:hover, .ds-menu-item:focus { outline: none; background: var(--accent-strong); } .ds-menu-danger { color: var(--destructive-text); } .ds-menu-sep { height: 1px; margin: 4px -4px; background: var(--border); }"
+      "css": ".ds-menu { min-width: 176px; padding: 4px; border-radius: var(--radius-menu); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--card-shadow-raised); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); } .ds-menu-item { padding: 6px 8px; border-radius: 6px; cursor: default; } .ds-menu-item:hover, .ds-menu-item:focus { outline: none; background: var(--accent-strong); } .ds-menu-danger { color: var(--destructive-text); } .ds-menu-sep { height: 1px; margin: 4px -4px; background: var(--border); }"
     },
     {
-      "name": "Rail",
+      "name": "Sidebar",
       "kind": "nav",
       "refersTo": "nav-item-active",
-      "description": "The 48px icon rail on the frame; the active item has the raised fill; every item has a tooltip.",
-      "html": "<nav class=\"ds-rail\" aria-label=\"Main\"><a class=\"ds-rail-item\" href=\"#\" aria-label=\"Search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></a><a class=\"ds-rail-item\" href=\"#\" aria-current=\"page\" aria-label=\"Machines\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/></svg></a><a class=\"ds-rail-item\" href=\"#\" aria-label=\"Snapshots\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/></svg></a></nav>",
-      "css": ".ds-rail { display: flex; flex-direction: column; gap: 4px; width: 48px; padding: 8px; box-sizing: border-box; background: var(--sidebar); } .ds-rail-item { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 6px; color: var(--sidebar-foreground); transition: background-color 150ms, color 150ms; } .ds-rail-item:hover { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); } .ds-rail-item[aria-current=\"page\"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); } .ds-rail-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }"
+      "description": "The pages on the frame, no edge. 240px with words, 48px with icons only; the active item has the raised fill.",
+      "html": "<nav class=\"ds-side\" aria-label=\"Main\"><a class=\"ds-side-item\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><span>Search</span><kbd>⌘K</kbd></a><a class=\"ds-side-item\" href=\"#\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/></svg><span>Machines</span></a><a class=\"ds-side-item\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/></svg><span>Snapshots</span></a></nav>",
+      "css": ".ds-side { display: flex; flex-direction: column; gap: 4px; width: 240px; padding: 8px; box-sizing: border-box; background: var(--sidebar); font-family: \"Rethink Sans Variable\", ui-sans-serif, system-ui, sans-serif; font-size: var(--ui-text); line-height: var(--ui-line); } .ds-side-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 6px; color: var(--sidebar-foreground); text-decoration: none; transition: background-color 150ms, color 150ms; } .ds-side-item kbd { margin-left: auto; font: inherit; font-size: 12px; } .ds-side-item:hover, .ds-side-item[aria-current=\"page\"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); } .ds-side-item[aria-current=\"page\"] { font-weight: 450; } .ds-side-item:focus-visible { outline: 1.5px solid var(--ring); outline-offset: 2px; }"
     }
   ],
   "narrative": {
     "northStar": "The Lit Window",
-    "overview": "The dashboard is one rounded window that sits on a near-black frame. The frame holds only the 48px icon rail. All content is in the window, and inside the window the content sits in cards that a hairline ring and a soft shadow separate from the window, not a border. The structure is context.dev's dashboard system. The colour is the instabox brand: black, white, greys and one mint green. There is one theme, dark, because the user reads the dashboard in short looks beside a dark editor.\n\nThe density is that of an operator's console. The base text is 13px on a 20px line, a table row is 40px, and a machine is always one line. Data comes through structure: a datum gets a column, a group or a field, never a chip, a caption or a second line. Colour does one job each: green says \"running\", \"link\", \"focus\" or \"checked\"; red says \"error\" or \"this destroys\". All other state is a dot shape, a grey step or a word.\n\nThe layout is the product's own. The Machines table has a column for each fact (state, problem, template, vCPU, memory, disk, cost, updated). An open machine is a workspace: the machine list stays at the left, tabs are across the top, and a terminal is docked under the tabs. The user rejected two earlier builds: an expressive one with \"too much text and color variation\", and one that copied the official dashboard's layout.",
+    "overview": "The dashboard is one rounded window that sits on a frame. The frame holds only the sidebar. All content is in the window, and inside the window the content sits in cards that a hairline ring and a soft shadow separate from the window, not a border. The structure is context.dev's dashboard system. The colour is the instabox brand: black, white, greys and one green. There are two themes from one structure: dark is the default, light has the same tokens with other values, and \"system\" follows the computer.\n\nThe density is that of an operator's console, in two steps. Comfortable is the default: 14px text on a 22px line and 44px rows. Compact is 13px on 20px and 36px rows. Data comes through structure: a datum gets a column, a group or a field, never a chip or a caption. Colour does few jobs: green says \"running\", \"link\" or \"chosen\"; red says \"failure\", \"at a limit\" or \"this destroys\". All other state is a dot shape, a grey step or a word.\n\nWhat the user does on a page decides its form: tiles to watch, steps for an order, sections for settings, one table for a list. An open machine is a workspace: the machine list stays at the left, five views are across the top, and a terminal is docked beside or under them. The user rejected an expressive build with \"too much text and color variation\", and a build that copied the official dashboard's layout.",
     "keyCharacteristics": [
       "Three layers: frame, window, card. Depth comes from a hairline ring and a soft shadow.",
-      "Pills for buttons and segmented controls; 8px wells for fields; 10px menus; 12px window and dialogs.",
+      "Four page forms, one for each kind of job, from the same few parts.",
+      "Pills for buttons and segmented controls; 8px for cards and fields; 10px menus; 12px window and dialogs.",
       "Rethink Sans at two weights only, 400 and 450. Titles are light and tightly tracked.",
-      "One brand colour, the instabox green, and red only for failure and destruction.",
-      "One line for each row; numbers right-aligned in tabular figures.",
+      "One brand colour, the instabox green, and red only for failure, a limit and destruction.",
+      "A part asks its container for room, never the window.",
       "The words are part of the system: one word for one meaning, sentence case, short formats."
     ],
     "rules": [
       {
         "name": "The One Green Rule",
-        "body": "Green means running, link, focus or checked. It never decorates, never fills a button, and never marks success in prose.",
+        "body": "Green means running, link or chosen. It never decorates, never fills a button, and never marks success in prose.",
         "section": "colors"
       },
       {
         "name": "The Red Means Loss Rule",
-        "body": "Red appears only for a machine in the error state and for an action that destroys. A problem that is not an error is told by its words and by text weight (foreground for severity 2 and 3, muted for severity 1), not by colour.",
+        "body": "Red means a failure, a limit that is near, or an action that destroys. A warning that is none of these is told by its words and by text weight (foreground for a concern, muted for something to watch), not by colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Neutral Focus Rule",
+        "body": "The focus outline is grey, not green, so that green keeps its meanings: 1.5px with a 2px offset. A field shows it as 1px on its own edge.",
         "section": "colors"
       },
       {
@@ -503,31 +548,53 @@
         "section": "typography"
       },
       {
+        "name": "The Page Rule",
+        "body": "Tiles to watch, steps for an order, sections for settings, one table for a list. Do not mix two forms on one page, and do not put the Layout menu on a page that is not form 1.",
+        "section": "layout"
+      },
+      {
+        "name": "The Container Rule",
+        "body": "A card or a table asks its container for room, never the window. The same part then fits in a page, a tile, a step and a dialog.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Row Height Rule",
+        "body": "A table row, a label and value row and a card's head have the same height, so that blocks side by side keep one rhythm.",
+        "section": "layout"
+      },
+      {
         "name": "The Ring Not Border Rule",
-        "body": "A container's edge is the hairline ring in its shadow, never a CSS border. Borders are for lines inside a container: under a header, between rows, between the list and the pane.",
+        "body": "A container's edge is the hairline ring in its shadow, never a CSS border. Borders are for lines inside a container: under a head, between rows, between the list and the pane.",
         "section": "elevation"
+      },
+      {
+        "name": "The One Title Rule",
+        "body": "The list names the open section, so a card with that title does not show it again. A screen reader still gets it.",
+        "section": "components"
       }
     ],
     "dos": [
       "Do put every new datum in a column, a group or a field row.",
-      "Do build every page from the kit: Page, PageHeader with at most one Figure, Toolbar with the main action in ToolbarEnd, one Panel, SectionTitle over further panels.",
-      "Do use the white pill for the one main action of a view and outline pills for the rest.",
+      "Do choose the page form by the job, and build the page from kit.tsx, tiles.tsx, steps.tsx and sections.tsx only.",
+      "Do use the filled pill for the one main action of a view and outline pills for the rest.",
       "Do separate a card from the window with the Card shadow (hairline ring plus soft shadow).",
-      "Do keep text at 13px on 20px, labels at 12px, titles at 18px and 24px with negative tracking, and weights at 400 and 450.",
+      "Do take sizes from the density variables (--row-h, --head-h, --control-h, --pad), and colours from the tokens, so that both themes and both densities work.",
+      "Do ask the container for room (@container), not the window.",
       "Do right-align numbers in tabular figures.",
       "Do give every icon-only button an aria-label and a tooltip with the same words.",
-      "Do keep a destructive action behind a confirmation whose filled red button names the verb and the object.",
+      "Do keep a destructive action behind a confirmation whose red button names the verb and the object.",
       "Do use the words and formats above exactly: Paused, Resume, Delete/Revoke/Unpublish, \"1d ago\", \"After 5 min idle\"."
     ],
     "donts": [
-      "Don't add a chip, a badge, a caption or a second line to a row or a field to carry data.",
-      "Don't use green for anything but running, link, focus and checked, or red for anything but error and destruction.",
+      "Don't add a chip, a badge or a caption to a row or a field to carry data.",
+      "Don't use green for anything but running, link and chosen, or red for anything but failure, a near limit and destruction.",
+      "Don't repeat a title: not under the list of sections, not in a hint, not in an empty state.",
+      "Don't put a key figure in the page header; a number is a tile, a column or a field.",
       "Don't draw a CSS border around a card, a menu or a dialog; the hairline ring is the edge.",
       "Don't use a square or 6px button; buttons are pills.",
       "Don't use semibold, bold or uppercase text.",
-      "Don't add a light theme; the build fixes <html class=\"dark\">.",
-      "Don't add motion for show. Menus and dialogs fade and zoom from 95%; a changing machine's dot pulses; a spinner turns, also under reduced motion. Nothing else moves.",
-      "Don't write \"sandbox\", \"org\", \"suspended\", \"yesterday\" or a long date in a cell.",
+      "Don't add motion for show. Menus and dialogs fade and zoom from 95%, a step opens and closes, a changing machine's dot pulses, a spinner turns. Reduced motion stops all but the spinner.",
+      "Don't write \"sandbox\", \"org\", \"suspended\" or \"yesterday\".",
       "Don't take context.dev's own marks (dot patterns, pixel font) or the InstaBox striped cube logo."
     ]
   }
