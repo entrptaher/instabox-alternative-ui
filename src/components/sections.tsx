@@ -8,8 +8,9 @@
 //   </Sections>
 //
 // A section holds one to three `SettingsCard`s, one under the other, each over
-// the full width: the label at the left, the control at the right. Settings are
-// not `Tiles`: nobody rearranges a form. A task with an order is `Steps`.
+// the full width: the label at the left, the control at the right. The content is
+// `@container/block`, as a `Block` is. Settings are not `Tiles`: nobody rearranges
+// a form. A task with an order is `Steps`.
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { cn } from '#/lib/utils'
@@ -68,6 +69,8 @@ export function Sections({
                 section: i === 0 ? undefined : s.id,
               })) as never}
               resetScroll={false}
+              // Exact: the address of the first section has no `section`, so a loose match is true for every section.
+              activeOptions={{ exact: true }}
               aria-current={open ? 'page' : undefined}
               className={cn(
                 'flex h-(--control-h) flex-none items-center justify-between gap-3 rounded-lg px-3 whitespace-nowrap transition-colors max-md:h-10',
@@ -84,7 +87,7 @@ export function Sections({
           )
         })}
       </nav>
-      <div className="grid min-w-0 gap-6 @3xl/page:col-span-9">{children}</div>
+      <div className="@container/block grid min-w-0 gap-6 @3xl/page:col-span-9">{children}</div>
     </div>
   )
 }

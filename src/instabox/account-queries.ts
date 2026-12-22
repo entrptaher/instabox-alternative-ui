@@ -13,6 +13,29 @@ export type OrgMember = Schemas['OrgMember']
 
 const retry = retryRead
 
+/** What a key or an app may do, in words. The raw scope is what the CLI and the API use. */
+export const SCOPE_WORDS: Record<Schemas['APIKeyScope'], string> = {
+  'machines:read': 'View machines',
+  'machines:write': 'Manage machines',
+  'machines:delete': 'Delete machines',
+  'images:read': 'View snapshots',
+  'images:write': 'Save snapshots',
+  'images:delete': 'Delete snapshots',
+}
+
+/** Every scope, in the order the forms show them. */
+export const ALL_SCOPES = Object.keys(SCOPE_WORDS) as Array<Schemas['APIKeyScope']>
+
+/**
+ * "View machines, Manage machines", or "Full access". A personal workspace has
+ * no admin scope: there every scope together is the full access.
+ */
+export function accessWords(scopes: ReadonlyArray<string>, personal = false) {
+  if (scopes.includes('workspace:admin')) return 'Full access'
+  if (personal && ALL_SCOPES.every((s) => scopes.includes(s))) return 'Full access'
+  return scopes.map((s) => (SCOPE_WORDS as Record<string, string>)[s] ?? s).join(', ')
+}
+
 export const keysQuery = (orgId: string) =>
   queryOptions({
     queryKey: ['keys', orgId],

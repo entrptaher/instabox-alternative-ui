@@ -2,15 +2,8 @@ import '@fontsource-variable/jetbrains-mono'
 import { createFileRoute, useRouteContext } from '@tanstack/react-router'
 import { Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import {
-  Page,
-  PageHeader,
-  SettingRow,
-  SettingRows,
-  Toolbar,
-  ToolbarEnd,
-} from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
+import { CARD, CARD_HEAD, Page, PageHeader, SettingRow, SettingsCard } from '#/components/kit'
+import { Sections, sectionOf } from '#/components/sections'
 import { Button } from '#/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { isArrangement, parseLayouts, storeMany } from '#/lib/layouts'
@@ -18,7 +11,6 @@ import { DEFAULT_PREFS, setPrefs, usePrefs } from '#/lib/prefs'
 import {
   ANSI,
   SAMPLE_SESSION,
-  SAMPLE_SHORT,
   TERMINAL_FONTS,
   TERMINAL_THEMES,
   THEME_KEYS,
@@ -26,25 +18,27 @@ import {
 } from '#/lib/terminal-themes'
 import { cn } from '#/lib/utils'
 import type { KeyboardEvent } from 'react'
-import type { TileSpec } from '#/components/tiles'
 import type { Prefs } from '#/lib/prefs'
 import type { SampleLine, TerminalTheme } from '#/lib/terminal-themes'
 
+const SECTIONS = [
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'machines', label: 'Machines' },
+  { id: 'terminal', label: 'Terminal' },
+  { id: 'desktop', label: 'Desktop' },
+  { id: 'reset', label: 'Reset' },
+] as const
+type SectionId = (typeof SECTIONS)[number]['id']
+
 export const Route = createFileRoute('/_app/preferences')({
+  // The first section is the page's own address.
+  validateSearch: (search: Record<string, unknown>): { section?: SectionId } => {
+    const section = sectionOf(SECTIONS, search.section)
+    return section === SECTIONS[0].id ? {} : { section }
+  },
   head: () => ({ meta: [{ title: 'Preferences · instabox' }] }),
   component: PreferencesPage,
 })
-
-// Type 4. The dashboard at the left; the terminal and the desktop at the
-// right; the themes of the terminal over the whole width under them.
-const TILES = [
-  { id: 'appearance', title: 'Appearance', size: 'fit', span: 6 },
-  { id: 'machines', title: 'Machines', size: 'fit', span: 6 },
-  { id: 'reset', title: 'Reset', size: 'fit', span: 6 },
-  { id: 'terminal', title: 'Terminal', size: 'fit', column: 1, span: 6 },
-  { id: 'desktop', title: 'Desktop', size: 'fit', column: 1, span: 6 },
-  { id: 'themes', title: 'Terminal themes', size: 'fit', band: 1 },
-] as const satisfies ReadonlyArray<TileSpec>
 
 type Terminal = Prefs['terminal']
 
@@ -52,7 +46,7 @@ const change = (patch: Partial<Prefs>) => setPrefs((p) => ({ ...p, ...patch }))
 const changeTerminal = (patch: Partial<Terminal>) =>
   setPrefs((p) => ({ ...p, terminal: { ...p.terminal, ...patch } }))
 
-/** What "Reset to the defaults" keeps: the workspace and the mask are not set on this page. */
+/** What "Reset preferences" keeps: the workspace and the mask are not set on this page. */
 const defaultsFor = (p: Prefs): Prefs => ({
   ...DEFAULT_PREFS,
   workspace: p.workspace,
@@ -62,259 +56,285 @@ const defaultsFor = (p: Prefs): Prefs => ({
 
 function PreferencesPage() {
   const prefs = usePrefs()
-  const tiles = useTiles('preferences', TILES)
-  // The theme under the pointer in the list of themes, shown in the sample.
-  const [preview, setPreview] = useState<string | null>(null)
-  const t = prefs.terminal
-
+  const section = sectionOf(SECTIONS, Route.useSearch().section)
   return (
     <Page>
+      <PageHeader title="Preferences" />
+      <Sections items={SECTIONS} value={section} label="Preferences">
+        {section === 'appearance' && <AppearanceCard prefs={prefs} />}
+        {section === 'machines' && <MachinesCard prefs={prefs} />}
+        {section === 'terminal' && <TerminalCards prefs={prefs} />}
+        {section === 'desktop' && <DesktopCard prefs={prefs} />}
+        {section === 'reset' && <ResetCard prefs={prefs} />}
+      </Sections>
+    </Page>
+  )
+}
+
+function AppearanceCard({ prefs }: { prefs: Prefs }) {
+  return (
+    <SettingsCard title="Appearance">
+      <Choice
+        id="pref-theme"
+        label="Theme"
+        value={prefs.theme}
+        options={[
+          ['dark', 'Dark'],
+          ['light', 'Light'],
+          ['system', 'System'],
+        ]}
+        onChange={(theme) => change({ theme })}
+      />
+      <Choice
+        id="pref-density"
+        label="Density"
+        value={prefs.density}
+        options={[
+          ['comfortable', 'Comfortable'],
+          ['compact', 'Compact'],
+        ]}
+        onChange={(density) => change({ density })}
+      />
+      <Choice
+        id="pref-width"
+        label="Page width"
+        value={prefs.width}
+        options={[
+          ['fit', 'Centred'],
+          ['full', 'Full window'],
+        ]}
+        onChange={(width) => change({ width })}
+      />
+      <Choice
+        id="pref-sidebar"
+        label="Sidebar"
+        value={prefs.sidebar}
+        options={[
+          ['open', 'With words'],
+          ['rail', 'Icons only'],
+        ]}
+        onChange={(sidebar) => change({ sidebar })}
+      />
+      <Choice
+        id="pref-time"
+        label="Times"
+        value={prefs.time}
+        options={[
+          ['relative', '9m ago'],
+          ['absolute', 'Date and time'],
+        ]}
+        onChange={(time) => change({ time })}
+      />
+      <Choice
+        id="pref-layout"
+        label="Default layout"
+        hint="For each page with a Layout menu, until you pick another there."
+        value={prefs.layout}
+        options={[
+          ['bento', 'Bento'],
+          ['columns', 'Columns'],
+          ['tabbed', 'Tabbed'],
+        ]}
+        onChange={(layout) => change({ layout })}
+      />
+    </SettingsCard>
+  )
+}
+
+function MachinesCard({ prefs }: { prefs: Prefs }) {
+  return (
+    <SettingsCard title="Machines">
+      <Choice
+        id="pref-refresh"
+        label="Refresh machines every"
+        hint="Off: only when you open a page or act on a machine."
+        value={String(prefs.machines.refresh)}
+        options={[
+          ['5', '5 s'],
+          ['15', '15 s'],
+          ['30', '30 s'],
+          ['60', '1 min'],
+          ['0', 'Off'],
+        ]}
+        onChange={(v) =>
+          change({
+            machines: {
+              ...prefs.machines,
+              refresh: Number(v) as Prefs['machines']['refresh'],
+            },
+          })
+        }
+      />
+      <Choice
+        id="pref-open"
+        label="Open a machine on"
+        value={prefs.machine.open}
+        options={[
+          ['overview', 'Overview'],
+          ['last', 'The last view'],
+        ]}
+        onChange={(open) => change({ machine: { ...prefs.machine, open } })}
+      />
+    </SettingsCard>
+  )
+}
+
+/**
+ * The terminal: a live sample over its settings. The sample stays in view
+ * while the settings scroll, and shows the theme under the pointer.
+ */
+function TerminalCards({ prefs }: { prefs: Prefs }) {
+  const t = prefs.terminal
+  // The theme under the pointer in the list of themes.
+  const [preview, setPreview] = useState<string | null>(null)
+  const shown = terminalTheme(preview ?? t.theme)
+  return (
+    <>
       {/* The blink of the sample's cursor; React puts it in the head once. */}
       <style href="terminal-blink" precedence="default">
         {'@keyframes terminal-blink { 50% { opacity: 0 } }'}
       </style>
-      <PageHeader title="Preferences" />
-      <Toolbar>
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
-      </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="appearance">
-          <SettingRows>
-            <Choice
-              id="pref-theme"
-              label="Theme"
-              hint="System follows the light or dark setting of your computer."
-              value={prefs.theme}
-              options={[
-                ['dark', 'Dark'],
-                ['light', 'Light'],
-                ['system', 'System'],
-              ]}
-              onChange={(theme) => change({ theme })}
-            />
-            <Choice
-              id="pref-density"
-              label="Density"
-              value={prefs.density}
-              options={[
-                ['comfortable', 'Comfortable'],
-                ['compact', 'Compact'],
-              ]}
-              onChange={(density) => change({ density })}
-            />
-            <Choice
-              id="pref-width"
-              label="Page width"
-              hint="Full uses the whole window for tables and tiles."
-              value={prefs.width}
-              options={[
-                ['fit', 'Centred'],
-                ['full', 'Full'],
-              ]}
-              onChange={(width) => change({ width })}
-            />
-            <Choice
-              id="pref-sidebar"
-              label="Sidebar"
-              value={prefs.sidebar}
-              options={[
-                ['open', 'With words'],
-                ['rail', 'Icons only'],
-              ]}
-              onChange={(sidebar) => change({ sidebar })}
-            />
-            <Choice
-              id="pref-time"
-              label="Times"
-              value={prefs.time}
-              options={[
-                ['relative', '9m ago'],
-                ['absolute', 'Date and time'],
-              ]}
-              onChange={(time) => change({ time })}
-            />
-            <Choice
-              id="pref-layout"
-              label="Tile layout"
-              hint="For every page without a layout of its own. A page's Layout menu picks another for that page, and Zen."
-              value={prefs.layout}
-              options={[
-                ['bento', 'Bento'],
-                ['columns', 'Columns'],
-                ['tabbed', 'Tabbed'],
-              ]}
-              onChange={(layout) => change({ layout })}
-            />
-          </SettingRows>
-        </Tile>
-        <Tile id="machines">
-          <SettingRows>
-            <Choice
-              id="pref-refresh"
-              label="Read the list again"
-              hint="Off: the list changes only when you open a page or act on a machine."
-              value={String(prefs.machines.refresh)}
-              options={[
-                ['5', '5 s'],
-                ['15', '15 s'],
-                ['30', '30 s'],
-                ['60', '1 min'],
-                ['0', 'Off'],
-              ]}
-              onChange={(v) =>
-                change({
-                  machines: {
-                    ...prefs.machines,
-                    refresh: Number(v) as Prefs['machines']['refresh'],
-                  },
-                })
-              }
-            />
-            <Choice
-              id="pref-open"
-              label="A machine opens on"
-              value={prefs.machine.open}
-              options={[
-                ['overview', 'Overview'],
-                ['last', 'The last view'],
-              ]}
-              onChange={(open) => change({ machine: { ...prefs.machine, open } })}
-            />
-            <Choice
-              id="pref-dock"
-              label="Terminal dock"
-              hint="Automatic: at the right when the pane is wide enough, else at the bottom."
-              value={prefs.dock.side}
-              options={[
-                ['auto', 'Automatic'],
-                ['left', 'Left'],
-                ['bottom', 'Bottom'],
-                ['right', 'Right'],
-              ]}
-              onChange={(side) => change({ dock: { ...prefs.dock, side } })}
-            />
-          </SettingRows>
-        </Tile>
-        <Tile id="desktop">
-          <SettingRows>
-            <Choice
-              id="pref-control"
-              label="The desktop opens"
-              hint="In control: your keys and pointer reach the desktop at once, and the agent waits until you hand it back."
-              value={prefs.desktop.control ? 'control' : 'view'}
-              options={[
-                ['view', 'View only'],
-                ['control', 'In control'],
-              ]}
-              onChange={(v) => change({ desktop: { control: v === 'control' } })}
-            />
-          </SettingRows>
-        </Tile>
-        <Tile id="reset">
-          <ResetRows prefs={prefs} />
-        </Tile>
-        <Tile id="terminal" action={terminalTheme(preview ?? t.theme).label}>
-          <div id="terminal" className="scroll-mt-6 border-b border-border">
+      {/* Its ground covers what scrolls under it, up to the top of the window. */}
+      <div className="sticky top-0 z-10 -mx-1 -mt-4 -mb-3 bg-canvas px-1 pt-4 pb-3 @3xl/page:-mt-8 @3xl/page:pt-8">
+        <section aria-label="Sample" className={CARD}>
+          <header className={CARD_HEAD}>
+            <h2 className="truncate font-medium">Sample</h2>
+            <span className="text-muted-foreground">{shown.label}</span>
+          </header>
+          {/* As in a terminal, the last lines are the ones in view. */}
+          <div
+            className="flex max-h-[34dvh] flex-col justify-end overflow-hidden"
+            style={{ background: shown.theme.background }}
+          >
             <Sample
               lines={SAMPLE_SESSION}
-              theme={terminalTheme(preview ?? t.theme).theme}
+              theme={shown.theme}
               terminal={t}
               cursor
-              className="px-(--pad) py-3"
+              className="flex-none px-(--pad) py-3"
             />
           </div>
-          <SettingRows>
-            <Choice
-              id="pref-font"
-              label="Font"
-              value={t.font}
-              options={[
-                ['system', TERMINAL_FONTS.system.label],
-                ['jetbrains-mono', TERMINAL_FONTS['jetbrains-mono'].label],
-              ]}
-              onChange={(font) => changeTerminal({ font })}
-            />
-            <Choice
-              id="pref-size"
-              label="Size"
-              value={String(t.size)}
-              options={[12, 13, 14, 15, 16].map((n) => [String(n), String(n)])}
-              onChange={(v) => changeTerminal({ size: Number(v) as Terminal['size'] })}
-            />
-            <Choice
-              id="pref-cursor"
-              label="Cursor"
-              value={t.cursor}
-              options={[
-                ['block', 'Block'],
-                ['bar', 'Bar'],
-                ['underline', 'Underline'],
-              ]}
-              onChange={(cursor) => changeTerminal({ cursor })}
-            />
-            <Choice
-              id="pref-blink"
-              label="Cursor blink"
-              value={t.blink ? 'on' : 'off'}
-              options={[
-                ['on', 'Blink'],
-                ['off', 'Steady'],
-              ]}
-              onChange={(v) => changeTerminal({ blink: v === 'on' })}
-            />
-            <Choice
-              id="pref-scrollback"
-              label="Scrollback"
-              hint="The lines you can scroll back to. More lines take more memory in this tab."
-              value={String(t.scrollback)}
-              options={[
-                ['1000', '1,000'],
-                ['5000', '5,000'],
-                ['20000', '20,000'],
-              ]}
-              onChange={(v) =>
-                changeTerminal({ scrollback: Number(v) as Terminal['scrollback'] })
-              }
-            />
-            <Choice
-              id="pref-connect"
-              label="Connect"
-              hint="Each new connection counts as activity on the machine and restarts its idle time; an open terminal that is silent does not."
-              value={t.connect}
-              options={[
-                ['open', 'When it opens'],
-                ['click', 'When I click'],
-              ]}
-              onChange={(connect) => changeTerminal({ connect })}
-            />
-            <Choice
-              id="pref-keep"
-              label="Keep open"
-              hint="How long a hidden terminal stays connected, so that a refresh shows the same screen."
-              value={String(t.keep)}
-              options={[
-                ['0', 'At once'],
-                ['30', '30 s'],
-                ['120', '2 min'],
-                ['600', '10 min'],
-                ['1800', '30 min'],
-              ]}
-              onChange={(v) => changeTerminal({ keep: Number(v) as Terminal['keep'] })}
-            />
-          </SettingRows>
-        </Tile>
-        <Tile id="themes" action={`${THEME_KEYS.length} themes`}>
-          <ThemeGrid
-            value={t.theme}
-            terminal={t}
-            onPreview={setPreview}
-            onChoose={(theme) => changeTerminal({ theme })}
-          />
-        </Tile>
-      </Tiles>
-    </Page>
+        </section>
+      </div>
+      <SettingsCard title="Theme">
+        <ThemeGrid
+          value={t.theme}
+          terminal={t}
+          onPreview={setPreview}
+          onChoose={(theme) => changeTerminal({ theme })}
+        />
+      </SettingsCard>
+      <SettingsCard title="Text and cursor">
+        <Choice
+          id="pref-font"
+          label="Font"
+          value={t.font}
+          options={[
+            ['system', TERMINAL_FONTS.system.label],
+            ['jetbrains-mono', TERMINAL_FONTS['jetbrains-mono'].label],
+          ]}
+          onChange={(font) => changeTerminal({ font })}
+        />
+        <Choice
+          id="pref-size"
+          label="Size"
+          value={String(t.size)}
+          options={[12, 13, 14, 15, 16].map((n) => [String(n), String(n)])}
+          onChange={(v) => changeTerminal({ size: Number(v) as Terminal['size'] })}
+        />
+        <Choice
+          id="pref-cursor"
+          label="Cursor"
+          value={t.cursor}
+          options={[
+            ['block', 'Block'],
+            ['bar', 'Bar'],
+            ['underline', 'Underline'],
+          ]}
+          onChange={(cursor) => changeTerminal({ cursor })}
+        />
+        <Choice
+          id="pref-blink"
+          label="Cursor blink"
+          value={t.blink ? 'on' : 'off'}
+          options={[
+            ['on', 'Blink'],
+            ['off', 'Steady'],
+          ]}
+          onChange={(v) => changeTerminal({ blink: v === 'on' })}
+        />
+      </SettingsCard>
+      <SettingsCard title="Behavior">
+        <Choice
+          id="pref-dock"
+          label="Position"
+          hint="Automatic: at the right in a wide window, else at the bottom."
+          value={prefs.dock.side}
+          options={[
+            ['auto', 'Automatic'],
+            ['left', 'Left'],
+            ['bottom', 'Bottom'],
+            ['right', 'Right'],
+          ]}
+          onChange={(side) => change({ dock: { ...prefs.dock, side } })}
+        />
+        <Choice
+          id="pref-scrollback"
+          label="Scrollback"
+          hint="Lines you can scroll back to. More lines use more memory."
+          value={String(t.scrollback)}
+          options={[
+            ['1000', '1,000'],
+            ['5000', '5,000'],
+            ['20000', '20,000'],
+          ]}
+          onChange={(v) => changeTerminal({ scrollback: Number(v) as Terminal['scrollback'] })}
+        />
+        <Choice
+          id="pref-connect"
+          label="Connect"
+          hint="Each new connection counts as activity and restarts the idle time."
+          value={t.connect}
+          options={[
+            ['open', 'When it opens'],
+            ['click', 'When I click'],
+          ]}
+          onChange={(connect) => changeTerminal({ connect })}
+        />
+        <Choice
+          id="pref-keep"
+          label="Keep connected"
+          hint="How long a hidden terminal stays connected."
+          value={String(t.keep)}
+          options={[
+            ['0', 'Off'],
+            ['30', '30 s'],
+            ['120', '2 min'],
+            ['600', '10 min'],
+            ['1800', '30 min'],
+          ]}
+          onChange={(v) => changeTerminal({ keep: Number(v) as Terminal['keep'] })}
+        />
+      </SettingsCard>
+    </>
+  )
+}
+
+function DesktopCard({ prefs }: { prefs: Prefs }) {
+  return (
+    <SettingsCard title="Desktop">
+      <Choice
+        id="pref-control"
+        label="Open a desktop"
+        hint="In control: your keys and pointer act at once, and the agent waits."
+        value={prefs.desktop.control ? 'control' : 'view'}
+        options={[
+          ['view', 'View only'],
+          ['control', 'In control'],
+        ]}
+        onChange={(v) => change({ desktop: { control: v === 'control' } })}
+      />
+    </SettingsCard>
   )
 }
 
@@ -342,7 +362,7 @@ function Choice<V extends string>({
         variant="outline"
         aria-label={label}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="max-sm:w-full max-sm:[&>*]:flex-auto"
+        className="@max-lg/block:w-full @max-lg/block:[&>*]:flex-auto @max-lg/block:[&>*]:px-1"
         value={value}
         // A click on the chosen item would clear it; one stays chosen.
         onValueChange={(v) => v && onChange(v as V)}
@@ -357,6 +377,9 @@ function Choice<V extends string>({
   )
 }
 
+// The pages with a Layout menu. The cookie can still hold a layout of a page that no longer has tiles.
+const TILE_PAGES = new Set(['machines', 'overview', 'machinefiles', 'machinelogs', 'usage', 'ci'])
+
 /**
  * The pages with a layout of their own: an arrangement, a preset, or folded
  * and hidden tiles. The machine's Overview counts once for its three widths.
@@ -368,52 +391,54 @@ function ownLayouts(stored: Readonly<Record<string, string>>) {
     else if (key.endsWith('flags')) pages.add(key.slice(0, -5))
     else if (isArrangement(value)) pages.add(key.replace(/^overview\d$/, 'overview'))
   }
-  return pages.size
+  return [...pages].filter((page) => TILE_PAGES.has(page)).length
 }
 
-/** "Reset the layout of every page" and "Reset to the defaults", each off when there is nothing to reset. */
-function ResetRows({ prefs }: { prefs: Prefs }) {
+/** "Reset layouts" and "Reset preferences"; where there is nothing to reset, it says so. */
+function ResetCard({ prefs }: { prefs: Prefs }) {
   // The arrangements the server rendered with; the browser's own after the first render.
   const rendered = useRouteContext({ from: '__root__' }).layouts
   const [changed, setChanged] = useState(() => ownLayouts(rendered ?? {}))
   useEffect(() => setChanged(ownLayouts(parseLayouts(document.cookie))), [])
-  const defaults = defaultsFor(prefs)
-  const atDefaults = JSON.stringify(defaults) === JSON.stringify(prefs)
+  const atDefaults = JSON.stringify(defaultsFor(prefs)) === JSON.stringify(prefs)
+  const none = <span className="text-muted-foreground">At the default</span>
   return (
-    <SettingRows>
+    <SettingsCard title="Reset">
       <SettingRow
-        label="Tile layouts"
+        label="Page layouts"
         hint={
-          changed
-            ? `${changed} ${changed === 1 ? 'page has' : 'pages have'} a layout of your own.`
-            : 'Every page has its designed layout.'
+          changed > 0 &&
+          `${changed} ${changed === 1 ? 'page has' : 'pages have'} a layout of your own.`
         }
       >
-        <Button
-          variant="outline"
-          disabled={!changed}
-          onClick={() => {
-            const stored = parseLayouts(document.cookie)
-            storeMany(Object.fromEntries(Object.keys(stored).map((key) => [key, null])))
-            setChanged(0)
-          }}
-        >
-          Reset the layout of every page
-        </Button>
+        {changed > 0 ? (
+          <Button
+            variant="outline"
+            onClick={() => {
+              const stored = parseLayouts(document.cookie)
+              storeMany(Object.fromEntries(Object.keys(stored).map((key) => [key, null])))
+              setChanged(0)
+            }}
+          >
+            Reset layouts
+          </Button>
+        ) : (
+          none
+        )}
       </SettingRow>
       <SettingRow
         label="Preferences"
-        hint="Every setting on this page goes back to its default. The workspace and masked names stay."
+        hint={!atDefaults && 'Every setting on this page. The workspace and hidden names stay.'}
       >
-        <Button
-          variant="outline"
-          disabled={atDefaults}
-          onClick={() => setPrefs(defaultsFor)}
-        >
-          Reset to the defaults
-        </Button>
+        {atDefaults ? (
+          none
+        ) : (
+          <Button variant="outline" onClick={() => setPrefs(defaultsFor)}>
+            Reset preferences
+          </Button>
+        )}
       </SettingRow>
-    </SettingRows>
+    </SettingsCard>
   )
 }
 
@@ -493,10 +518,20 @@ function SampleCursor({ theme, terminal }: { theme: TerminalTheme['theme']; term
   )
 }
 
+/** One line in the main colours of a theme, for its card. */
+const SAMPLE_LINE: Array<SampleLine> = [
+  [
+    { text: '~/app', fg: 'blue', bold: true },
+    { text: '$ test ' },
+    { text: '✓ ', fg: 'green' },
+    { text: '✗', fg: 'red' },
+  ],
+]
+
 /**
- * Every theme as a card with a short session in it and its 16 colours. A
- * radio group: the arrows move through it and choose; the theme under the
- * pointer or the focus shows in the large sample.
+ * Every theme as a small card: one line of text and its 16 colours. A radio
+ * group: the arrows move through it and choose; the theme under the pointer
+ * or the focus shows in the large sample.
  */
 function ThemeGrid({
   value,
@@ -524,7 +559,7 @@ function ThemeGrid({
       ref={grid}
       role="radiogroup"
       aria-label="Terminal theme"
-      className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4 p-(--pad)"
+      className="grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-3 p-(--pad)"
       onMouseLeave={() => onPreview(null)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onPreview(null)
@@ -554,7 +589,7 @@ function ThemeGrid({
           >
             <div style={{ background: t.theme.background }}>
               <Sample
-                lines={SAMPLE_SHORT}
+                lines={SAMPLE_LINE}
                 theme={t.theme}
                 terminal={terminal}
                 fontSize={12}

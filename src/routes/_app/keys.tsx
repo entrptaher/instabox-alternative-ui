@@ -23,6 +23,7 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
+import { ScopeList } from '#/components/scope-list'
 import { Tile, Tiles, useTiles } from '#/components/tiles'
 import type { TileSpec } from '#/components/tiles'
 import {
@@ -56,7 +57,10 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import {
+  ALL_SCOPES,
+  accessWords,
   keysQuery,
   useCreateKey,
   useRevokeKey,
@@ -67,7 +71,8 @@ import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { FormEvent, MouseEvent } from 'react'
 import type { ApiKey } from '#/instabox/account-queries'
-import type { Org, Schemas } from '#/instabox/client'
+import type { Scope } from '#/components/scope-list'
+import type { Org } from '#/instabox/client'
 
 export const Route = createFileRoute('/_app/keys')({
   loader: loadKeys,
@@ -75,16 +80,6 @@ export const Route = createFileRoute('/_app/keys')({
   component: KeysPage,
 })
 
-// A workspace key without scopes manages the workspace; a personal org's key
-// must name its scopes, so it gets every one of them.
-const ALL_SCOPES: Array<Schemas['APIKeyScope']> = [
-  'machines:read',
-  'machines:write',
-  'machines:delete',
-  'images:read',
-  'images:write',
-  'images:delete',
-]
 
 // One tile: the keys over the frame's width.
 const TILES = [
@@ -101,6 +96,7 @@ function KeysPage() {
 
   const q = query.trim().toLowerCase()
   const filtered = keys.data?.filter((k) => k.name.toLowerCase().includes(q))
+  const words = (k: ApiKey) => accessWords(k.scopes, org.personal)
   const { sorted: shown, ...sortProps } = useSort(filtered, KEY_SORT, {
     key: 'name',
     dir: 'asc',
@@ -129,7 +125,7 @@ function KeysPage() {
           <ErrorNote error={keys.error} onRetry={() => keys.refetch()} />
         ) : keys.data.length === 0 ? (
           <Empty title="No API keys">
-            A key lets a program use this workspace through the API.
+            A key lets a script or a program use this workspace.
           </Empty>
         ) : !shown || shown.length === 0 ? (
           <Empty title="No key matches">
@@ -142,25 +138,31 @@ function KeysPage() {
             <TableHeader>
               <TableRow className={TABLE.headRow}>
                 <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
-                <SortHead label="Key" column="key" style={share(45)} {...sortProps} />
                 <SortHead
-                  label="Scopes"
-                  column="scopes"
-                  className="hidden lg:table-cell"
+                  label="Key"
+                  column="key"
+                  className={KEY}
+                  style={share(45)}
+                  {...sortProps}
+                />
+                <SortHead
+                  label="Access"
+                  column="access"
+                  className={ACCESS}
                   style={share(110)}
                   {...sortProps}
                 />
                 <SortHead
                   label="Last used"
                   column="used"
-                  className="hidden md:table-cell"
+                  className={TIMES}
                   style={share(45)}
                   {...sortProps}
                 />
                 <SortHead
                   label="Expires"
                   column="expires"
-                  className="hidden md:table-cell"
+                  className={TIMES}
                   style={share(45)}
                   {...sortProps}
                 />
@@ -172,45 +174,50 @@ function KeysPage() {
             <TableBody>
               {shown.map((k) => (
                 <TableRow key={k.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                    <span title={k.name}>{k.name}</span>
+                  <TableCell className={cn(TABLE.cell, '@max-4xl/tile:py-1.5')}>
+                    <span className="block truncate font-medium" title={k.name}>
+                      {k.name}
+                    </span>
+                    {/* The facts of the columns that have no room. */}
+                    <span className="flex flex-wrap gap-x-3 text-xs whitespace-normal text-muted-foreground @4xl/tile:hidden">
+                      <span className="font-mono @md/tile:hidden">{k.prefix}…</span>
+                      <span title={k.scopes.join(', ')}>{words(k)}</span>
+                      <span className="@2xl/tile:hidden">
+                        {k.lastUsedAt ? (
+                          <>
+                            Used <Time iso={k.lastUsedAt} />
+                          </>
+                        ) : (
+                          'Never used'
+                        )}
+                      </span>
+                      {k.expiresAt && (
+                        <span className="@2xl/tile:hidden">
+                          {expired(k) ? 'Expired' : 'Expires'} <Time iso={k.expiresAt} />
+                        </span>
+                      )}
+                    </span>
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'font-mono text-muted-foreground',
-                    )}
+                    className={cn(TABLE.cell, TABLE.clip, 'font-mono text-muted-foreground', KEY)}
                   >
                     {k.prefix}…
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'hidden text-muted-foreground lg:table-cell',
-                    )}
+                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', ACCESS)}
                   >
-                    <span title={k.scopes.join(', ')}>{k.scopes.join(', ')}</span>
+                    <span title={k.scopes.join(', ')}>{words(k)}</span>
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'hidden text-muted-foreground md:table-cell',
-                    )}
+                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', TIMES)}
                   >
                     <TimeOrNever iso={k.lastUsedAt} />
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'hidden text-muted-foreground md:table-cell',
-                    )}
+                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', TIMES)}
                   >
-                    {k.expiresAt && Date.parse(k.expiresAt) < renderNow() ? (
-                      'Expired'
+                    {expired(k) ? (
+                      <span title={k.expiresAt ?? undefined}>Expired</span>
                     ) : (
                       <TimeOrNever iso={k.expiresAt} />
                     )}
@@ -233,10 +240,10 @@ function KeysPage() {
                 <TableCell className={TABLE.foot}>
                   {countOf(shown.length, keys.data.length, 'key')}
                 </TableCell>
-                <TableCell className={TABLE.foot} />
-                <TableCell className={cn(TABLE.foot, 'hidden lg:table-cell')} />
-                <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
-                <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                <TableCell className={cn(TABLE.foot, KEY)} />
+                <TableCell className={cn(TABLE.foot, ACCESS)} />
+                <TableCell className={cn(TABLE.foot, TIMES)} />
+                <TableCell className={cn(TABLE.foot, TIMES)} />
                 <TableCell className={TABLE.foot} />
               </TableRow>
             </TableFooter>
@@ -255,10 +262,18 @@ function KeysPage() {
   )
 }
 
+// The width of the tile from which each column shows; until then its fact is
+// the second line of the name.
+const KEY = 'hidden @md/tile:table-cell'
+const TIMES = 'hidden @2xl/tile:table-cell'
+const ACCESS = 'hidden @4xl/tile:table-cell'
+
+const expired = (k: ApiKey) => k.expiresAt !== null && Date.parse(k.expiresAt) < renderNow()
+
 const KEY_SORT = {
   name: (k: ApiKey) => k.name,
   key: (k: ApiKey) => k.prefix,
-  scopes: (k: ApiKey) => k.scopes.join(', '),
+  access: (k: ApiKey) => accessWords(k.scopes),
   used: (k: ApiKey) => timeValue(k.lastUsedAt),
   expires: (k: ApiKey) => timeValue(k.expiresAt),
 }
@@ -293,18 +308,25 @@ function CreateKeyDialog({
 function CreateKeyForm({ org, onDone }: { org: Org; onDone: () => void }) {
   const create = useCreateKey()
   const [name, setName] = useState('')
+  const [access, setAccess] = useState<'full' | 'limited'>('full')
+  const [scopes, setScopes] = useState<Array<Scope>>(['machines:read'])
   const [secret, setSecret] = useState<string | null>(null)
+  const valid = name.trim() !== '' && (access === 'full' || scopes.length > 0)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const trimmed = name.trim()
-    if (!trimmed) return
+    if (!valid) return
     create.mutate(
       {
         orgId: org.id,
         body: {
           name: trimmed,
-          ...(org.personal && { scopes: ALL_SCOPES }),
+          // A workspace key without scopes has full access; the key of a personal
+          // workspace must name its scopes, so it gets every one of them.
+          ...(access === 'limited'
+            ? { scopes }
+            : org.personal && { scopes: ALL_SCOPES }),
         },
       },
       {
@@ -354,13 +376,37 @@ function CreateKeyForm({ org, onDone }: { org: Org; onDone: () => void }) {
             spellCheck={false}
           />
         </div>
+        <div className="grid gap-2">
+          <Label id="key-access">Access</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-labelledby="key-access"
+            value={access}
+            onValueChange={(next) => next && setAccess(next as 'full' | 'limited')}
+          >
+            <ToggleGroupItem value="full">Full access</ToggleGroupItem>
+            <ToggleGroupItem value="limited">Only what I choose</ToggleGroupItem>
+          </ToggleGroup>
+          {access === 'full' ? (
+            <p className="text-xs text-muted-foreground">
+              {org.personal
+                ? 'All machines and snapshots of this workspace.'
+                : 'Everything an admin of this workspace can do.'}
+            </p>
+          ) : (
+            <div role="group" aria-labelledby="key-access" className="mt-1">
+              <ScopeList value={scopes} onChange={setScopes} />
+            </div>
+          )}
+        </div>
         <DialogFooter className="pt-2">
           <Button type="button" variant="outline" onClick={onDone}>
             Cancel
           </Button>
           <Button
             type="submit"
-            disabled={!name.trim() || create.isPending}
+            disabled={!valid || create.isPending}
             aria-busy={create.isPending}
           >
             {create.isPending && <Spinner />}
@@ -412,7 +458,7 @@ function RevokeKeyDialog({
             Revoke {shown?.name}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Programs that use this key stop working.
+            Programs that use this key stop working at once.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

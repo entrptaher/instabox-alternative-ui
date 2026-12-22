@@ -1,8 +1,8 @@
 // The workspace's own settings and people: its name, the invite code, OAuth
-// apps and the apps that have access, machine identities, exports; and the
+// apps and the apps that have access, service identities, exports; and the
 // changes to members and invitations. Who may call each route is in the API's
-// description (schema.d.ts); the pages show a control the role cannot use as
-// unavailable, with the reason.
+// description (schema.d.ts); in place of a control the role cannot use, the
+// pages show the value and the reason.
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { membersQuery } from './account-queries'
 import { api, retryRead, unwrap } from './client'
@@ -181,7 +181,7 @@ export function useRevokeGrant() {
 }
 
 // ---------------------------------------------------------------------------
-// Machine identities: tokens that the proxy of a machine adds to requests to
+// Service identities: tokens that the proxy of a machine adds to requests to
 // a service's own API, so the service knows which machine calls.
 
 /** Every member lists; 400 `feature_disabled` when identities are off for the workspace. */
@@ -370,7 +370,7 @@ interface Context {
   context: { queryClient: QueryClient; prefs: Prefs }
 }
 
-/** Workspace settings: every tile's read starts; none is waited for. */
+/** Workspace settings: the read of every section starts; none is waited for. */
 export function loadSettings({ context: { queryClient, prefs } }: Context) {
   void startForWorkspace(queryClient, prefs, (orgId) => [
     queryClient.prefetchQuery(orgQuery(orgId)),

@@ -1,32 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowUpRight, Download, PackagePlus, Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import {
   ConfirmDialog,
   CopyButton,
+  Empty,
   ErrorNote,
   Field,
   Fields,
+  Hint,
   Page,
   PageHeader,
   RowActions,
   RowButton,
   SettingRow,
-  SettingRows,
+  SettingsCard,
   SkeletonFields,
   SkeletonRows,
   Spinner,
   TABLE,
   Time,
-  Toolbar,
-  ToolbarEnd,
   share,
 } from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
+import { ScopeList } from '#/components/scope-list'
+import { Sections, sectionOf } from '#/components/sections'
 import { Button } from '#/components/ui/button'
-import { Checkbox } from '#/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -47,6 +47,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
+import { ALL_SCOPES, accessWords } from '#/instabox/account-queries'
 import { OFFICIAL } from '#/instabox/billing-queries'
 import { ApiError, errorMessage } from '#/instabox/client'
 import { orgQuery } from '#/instabox/queries'
@@ -74,7 +75,7 @@ import {
 import { useDashboard } from '#/lib/dashboard'
 import { bytes, capitalize } from '#/lib/format'
 import { cn } from '#/lib/utils'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
 import type { Me, Org } from '#/instabox/client'
 import type {
   ExportList,
@@ -84,34 +85,27 @@ import type {
   OAuthGrant,
   Scope,
 } from '#/instabox/workspace-queries'
-import type { TileSpec } from '#/components/tiles'
+
+const SECTIONS = [
+  { id: 'general', label: 'General' },
+  { id: 'invite', label: 'Invite code' },
+  { id: 'apps', label: 'Apps' },
+  { id: 'identities', label: 'Service identities' },
+  { id: 'export', label: 'Data export' },
+] as const
+type SectionId = (typeof SECTIONS)[number]['id']
 
 export const Route = createFileRoute('/_app/settings')({
+  // The first section is the page's own address.
+  validateSearch: (search: Record<string, unknown>): { section?: SectionId } => {
+    const section = sectionOf(SECTIONS, search.section)
+    return section === SECTIONS[0].id ? {} : { section }
+  },
   loader: loadSettings,
   head: () => ({ meta: [{ title: 'Settings · instabox' }] }),
   component: SettingsPage,
 })
 
-// Type 4: the workspace and the apps that act for it at the left; the code,
-// the access others have and the exports at the right; deleting it last.
-const TILES = [
-  { id: 'workspace', title: 'Workspace', size: 'fit', span: 6 },
-  { id: 'apps', title: 'OAuth apps', size: 'fit', span: 6, grow: true },
-  { id: 'identities', title: 'Machine identities', size: 'fit', span: 6, grow: true },
-  { id: 'code', title: 'Invite code', size: 'fit', column: 1, span: 6 },
-  { id: 'grants', title: 'Apps with access', size: 'fit', column: 1, span: 6, grow: true },
-  { id: 'exports', title: 'Exports', size: 'fit', column: 1, span: 6 },
-  { id: 'delete', title: 'Delete the workspace', size: 'fit', band: 1 },
-] as const satisfies ReadonlyArray<TileSpec>
-
-const ALL_SCOPES: Array<Scope> = [
-  'machines:read',
-  'machines:write',
-  'machines:delete',
-  'images:read',
-  'images:write',
-  'images:delete',
-]
 /** What an app may ask for when the form names no scopes: the API's own default. */
 const DEFAULT_SCOPES: Array<Scope> = [
   'machines:read',
@@ -120,82 +114,44 @@ const DEFAULT_SCOPES: Array<Scope> = [
   'images:read',
 ]
 
+const MAX_APPS = 10
+const MAX_IDENTITIES = 16
+
 const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' } as const
 
 /** The status code of a failed read, for the reason it gives. */
 const statusOf = (e: unknown) => (e instanceof ApiError ? e.status : 0)
 
+/** The second line of a first cell: the facts of the columns that have no room. */
+const UNDER = 'flex flex-wrap gap-x-3 text-xs font-normal whitespace-normal text-muted-foreground'
+
 function SettingsPage() {
   const { org: listed, me } = useDashboard()
   const detail = useQuery(orgQuery(listed.id))
   const org = detail.data ?? listed
-  // A personal workspace cannot be deleted: it has no delete tile.
-  const specs = useMemo(
-    () => (org.personal ? TILES.filter((t) => t.id !== 'delete') : TILES),
-    [org.personal],
-  )
-  const tiles = useTiles('settings', specs)
+  const section = sectionOf(SECTIONS, Route.useSearch().section)
   return (
     <Page>
       <PageHeader title="Settings" />
-      <Toolbar>
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
-      </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="workspace" action={ROLE[org.role ?? 'member']}>
-          <WorkspaceTile org={org} />
-        </Tile>
-        <Tile id="apps">
-          <AppsTile org={org} me={me} />
-        </Tile>
-        <Tile id="identities">
-          <IdentitiesTile org={org} />
-        </Tile>
-        <Tile id="code">
-          <InviteCodeTile org={org} />
-        </Tile>
-        <Tile id="grants">
-          <GrantsTile org={org} me={me} />
-        </Tile>
-        <Tile id="exports">
-          <ExportsTile org={org} />
-        </Tile>
-        <Tile id="delete">
-          <DeleteTile org={org} />
-        </Tile>
-      </Tiles>
+      <Sections items={SECTIONS} value={section} label="Settings">
+        {section === 'general' && (
+          <>
+            <WorkspaceCard org={org} />
+            {/* A personal workspace cannot be deleted. */}
+            {!org.personal && <DeleteCard org={org} />}
+          </>
+        )}
+        {section === 'invite' && <InviteCode org={org} />}
+        {section === 'apps' && (
+          <>
+            <AppsCard org={org} me={me} />
+            <GrantsCard org={org} me={me} />
+          </>
+        )}
+        {section === 'identities' && <IdentitiesCard org={org} />}
+        {section === 'export' && <ExportCard org={org} />}
+      </Sections>
     </Page>
-  )
-}
-
-/** A link to the official dashboard, in a new tab. */
-function OfficialLink({
-  path,
-  className,
-  disabled = false,
-  children,
-}: {
-  path: string
-  className?: string
-  disabled?: boolean
-  children: ReactNode
-}) {
-  if (disabled)
-    return (
-      <Button variant="outline" className={className} disabled>
-        {children}
-      </Button>
-    )
-  return (
-    <Button variant="outline" className={className} asChild>
-      <a href={`${OFFICIAL}${path}`} target="_blank" rel="noreferrer">
-        {children}
-        <ArrowUpRight aria-hidden />
-        <span className="sr-only">(opens the official dashboard)</span>
-      </a>
-    </Button>
   )
 }
 
@@ -245,13 +201,12 @@ function Secret({ value, label }: { value: string; label: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// The workspace: its name, ID, plan and the user's role.
+// General: the name, the ID and the plan; deleting the workspace last.
 
-function WorkspaceTile({ org }: { org: Org }) {
+function WorkspaceCard({ org }: { org: Org }) {
   const rename = useRenameOrg()
   const [draft, setDraft] = useState<string | null>(null)
   const name = draft ?? org.name
-  const can = manages(org)
   const dirty = name.trim() !== org.name && name.trim() !== ''
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -267,70 +222,98 @@ function WorkspaceTile({ org }: { org: Org }) {
     )
   }
   return (
-    <SettingRows>
-      <SettingRow
-        label="Name"
-        htmlFor="workspace-name"
-        hint={
-          can
-            ? 'Every member sees it in the workspace switcher.'
-            : 'Only the owner and admins rename the workspace.'
-        }
-      >
-        <form onSubmit={submit} className="flex w-full items-center gap-2 sm:w-auto">
-          <Input
-            id="workspace-name"
-            value={name}
-            maxLength={64}
-            autoComplete="off"
-            spellCheck={false}
-            disabled={!can || rename.isPending}
-            aria-describedby="workspace-name-hint"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setDraft(null)}
-            className="sm:w-56"
-          />
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={!can || !dirty || rename.isPending}
-            aria-busy={rename.isPending}
-          >
-            {rename.isPending && <Spinner />}
-            Rename
-          </Button>
-        </form>
-      </SettingRow>
+    <SettingsCard title="Workspace">
       <Fields>
+        <Field label="Name">
+          {manages(org) ? (
+            <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-2">
+              <Input
+                aria-label="Name"
+                value={name}
+                maxLength={64}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={rename.isPending}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setDraft(null)}
+                className="max-w-72"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={!dirty || rename.isPending}
+                aria-busy={rename.isPending}
+              >
+                {rename.isPending && <Spinner />}
+                Save
+              </Button>
+            </form>
+          ) : (
+            <>
+              <span className="truncate">{org.name}</span>
+              <span className="text-xs text-muted-foreground">Only the owner and admins rename it</span>
+            </>
+          )}
+        </Field>
         <Field label="ID">
           <span className="truncate font-mono text-muted-foreground">{org.id}</span>
           <CopyButton text={org.id} label="Copy the ID" />
         </Field>
         <Field label="Plan">
           <Link to="/billing" className="rounded-sm text-brand hover:underline">
-            {org.tier === 'free' ? 'Free' : capitalize(org.tier)}
+            {capitalize(org.tier)}
           </Link>
         </Field>
-        <Field label="Kind">{org.personal ? 'Personal: no other members' : 'Shared'}</Field>
+        {!org.personal && <Field label="Your role">{ROLE[org.role ?? 'member']}</Field>}
         <Field label="Created">
           <Time iso={org.createdAt} />
         </Field>
       </Fields>
-    </SettingRows>
+    </SettingsCard>
+  )
+}
+
+/** Deleting the workspace: on the official page. */
+function DeleteCard({ org }: { org: Org }) {
+  const support = org.tier === 'enterprise'
+  const may = org.role === 'owner'
+  return (
+    <SettingsCard title="Delete workspace" destructive>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-(--pad) py-3">
+        <p className="max-w-prose text-muted-foreground">
+          {!may
+            ? 'Only the owner can delete this workspace.'
+            : support
+              ? 'Support deletes an enterprise workspace for you.'
+              : 'Charges what it owes, then deletes its machines, snapshots and secrets and removes its members.'}
+        </p>
+        {may && support && (
+          <Button variant="outline" asChild>
+            <Link to="/support">Contact support</Link>
+          </Button>
+        )}
+        {may && !support && (
+          <Button
+            variant="outline"
+            className="text-destructive-text hover:text-destructive-text"
+            asChild
+          >
+            <a href={`${OFFICIAL}/settings`} target="_blank" rel="noreferrer">
+              Delete workspace…
+              <ArrowUpRight aria-hidden />
+              <span className="sr-only">(opens the official dashboard)</span>
+            </a>
+          </Button>
+        )}
+      </div>
+    </SettingsCard>
   )
 }
 
 // ---------------------------------------------------------------------------
 // The invite code: lets people outside the workspace make their own account.
 
-const CODE_STATE = {
-  unused: 'Not used yet',
-  partially_used: 'In use',
-  used: 'Used up',
-  revoked: 'Revoked',
-} as const
-
-function InviteCodeTile({ org }: { org: Org }) {
+function InviteCode({ org }: { org: Org }) {
   const can = manages(org)
   // A workspace without a paid plan has no code (402): it is not asked for.
   const paid = org.tier !== 'free'
@@ -338,98 +321,112 @@ function InviteCodeTile({ org }: { org: Org }) {
   const regenerate = useRegenerateInviteCode()
   const [confirming, setConfirming] = useState(false)
 
-  if (!can)
+  if (!can || !paid || code.isPending || code.isError)
     return (
-      <SettingRows>
-        <SettingRow label="Code" hint="Only the owner and admins see the invite code.">
-          <span className="text-muted-foreground">Hidden</span>
-        </SettingRow>
-      </SettingRows>
-    )
-  if (paid && code.isPending) return <SkeletonFields rows={5} />
-  if (!paid || code.isError || !code.data)
-    return !paid || statusOf(code.error) === 402 ? (
-      <SettingRows>
-        <SettingRow
-          label="Invite code"
-          hint="A paid plan comes with a code that lets people make their own instabox account."
-        >
-          <Button variant="outline" asChild>
-            <Link to="/billing">See the plan</Link>
-          </Button>
-        </SettingRow>
-      </SettingRows>
-    ) : (
-      <ErrorNote error={code.error} onRetry={() => code.refetch()} />
+      <SettingsCard title="Invite code">
+        {!can ? (
+          <Empty title="Only the owner and admins see the invite code" />
+        ) : !paid || statusOf(code.error) === 402 ? (
+          <Empty title="An invite code comes with a paid plan">
+            It lets people make their own instabox account.
+            <div className="mt-3">
+              <Button variant="outline" asChild>
+                <Link to="/billing">See the plan</Link>
+              </Button>
+            </div>
+          </Empty>
+        ) : code.isPending ? (
+          <SkeletonFields rows={3} />
+        ) : (
+          <ErrorNote error={code.error} onRetry={() => code.refetch()} />
+        )}
+      </SettingsCard>
     )
 
   const c = code.data
   const live = c.state !== 'revoked' && c.state !== 'used'
   return (
-    <SettingRows>
-      <SettingRow
-        label="Code"
-        hint="People who use it get their own instabox account. They do not join this workspace."
-      >
-        <code className="font-mono">{c.code}</code>
-        <CopyButton text={c.code} label="Copy the code" />
-      </SettingRow>
-      <Fields>
-        <Field label="Used" numeric>
-          {c.useCount} of {c.maxUses}
-        </Field>
-        <Field label="State" numeric>
-          {CODE_STATE[c.state]}
-        </Field>
-      </Fields>
-      {c.redeemers.length > 0 && (
-        <Table className={TABLE.fixed}>
-          <TableHeader>
-            <TableRow className={TABLE.headRow}>
-              <TableHead className={TABLE.head} style={share(100)}>
-                Joined with it
-              </TableHead>
-              <TableHead className={TABLE.head} style={share(50)}>
-                When
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {c.redeemers.map((r) => (
-              <TableRow key={`${r.login}-${r.redeemedAt}`} className={TABLE.row}>
-                <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-                  <span title={r.email ?? r.login}>{r.login}</span>
-                </TableCell>
-                <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
-                  <Time iso={r.redeemedAt} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      <SettingRow
-        label="New code"
-        hint={
-          live
-            ? 'For a code that leaked: this one stops working at once, and the new one gets the uses that are left.'
-            : 'This code cannot be replaced: it is used up or was revoked.'
-        }
-      >
-        <Button
-          variant="outline"
-          disabled={!live || regenerate.isPending}
-          aria-busy={regenerate.isPending}
-          onClick={() => setConfirming(true)}
+    <>
+      <SettingsCard title="Invite code">
+        <SettingRow
+          label="Code"
+          hint="Lets someone make their own instabox account. They do not join this workspace."
         >
-          {regenerate.isPending && <Spinner />}
-          New code…
-        </Button>
-      </SettingRow>
+          <code className="font-mono">{c.code}</code>
+          <CopyButton text={c.code} label="Copy the code" />
+        </SettingRow>
+        <SettingRow label="Used">
+          <span className="tabular-nums">
+            {c.state === 'revoked' && 'Revoked · '}
+            {c.useCount} of {c.maxUses} times
+          </span>
+        </SettingRow>
+        <SettingRow
+          label="New code"
+          hint={
+            live
+              ? 'For a code that leaked: the current one stops at once.'
+              : 'A code that is used up or revoked cannot be replaced.'
+          }
+        >
+          {live && (
+            <Button
+              variant="outline"
+              disabled={regenerate.isPending}
+              aria-busy={regenerate.isPending}
+              onClick={() => setConfirming(true)}
+            >
+              {regenerate.isPending && <Spinner />}
+              Replace code…
+            </Button>
+          )}
+        </SettingRow>
+      </SettingsCard>
+      {c.redeemers.length > 0 && (
+        <SettingsCard title="Joined with a code">
+          <Table className={TABLE.fixed}>
+            <TableHeader>
+              <TableRow className={TABLE.headRow}>
+                <TableHead className={TABLE.head} style={share(80)}>
+                  Person
+                </TableHead>
+                <TableHead className={cn(TABLE.head, 'hidden @lg/block:table-cell')} style={share(100)}>
+                  Email
+                </TableHead>
+                <TableHead className={TABLE.head} style={share(50)}>
+                  Joined
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {c.redeemers.map((r) => (
+                <TableRow key={`${r.login}-${r.redeemedAt}`} className={TABLE.row}>
+                  <TableCell className={cn(TABLE.cell, '@max-lg/block:py-1.5')}>
+                    <span className="block truncate font-medium" title={r.login}>
+                      {r.login}
+                    </span>
+                    {r.email && (
+                      <span className={cn(UNDER, 'wrap-anywhere @lg/block:hidden')}>{r.email}</span>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @lg/block:table-cell')}
+                  >
+                    {r.email && <span title={r.email}>{r.email}</span>}
+                  </TableCell>
+                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
+                    <Time iso={r.redeemedAt} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </SettingsCard>
+      )}
       <ConfirmDialog
         subject={confirming ? c : null}
         title={() => 'Replace the invite code?'}
-        description={() => 'The current code stops working at once. Anyone who has it needs the new one.'}
+        description={() => 'The current code stops working at once. The new one gets the uses that are left.'}
         action="Replace code"
         onClose={() => setConfirming(false)}
         onConfirm={() =>
@@ -440,18 +437,23 @@ function InviteCodeTile({ org }: { org: Org }) {
           )
         }
       />
-    </SettingRows>
+    </>
   )
 }
 
 // ---------------------------------------------------------------------------
 // OAuth apps the workspace publishes.
 
-function AppsTile({ org, me }: { org: Org; me: Me }) {
+const APP_TYPE: Record<OAuthApp['type'], string> = {
+  confidential: 'Server app',
+  public: 'Desktop or CLI app',
+}
+
+function AppsCard({ org, me }: { org: Org; me: Me }) {
   const reason = !manages(org)
-    ? 'Only the owner and admins publish OAuth apps.'
+    ? 'Only the owner and admins publish OAuth apps'
     : !me.oauthPublishing
-      ? 'Publishing OAuth apps is not open to this account.'
+      ? 'OAuth apps are not open to your account yet'
       : null
   const apps = useQuery({ ...oauthAppsQuery(org.id), enabled: !reason })
   const [editing, setEditing] = useState<OAuthApp | 'new' | null>(null)
@@ -462,99 +464,99 @@ function AppsTile({ org, me }: { org: Org; me: Me }) {
   const rotate = useRotateOAuthSecret()
   const invalidate = useInvalidateOAuthApp()
   const remove = useDeleteOAuthApp()
-  const full = (apps.data?.length ?? 0) >= 10
 
   return (
-    <SettingRows>
-      <SettingRow
-        label="Register an app"
-        hint={
-          reason ??
-          (full
-            ? 'A workspace has at most 10 apps. Delete one to register another.'
-            : 'An app signs people in with instabox and acts for them with the scopes they approve.')
-        }
-      >
-        <Button
-          variant="outline"
-          disabled={Boolean(reason) || full || apps.isPending}
-          onClick={() => setEditing('new')}
-        >
-          <Plus aria-hidden />
-          New app
-        </Button>
-      </SettingRow>
-      {!reason &&
-        (apps.isPending ? (
-          <SkeletonRows rows={2} />
-        ) : apps.isError ? (
-          <ErrorNote error={apps.error} onRetry={() => apps.refetch()} />
+    <SettingsCard
+      title="OAuth apps"
+      action={
+        !reason &&
+        apps.data &&
+        (apps.data.length >= MAX_APPS ? (
+          <span className="text-xs text-muted-foreground">At most {MAX_APPS} apps</span>
         ) : (
-          apps.data.length > 0 && (
-            <Table className={TABLE.fixed}>
-              <TableHeader>
-                <TableRow className={TABLE.headRow}>
-                  <TableHead className={TABLE.head} style={share(100)}>
-                    App
-                  </TableHead>
-                  <TableHead className={TABLE.head} style={share(50)}>
-                    Type
-                  </TableHead>
-                  <TableHead className={cn(TABLE.head, 'hidden md:table-cell')} style={share(50)}>
-                    Created
-                  </TableHead>
-                  <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {apps.data.map((a) => (
-                  <TableRow key={a.id} className={TABLE.row}>
-                    <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-                      <span className="font-medium" title={a.redirectUris.join('\n')}>
-                        {a.name}
-                      </span>
-                      {a.verified && (
-                        <span className="text-muted-foreground"> · Verified</span>
-                      )}
-                    </TableCell>
-                    <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
-                      {capitalize(a.type)}
-                    </TableCell>
-                    <TableCell
-                      className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}
-                    >
-                      <Time iso={a.createdAt} />
-                    </TableCell>
-                    <TableCell className={TABLE.cell}>
-                      <RowActions name={a.name}>
-                        <DropdownMenuItem disabled={a.verified} onSelect={() => setEditing(a)}>
-                          {a.verified ? 'Edit: verified apps change through instabox' : 'Edit…'}
-                        </DropdownMenuItem>
-                        {a.type === 'confidential' && (
-                          <DropdownMenuItem onSelect={() => setRotating(a)}>
-                            New secret…
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem onSelect={() => setEnding(a)}>
-                          End every sign-in…
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(a)}>
-                          Delete…
-                        </DropdownMenuItem>
-                      </RowActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )
-        ))}
+          <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+            <Plus aria-hidden />
+            New app
+          </Button>
+        ))
+      }
+    >
+      {reason ? (
+        <Empty title={reason} />
+      ) : apps.isPending ? (
+        <SkeletonRows rows={2} />
+      ) : apps.isError ? (
+        <ErrorNote error={apps.error} onRetry={() => apps.refetch()} />
+      ) : apps.data.length === 0 ? (
+        <Empty title="No OAuth apps">
+          An app signs people in with instabox and acts for them.
+        </Empty>
+      ) : (
+        <Table className={TABLE.fixed}>
+          <TableHeader>
+            <TableRow className={TABLE.headRow}>
+              <TableHead className={TABLE.head} style={share(100)}>
+                App
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @md/block:table-cell')} style={share(75)}>
+                Type
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(50)}>
+                Created
+              </TableHead>
+              <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {apps.data.map((a) => (
+              <TableRow key={a.id} className={TABLE.row}>
+                <TableCell className={cn(TABLE.cell, '@max-xl/block:py-1.5')}>
+                  <span className="block truncate" title={a.redirectUris.join('\n')}>
+                    <span className="font-medium">{a.name}</span>
+                    {a.verified && <span className="text-muted-foreground"> · Verified</span>}
+                  </span>
+                  <span className={cn(UNDER, '@xl/block:hidden')}>
+                    <span className="@md/block:hidden">{APP_TYPE[a.type]}</span>
+                    <span>
+                      Created <Time iso={a.createdAt} />
+                    </span>
+                  </span>
+                </TableCell>
+                <TableCell
+                  className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @md/block:table-cell')}
+                >
+                  {APP_TYPE[a.type]}
+                </TableCell>
+                <TableCell
+                  className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
+                >
+                  <Time iso={a.createdAt} />
+                </TableCell>
+                <TableCell className={TABLE.cell}>
+                  <RowActions name={a.name}>
+                    <DropdownMenuItem disabled={a.verified} onSelect={() => setEditing(a)}>
+                      {a.verified ? 'Verified: support edits it' : 'Edit…'}
+                    </DropdownMenuItem>
+                    {a.type === 'confidential' && (
+                      <DropdownMenuItem onSelect={() => setRotating(a)}>New secret…</DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={() => setEnding(a)}>Sign everyone out…</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(a)}>
+                      Delete…
+                    </DropdownMenuItem>
+                  </RowActions>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           {editing !== null && (
             <AppForm
               org={org}
@@ -592,16 +594,16 @@ function AppsTile({ org, me }: { org: Org; me: Me }) {
       </Dialog>
       <ConfirmDialog
         subject={rotating}
-        title={(a) => `New secret for ${a.name}?`}
-        description={() => 'The current secret keeps working for 24 hours, so the app can change over.'}
-        action="Make new secret"
+        title={(a) => `Create a new secret for ${a.name}?`}
+        description={() => 'The current secret works for 24 more hours, so you have time to replace it.'}
+        action="Create secret"
         destructive={false}
         onClose={() => setRotating(null)}
         onConfirm={(a) =>
           rotate.mutateAsync({ orgId: org.id, appId: a.id }).then(
             (r) => setSecret({ app: a, secret: r.clientSecret }),
             (error) =>
-              toast.error(`Could not make a new secret for ${a.name}`, {
+              toast.error(`Could not create a new secret for ${a.name}`, {
                 description: errorMessage(error),
               }),
           )
@@ -609,17 +611,15 @@ function AppsTile({ org, me }: { org: Org; me: Me }) {
       />
       <ConfirmDialog
         subject={ending}
-        title={(a) => `End every sign-in of ${a.name}?`}
-        description={() =>
-          'Every token of the app stops at once. People must approve it again to use it. The app stays.'
-        }
-        action="End sign-ins"
+        title={(a) => `Sign everyone out of ${a.name}?`}
+        description={() => 'The app loses its access at once. People must approve it again to use it.'}
+        action="Sign everyone out"
         onClose={() => setEnding(null)}
         onConfirm={(a) =>
           invalidate.mutateAsync({ orgId: org.id, appId: a.id }).then(
-            () => toast(`Ended every sign-in of ${a.name}`),
+            () => toast(`Signed everyone out of ${a.name}`),
             (error) =>
-              toast.error(`Could not end the sign-ins of ${a.name}`, {
+              toast.error(`Could not sign everyone out of ${a.name}`, {
                 description: errorMessage(error),
               }),
           )
@@ -628,7 +628,7 @@ function AppsTile({ org, me }: { org: Org; me: Me }) {
       <ConfirmDialog
         subject={deleting}
         title={(a) => `Delete ${a.name}?`}
-        description={() => 'Its tokens stop at once, and every workspace loses its access.'}
+        description={() => 'It loses its access to every workspace at once.'}
         action="Delete app"
         onClose={() => setDeleting(null)}
         onConfirm={(a) =>
@@ -637,7 +637,7 @@ function AppsTile({ org, me }: { org: Org; me: Me }) {
           )
         }
       />
-    </SettingRows>
+    </SettingsCard>
   )
 }
 
@@ -671,7 +671,7 @@ function AppForm({
       scopes: ALL_SCOPES.filter((s) => scopes.includes(s)),
     }
     const fail = (error: unknown) =>
-      toast.error(app ? `Could not change ${app.name}` : `Could not register ${body.name}`, {
+      toast.error(app ? `Could not save ${app.name}` : `Could not create ${body.name}`, {
         description: errorMessage(error),
       })
     if (app)
@@ -693,7 +693,7 @@ function AppForm({
         <DialogTitle className="wrap-anywhere">{app ? `Edit ${app.name}` : 'New app'}</DialogTitle>
         <DialogDescription>
           {app
-            ? 'A change applies to the next sign-in. Tokens that exist keep their scopes.'
+            ? 'Changes apply to new sign-ins. People who approved it keep their access as it is.'
             : 'People see its name and website when they approve it.'}
         </DialogDescription>
       </DialogHeader>
@@ -731,7 +731,7 @@ function AppForm({
             onChange={setUris}
           />
           <p className="text-xs text-muted-foreground">
-            One to ten, one on each line: https for any host, http only for 127.0.0.1.
+            One on each line, at most 10. Use http only for 127.0.0.1.
           </p>
         </div>
         {!app && (
@@ -744,31 +744,19 @@ function AppForm({
               value={type}
               onValueChange={(next) => next && setType(next as OAuthApp['type'])}
             >
-              <ToggleGroupItem value="confidential">Confidential</ToggleGroupItem>
-              <ToggleGroupItem value="public">Public</ToggleGroupItem>
+              <ToggleGroupItem value="confidential">{APP_TYPE.confidential}</ToggleGroupItem>
+              <ToggleGroupItem value="public">{APP_TYPE.public}</ToggleGroupItem>
             </ToggleGroup>
             <p className="text-xs text-muted-foreground">
               {type === 'confidential'
-                ? 'A server keeps its client secret.'
-                : 'A desktop or browser app: it has no secret.'}
+                ? 'Your server keeps a client secret.'
+                : 'It runs on the device of the user, so it has no secret.'}
             </p>
           </div>
         )}
         <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">Scopes it may ask for</legend>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
-            {ALL_SCOPES.map((s) => (
-              <label key={s} className="flex items-center gap-2 font-mono text-xs">
-                <Checkbox
-                  checked={scopes.includes(s)}
-                  onCheckedChange={(on) =>
-                    setScopes((prev) => (on ? [...prev, s] : prev.filter((x) => x !== s)))
-                  }
-                />
-                {s}
-              </label>
-            ))}
-          </div>
+          <legend className="mb-2 text-sm font-medium">Access it may ask for</legend>
+          <ScopeList value={scopes} onChange={setScopes} />
         </fieldset>
         <DialogFooter className="pt-2">
           <Button type="button" variant="outline" onClick={() => onDone()}>
@@ -776,7 +764,7 @@ function AppForm({
           </Button>
           <Button type="submit" disabled={!valid || pending} aria-busy={pending}>
             {pending && <Spinner />}
-            {app ? 'Save app' : 'Register app'}
+            {app ? 'Save app' : 'Create app'}
           </Button>
         </DialogFooter>
       </form>
@@ -787,81 +775,95 @@ function AppForm({
 // ---------------------------------------------------------------------------
 // The apps that have access to the workspace.
 
-function GrantsTile({ org, me }: { org: Org; me: Me }) {
+function GrantsCard({ org, me }: { org: Org; me: Me }) {
   const grants = useQuery(grantsQuery(org.id))
   const revoke = useRevokeGrant()
   const [revoking, setRevoking] = useState<OAuthGrant | null>(null)
-  if (grants.isPending) return <SkeletonRows rows={2} />
-  if (grants.isError) return <ErrorNote error={grants.error} onRetry={() => grants.refetch()} />
-  if (grants.data.length === 0)
-    return (
-      <SettingRows>
-        <SettingRow
-          label="No app has access"
-          hint="An app gets access when a member approves it at its sign-in. You can revoke it here."
-        >
-          <span className="text-muted-foreground tabular-nums">0</span>
-        </SettingRow>
-      </SettingRows>
-    )
   const mayRevoke = (g: OAuthGrant) => manages(org) || g.userId === me.userId
   return (
-    <>
-      <Table className={TABLE.fixed}>
-        <TableHeader>
-          <TableRow className={TABLE.headRow}>
-            <TableHead className={TABLE.head} style={share(100)}>
-              App
-            </TableHead>
-            <TableHead className={cn(TABLE.head, 'hidden sm:table-cell')} style={share(60)}>
-              Approved by
-            </TableHead>
-            <TableHead className={cn(TABLE.head, 'hidden md:table-cell')} style={share(50)}>
-              Since
-            </TableHead>
-            <TableHead className={cn(TABLE.head, TABLE.actions)}>
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {grants.data.map((g) => (
-            <TableRow key={g.id} className={TABLE.row}>
-              <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-                <span className="font-medium" title={g.scopes.join(', ')}>
-                  {g.app.name}
-                </span>
-                {g.app.publisher && (
-                  <span className="text-muted-foreground"> · {g.app.publisher}</span>
-                )}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}>
-                {g.userLogin}
-              </TableCell>
-              <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}>
-                <Time iso={g.createdAt} />
-              </TableCell>
-              <TableCell className={TABLE.cell}>
-                <RowActions name={g.app.name}>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={!mayRevoke(g)}
-                    onSelect={() => setRevoking(g)}
-                  >
-                    {mayRevoke(g)
-                      ? 'Revoke access…'
-                      : 'Revoke: the owner, admins or the approver'}
-                  </DropdownMenuItem>
-                </RowActions>
-              </TableCell>
+    <SettingsCard title="Apps with access">
+      {grants.isPending ? (
+        <SkeletonRows rows={2} />
+      ) : grants.isError ? (
+        <ErrorNote error={grants.error} onRetry={() => grants.refetch()} />
+      ) : grants.data.length === 0 ? (
+        <Empty title="No app has access">An app gets access when a member approves it.</Empty>
+      ) : (
+        <Table className={TABLE.fixed}>
+          <TableHeader>
+            <TableRow className={TABLE.headRow}>
+              <TableHead className={TABLE.head} style={share(100)}>
+                App
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @3xl/block:table-cell')} style={share(105)}>
+                Access
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(50)}>
+                Approved by
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(35)}>
+                Since
+              </TableHead>
+              <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {grants.data.map((g) => {
+              const access = accessWords(g.scopes, org.personal)
+              return (
+                <TableRow key={g.id} className={TABLE.row}>
+                  <TableCell className={cn(TABLE.cell, '@max-3xl/block:py-1.5')}>
+                    <span className="block whitespace-normal">
+                      <span className="font-medium">{g.app.name}</span>
+                      {g.app.publisher && (
+                        <span className="text-muted-foreground"> · {g.app.publisher}</span>
+                      )}
+                    </span>
+                    <span className={cn(UNDER, '@3xl/block:hidden')}>
+                      <span title={g.scopes.join(', ')}>{access}</span>
+                      <span className="@xl/block:hidden">
+                        Approved by {g.userLogin} <Time iso={g.createdAt} />
+                      </span>
+                    </span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @3xl/block:table-cell')}
+                  >
+                    <span title={g.scopes.join(', ')}>{access}</span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
+                  >
+                    {g.userLogin}
+                  </TableCell>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
+                  >
+                    <Time iso={g.createdAt} />
+                  </TableCell>
+                  <TableCell className={TABLE.cell}>
+                    <RowActions name={g.app.name}>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={!mayRevoke(g)}
+                        onSelect={() => setRevoking(g)}
+                      >
+                        {mayRevoke(g) ? 'Revoke access…' : `Only an admin or ${g.userLogin} can revoke it`}
+                      </DropdownMenuItem>
+                    </RowActions>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      )}
       <ConfirmDialog
         subject={revoking}
         title={(g) => `Revoke the access of ${g.app.name}?`}
-        description={() => 'Every token of it stops, and its SSH connections close.'}
+        description={() => 'It is signed out at once, and its SSH connections close.'}
         action="Revoke access"
         onClose={() => setRevoking(null)}
         onConfirm={(g) =>
@@ -872,106 +874,124 @@ function GrantsTile({ org, me }: { org: Org; me: Me }) {
           )
         }
       />
-    </>
+    </SettingsCard>
   )
 }
 
 // ---------------------------------------------------------------------------
-// Machine identities.
+// Service identities.
 
-function IdentitiesTile({ org }: { org: Org }) {
+function IdentitiesCard({ org }: { org: Org }) {
   const identities = useQuery(identitiesQuery(org.id))
   const remove = useDeleteIdentity()
   const [editing, setEditing] = useState<Identity | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Identity | null>(null)
+  const can = manages(org)
   const off =
     identities.error instanceof ApiError &&
     (identities.error.code === 'feature_disabled' || identities.error.status === 404)
-  const full = (identities.data?.length ?? 0) >= 16
-  const reason = off
-    ? 'Machine identities are off for this workspace.'
-    : !manages(org)
-      ? 'Only the owner and admins create identities.'
-      : full
-        ? 'A workspace has at most 16 identities.'
-        : null
 
   return (
-    <SettingRows>
-      <SettingRow
-        label="New identity"
-        hint={
-          reason ??
-          "A token that a machine's proxy adds to its requests to one service's API, so that the service knows which machine calls."
-        }
-      >
-        <Button
-          variant="outline"
-          disabled={Boolean(reason) || identities.isPending}
-          onClick={() => setEditing('new')}
-        >
-          <Plus aria-hidden />
-          New identity
-        </Button>
-      </SettingRow>
+    <SettingsCard
+      title="Service identities"
+      action={
+        can &&
+        identities.data &&
+        (identities.data.length >= MAX_IDENTITIES ? (
+          <span className="text-xs text-muted-foreground">At most {MAX_IDENTITIES} identities</span>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+            <Plus aria-hidden />
+            New identity
+          </Button>
+        ))
+      }
+    >
       {identities.isPending ? (
         <SkeletonRows rows={2} />
+      ) : off ? (
+        <Empty title="Service identities are off for this workspace" />
       ) : identities.isError ? (
-        !off && <ErrorNote error={identities.error} onRetry={() => identities.refetch()} />
+        <ErrorNote error={identities.error} onRetry={() => identities.refetch()} />
+      ) : identities.data.length === 0 ? (
+        <Empty title="No service identities">
+          An identity lets a service know which machine calls it.
+          {!can && ' The owner and admins create them.'}
+        </Empty>
       ) : (
-        identities.data.length > 0 && (
+        <>
+          <div className="px-(--pad) py-3">
+            <Hint>
+              Lets a service know which machine calls it.
+              {!can && ' Only the owner and admins change them.'}
+            </Hint>
+          </div>
           <Table className={TABLE.fixed}>
             <TableHeader>
               <TableRow className={TABLE.headRow}>
-                <TableHead className={TABLE.head} style={share(80)}>
+                <TableHead className={TABLE.head} style={share(70)}>
                   Name
                 </TableHead>
-                <TableHead className={TABLE.head} style={share(100)}>
+                <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(110)}>
                   Hosts
                 </TableHead>
-                <TableHead className={cn(TABLE.head, 'hidden md:table-cell')} style={share(45)}>
-                  Changed
+                <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(45)}>
+                  Updated
                 </TableHead>
-                <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                  <span className="sr-only">Actions</span>
-                </TableHead>
+                {can && (
+                  <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {identities.data.map((i) => (
                 <TableRow key={i.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                    <span title={`Audience: ${i.audience}`}>{i.name}</span>
+                  <TableCell className={cn(TABLE.cell, '@max-xl/block:py-1.5')}>
+                    <span className="block truncate font-medium" title={`Audience: ${i.audience}`}>
+                      {i.name}
+                    </span>
+                    <span className={cn(UNDER, '@xl/block:hidden')}>
+                      <span className="font-mono wrap-anywhere">{i.hosts.join(', ')}</span>
+                      <span>
+                        Updated <Time iso={i.updatedAt} />
+                      </span>
+                    </span>
                   </TableCell>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-mono text-muted-foreground')}>
+                  <TableCell
+                    className={cn(
+                      TABLE.cell,
+                      TABLE.clip,
+                      'hidden font-mono text-muted-foreground @xl/block:table-cell',
+                    )}
+                  >
                     <span title={i.hosts.join('\n')}>{i.hosts.join(', ')}</span>
                   </TableCell>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
+                  >
                     <Time iso={i.updatedAt} />
                   </TableCell>
-                  <TableCell className={TABLE.cell}>
-                    <RowActions name={i.name}>
-                      <DropdownMenuItem disabled={!manages(org)} onSelect={() => setEditing(i)}>
-                        Edit…
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        disabled={!manages(org)}
-                        onSelect={() => setDeleting(i)}
-                      >
-                        Delete…
-                      </DropdownMenuItem>
-                    </RowActions>
-                  </TableCell>
+                  {can && (
+                    <TableCell className={TABLE.cell}>
+                      <RowActions name={i.name}>
+                        <DropdownMenuItem onSelect={() => setEditing(i)}>Edit…</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(i)}>
+                          Delete…
+                        </DropdownMenuItem>
+                      </RowActions>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        )
+        </>
       )}
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           {editing !== null && (
             <IdentityForm
               org={org}
@@ -985,7 +1005,7 @@ function IdentitiesTile({ org }: { org: Org }) {
         subject={deleting}
         title={(i) => `Delete ${i.name}?`}
         description={() =>
-          'Machines stop sending its token within seconds. A token already sent stays valid until it expires.'
+          'Machines stop using it within seconds. A request already sent stays valid until it expires.'
         }
         action="Delete identity"
         onClose={() => setDeleting(null)}
@@ -995,7 +1015,7 @@ function IdentitiesTile({ org }: { org: Org }) {
           )
         }
       />
-    </SettingRows>
+    </SettingsCard>
   )
 }
 
@@ -1047,8 +1067,8 @@ function IdentityForm({
         </DialogTitle>
         <DialogDescription>
           {identity
-            ? 'Machines that use it take the change within seconds.'
-            : 'Machines that select it send its token to the hosts below.'}
+            ? 'Machines that use it get the change within seconds.'
+            : 'A machine that uses it sends a signed token to the hosts below.'}
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="grid gap-4">
@@ -1079,7 +1099,7 @@ function IdentityForm({
             placeholder="https://api.example.com"
             onChange={(e) => setAudience(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">The token's aud claim: what the service checks.</p>
+          <p className="text-xs text-muted-foreground">What the service checks in the token (<span className="font-mono">aud</span>).</p>
         </div>
         <div className="grid gap-2">
           <Label htmlFor="identity-hosts">Hosts</Label>
@@ -1091,11 +1111,11 @@ function IdentityForm({
             onChange={setHosts}
           />
           <p className="text-xs text-muted-foreground">
-            Exact host names of the service's API, one on each line: no wildcard, IP or port.
+            One exact host name on each line, without a port.
           </p>
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="identity-header">Header</Label>
+          <Label htmlFor="identity-header">Header (optional)</Label>
           <Input
             id="identity-header"
             value={header}
@@ -1107,7 +1127,7 @@ function IdentityForm({
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="identity-claims">Labels in the token</Label>
+          <Label htmlFor="identity-claims">Machine labels to include (optional)</Label>
           <Input
             id="identity-claims"
             value={claims}
@@ -1118,7 +1138,7 @@ function IdentityForm({
             onChange={(e) => setClaims(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Label keys of the machine to copy into the token, with commas between them.
+            Label names, with commas between them.
           </p>
         </div>
         <DialogFooter className="pt-2">
@@ -1146,11 +1166,19 @@ const EXPORT_STATE = {
   expired: 'Expired',
 } as const
 
-function ExportsTile({ org }: { org: Org }) {
+function ExportCard({ org }: { org: Org }) {
   const list = useQuery(exportsQuery(org.id))
-  if (list.isPending) return <SkeletonFields rows={2} />
-  if (list.isError) return <ErrorNote error={list.error} onRetry={() => list.refetch()} />
-  return <Exports org={org} list={list.data} />
+  return (
+    <SettingsCard title="Data export">
+      {list.isPending ? (
+        <SkeletonFields rows={2} />
+      ) : list.isError ? (
+        <ErrorNote error={list.error} onRetry={() => list.refetch()} />
+      ) : (
+        <Exports org={org} list={list.data} />
+      )}
+    </SettingsCard>
+  )
 }
 
 function Exports({ org, list }: { org: Org; list: ExportList }) {
@@ -1181,19 +1209,31 @@ function Exports({ org, list }: { org: Org; list: ExportList }) {
   }
 
   return (
-    <SettingRows>
+    <>
       <SettingRow
-        label="Export /data"
+        label="Your data"
         hint={
           open
-            ? `Each export is a .tar.gz of the saved disk, kept for 7 days.${list.purgeAt ? ` The workspace's data is deleted on ${new Date(list.purgeAt).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })}.` : ''}`
-            : 'Exports open only while the workspace is paused for a failed payment or disabled. Until then the data is on the machines.'
+            ? 'Each export is a .tar.gz of one disk (/data), kept for 7 days.'
+            : 'You can export it only after a failed payment or when the plan ends.'
         }
       >
-        <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+        <span className="text-muted-foreground tabular-nums">
           {sources.length === 0 ? 'Nothing to export' : `${counted} · ${bytes(size)}`}
         </span>
       </SettingRow>
+      {open && list.purgeAt && (
+        <SettingRow label="Deleted on" hint="Export what you want to keep before this day.">
+          <span className="tabular-nums">
+            {new Date(list.purgeAt).toLocaleDateString('en', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              timeZone: 'UTC',
+            })}
+          </span>
+        </SettingRow>
+      )}
       {open && sources.length > 0 && (
         <Table className={TABLE.fixed}>
           <TableHeader>
@@ -1201,10 +1241,13 @@ function Exports({ org, list }: { org: Org; list: ExportList }) {
               <TableHead className={TABLE.head} style={share(100)}>
                 Name
               </TableHead>
-              <TableHead className={cn(TABLE.head, TABLE.num, 'hidden sm:table-cell')} style={share(40)}>
+              <TableHead
+                className={cn(TABLE.head, TABLE.num, 'hidden @xl/block:table-cell')}
+                style={share(35)}
+              >
                 Size
               </TableHead>
-              <TableHead className={TABLE.head} style={share(45)}>
+              <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(45)}>
                 Export
               </TableHead>
               <TableHead className={cn(TABLE.head, TABLE.actions)}>
@@ -1217,17 +1260,28 @@ function Exports({ org, list }: { org: Org; list: ExportList }) {
               const e = s.export
               const ready = e?.status === 'ready'
               const busy = e?.status === 'queued' || e?.status === 'building'
+              const state = e && <span title={e.error}>{EXPORT_STATE[e.status]}</span>
               return (
                 <TableRow key={`${s.kind}-${s.id}`} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                    <span title={s.name}>{s.name}</span>
-                    {s.kind === 'snapshot' && <span className="text-muted-foreground"> · Snapshot</span>}
+                  <TableCell className={cn(TABLE.cell, '@max-xl/block:py-1.5')}>
+                    <span className="block truncate" title={s.name}>
+                      <span className="font-medium">{s.name}</span>
+                      {s.kind === 'snapshot' && <span className="text-muted-foreground"> · Snapshot</span>}
+                    </span>
+                    <span className={cn(UNDER, 'tabular-nums @xl/block:hidden')}>
+                      <span>{bytes(s.dataSizeBytes)}</span>
+                      {state}
+                    </span>
                   </TableCell>
-                  <TableCell className={cn(TABLE.cell, TABLE.num, 'hidden text-muted-foreground sm:table-cell')}>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.num, 'hidden text-muted-foreground @xl/block:table-cell')}
+                  >
                     {bytes(s.dataSizeBytes)}
                   </TableCell>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
-                    <span title={e?.error}>{e ? EXPORT_STATE[e.status] : 'None'}</span>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
+                  >
+                    {state}
                   </TableCell>
                   <TableCell className={TABLE.cell}>
                     <RowActions
@@ -1255,37 +1309,6 @@ function Exports({ org, list }: { org: Org; list: ExportList }) {
           </TableBody>
         </Table>
       )}
-    </SettingRows>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Deleting the workspace: on the official page.
-
-function DeleteTile({ org }: { org: Org }) {
-  const reason =
-    org.tier === 'enterprise'
-      ? 'An enterprise workspace is deleted by support.'
-      : org.role !== 'owner'
-        ? 'Only the owner deletes the workspace.'
-        : null
-  return (
-    <SettingRows>
-      <SettingRow
-        label={`Delete ${org.name}`}
-        hint={
-          reason ??
-          'What it owes is charged first. Then its machines, snapshots and secrets are deleted and its members removed. This opens the official settings page.'
-        }
-      >
-        <OfficialLink
-          path="/settings"
-          disabled={Boolean(reason)}
-          className="text-destructive-text hover:text-destructive-text"
-        >
-          Delete workspace…
-        </OfficialLink>
-      </SettingRow>
-    </SettingRows>
+    </>
   )
 }

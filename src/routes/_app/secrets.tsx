@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { loadSecrets } from '#/instabox/loaders'
 import { Plus } from 'lucide-react'
+import { RadioGroup } from 'radix-ui'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -115,8 +116,7 @@ function SecretsPage() {
           <ErrorNote error={secrets.error} onRetry={() => secrets.refetch()} />
         ) : secrets.data.length === 0 ? (
           <Empty title="No secrets">
-            A secret's value goes only to the hosts you name, never onto a
-            machine's disk.
+            A secret is a token or a password that your machines use.
           </Empty>
         ) : !shown || shown.length === 0 ? (
           <Empty title="No secret matches">
@@ -130,15 +130,16 @@ function SecretsPage() {
               <TableRow className={TABLE.headRow}>
                 <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
                 <SortHead
-                  label="Delivered to"
+                  label="Available as"
                   column="delivery"
+                  className={DELIVERY}
                   style={share(110)}
                   {...sortProps}
                 />
                 <SortHead
                   label="Updated"
                   column="updated"
-                  className="hidden md:table-cell"
+                  className={UPDATED}
                   style={share(45)}
                   {...sortProps}
                 />
@@ -150,22 +151,25 @@ function SecretsPage() {
             <TableBody>
               {shown.map((s) => (
                 <TableRow key={s.id} className={TABLE.row}>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'font-mono font-medium')}
-                  >
-                    <span title={s.name}>{s.name}</span>
+                  <TableCell className={cn(TABLE.cell, '@max-xl/tile:py-1.5')}>
+                    <span className="block truncate font-mono font-medium" title={s.name}>
+                      {s.name}
+                    </span>
+                    {/* The facts of the columns that have no room. */}
+                    <span className="flex flex-wrap gap-x-3 text-xs whitespace-normal text-muted-foreground @xl/tile:hidden">
+                      <span className="wrap-anywhere @md/tile:hidden">{availableAs(s)}</span>
+                      <span>
+                        Updated <Time iso={s.updatedAt} />
+                      </span>
+                    </span>
                   </TableCell>
                   <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}
+                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', DELIVERY)}
                   >
-                    <span title={deliveredTo(s)}>{deliveredTo(s)}</span>
+                    <span title={availableAs(s)}>{availableAs(s)}</span>
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'hidden text-muted-foreground md:table-cell',
-                    )}
+                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', UPDATED)}
                   >
                     <Time iso={s.updatedAt} />
                   </TableCell>
@@ -187,8 +191,8 @@ function SecretsPage() {
                 <TableCell className={TABLE.foot}>
                   {countOf(shown.length, secrets.data.length, 'secret')}
                 </TableCell>
-                <TableCell className={TABLE.foot} />
-                <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+                <TableCell className={cn(TABLE.foot, DELIVERY)} />
+                <TableCell className={cn(TABLE.foot, UPDATED)} />
                 <TableCell className={TABLE.foot} />
               </TableRow>
             </TableFooter>
@@ -211,18 +215,23 @@ function SecretsPage() {
   )
 }
 
+// The width of the tile from which each column shows; until then its fact is
+// the second line of the name.
+const DELIVERY = 'hidden @md/tile:table-cell'
+const UPDATED = 'hidden @xl/tile:table-cell'
+
 const SECRET_SORT = {
   name: (s: Secret) => s.name,
-  delivery: (s: Secret) => deliveredTo(s),
+  delivery: (s: Secret) => availableAs(s),
   updated: (s: Secret) => timeValue(s.updatedAt),
 }
 
 // An env secret is the machine's environment variable; a proxy secret is
 // added to HTTPS requests to its hosts, `*` being every public host.
-function deliveredTo(s: Secret) {
-  if (s.delivery === 'env') return 'Environment'
-  if (s.hosts.includes('*')) return 'Any host'
-  return s.hosts.join(', ')
+function availableAs(s: Secret) {
+  if (s.delivery === 'env') return 'Variable'
+  if (s.hosts.includes('*')) return 'Sent to any host'
+  return `Sent to ${s.hosts.join(', ')}`
 }
 
 function CreateSecretDialog({
@@ -247,11 +256,26 @@ function CreateSecretDialog({
   )
 }
 
+/** The two ways a machine gets a secret. */
+const WAYS: Array<{ value: Secret['delivery']; label: string; hint: string }> = [
+  {
+    value: 'proxy',
+    label: 'Sent to hosts',
+    hint: 'Added to HTTPS requests to these hosts. Programs on the machine never see it.',
+  },
+  {
+    value: 'env',
+    label: 'Variable',
+    hint: 'Programs on the machine read it as an environment variable.',
+  },
+]
+
 function CreateSecretForm({ org, onDone }: { org: Org; onDone: () => void }) {
   const put = usePutSecret()
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [hosts, setHosts] = useState('')
+  const [delivery, setDelivery] = useState<Secret['delivery']>('proxy')
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -264,12 +288,11 @@ function CreateSecretForm({ org, onDone }: { org: Org; onDone: () => void }) {
       {
         orgId: org.id,
         name,
-        body: {
-          delivery: 'proxy',
-          // Proxy delivery needs hosts; `*` is every public HTTPS host.
-          hosts: list.length > 0 ? list : ['*'],
-          value,
-        },
+        body:
+          delivery === 'env'
+            ? { delivery, value }
+            : // Proxy delivery needs hosts; `*` is every public HTTPS host.
+              { delivery, hosts: list.length > 0 ? list : ['*'], value },
       },
       {
         onSuccess: () => {
@@ -314,21 +337,54 @@ function CreateSecretForm({ org, onDone }: { org: Org; onDone: () => void }) {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="secret-hosts">Hosts</Label>
-        <Input
-          id="secret-hosts"
-          value={hosts}
-          onChange={(e) => setHosts(e.target.value)}
-          placeholder="api.example.com"
-          aria-describedby="secret-hosts-help"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {/* An empty field sends the secret to every host: say so. */}
-        <p id="secret-hosts-help" className="text-xs text-muted-foreground">
-          Separate with commas. Empty: every HTTPS host.
-        </p>
+        <Label id="secret-delivery">Available as</Label>
+        <RadioGroup.Root
+          aria-labelledby="secret-delivery"
+          value={delivery}
+          onValueChange={(next) => setDelivery(next as Secret['delivery'])}
+          className="grid gap-2"
+        >
+          {WAYS.map((w) => (
+            <RadioGroup.Item
+              key={w.value}
+              value={w.value}
+              aria-describedby={`secret-${w.value}`}
+              className="group flex items-start gap-3 rounded-lg border border-input px-3 py-2.5 text-left transition-colors hover:bg-accent/60 data-[state=checked]:border-brand"
+            >
+              <span
+                aria-hidden
+                className="mt-0.75 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]:border-brand"
+              >
+                <RadioGroup.Indicator className="size-2 rounded-full bg-brand" />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium">{w.label}</span>
+                <span id={`secret-${w.value}`} className="mt-0.5 block text-xs text-pretty text-muted-foreground">
+                  {w.hint}
+                </span>
+              </span>
+            </RadioGroup.Item>
+          ))}
+        </RadioGroup.Root>
       </div>
+      {delivery === 'proxy' && (
+        <div className="grid gap-2">
+          <Label htmlFor="secret-hosts">Hosts</Label>
+          <Input
+            id="secret-hosts"
+            value={hosts}
+            onChange={(e) => setHosts(e.target.value)}
+            placeholder="api.example.com"
+            aria-describedby="secret-hosts-help"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {/* An empty field sends the secret to every host: say so. */}
+          <p id="secret-hosts-help" className="text-xs text-muted-foreground">
+            Separate with commas. Empty: every HTTPS host.
+          </p>
+        </div>
+      )}
       <DialogFooter className="pt-2">
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

@@ -25,7 +25,9 @@
 //      `Card`s of facts and actions in `<Block span={4}>`.
 //
 // A card or a table asks its container for room, never the window: `Page` is
-// `@container/page`, `Block` `@container/block`, `Tile` `@container/tile`.
+// `@container/page`, `Block` and the content of `Sections` `@container/block`,
+// `Tile` `@container/tile`. The rows of settings are their own container
+// (`@container/rows`), so they fit in a dialog and in a step too.
 //
 // A table fills its block: `TABLE.fixed` and a `share()` on each head cell, so
 // that the spare width is shared between the columns. Row actions are
@@ -178,7 +180,7 @@ function typing(target: EventTarget | null) {
   )
 }
 
-/** The filter field of a list: the same icon, inset and width on every page. `/` focuses it. */
+/** The filter field of a list: the same icon and inset on every page. 16rem wide in a toolbar with room, else over the full width. `/` focuses it. */
 export function FilterInput({
   className,
   ref,
@@ -201,7 +203,7 @@ export function FilterInput({
     else if (ref) (ref as { current: HTMLInputElement | null }).current = el
   }
   return (
-    <div className={cn('relative w-full sm:w-64', className)}>
+    <div className={cn('relative w-full @md/page:in-data-[slot=toolbar]:w-64', className)}>
       <Search
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -240,7 +242,7 @@ export function GroupSelect({
   const short = options.find((o) => o.value === value)?.short
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label="Group" className="w-full sm:w-auto">
+      <SelectTrigger aria-label="Group" className="w-full @md/page:w-auto">
         <SelectValue>
           {value !== 'none' && short ? `Group: ${short}` : 'Group'}
         </SelectValue>
@@ -846,14 +848,14 @@ export function StateText({
 }: {
   look: Lifecycle
   label: string
-  /** The dot alone, the word for a screen reader: always (`true`), or under 640px (`'narrow'`), where a table has no room for the word. */
+  /** The dot alone, the word for a screen reader: always (`true`), or in a tile or block under 36rem (`'narrow'`), where a table has no room for the word. */
   dot?: boolean | 'narrow'
   className?: string
 }) {
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-2 whitespace-nowrap', className)}>
       <span aria-hidden className={cn('size-2 flex-none rounded-full', DOT[look])} />
-      <span className={dot === true ? 'sr-only' : cn('truncate', dot === 'narrow' && 'max-sm:sr-only')}>
+      <span className={dot === true ? 'sr-only' : cn('truncate', dot === 'narrow' && '@max-xl:sr-only')}>
         {label}
       </span>
     </span>
@@ -949,9 +951,12 @@ export function Fields({
   )
 }
 
-/** One row of `Fields`: the label column, then the value beside it. `--field-label` sets the label column's width. */
-export const FIELD =
-  'grid min-h-(--row-h) items-center gap-x-6 gap-y-1 px-(--pad) py-2 sm:grid-cols-[var(--field-label,12rem)_minmax(0,1fr)]'
+/**
+ * One row of `Fields`: the label column (`--field-label` sets its width), then
+ * the value beside it. Where the card has no room for the label and 9rem of
+ * value, the value goes under the label, in every row of the list.
+ */
+const FIELD = 'flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-1 px-(--pad) py-2'
 
 /**
  * One label and its value.
@@ -977,8 +982,8 @@ export function Field({
     )
   return (
     <div className={FIELD}>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 items-center gap-2">{children}</dd>
+      <dt className="w-(--field-label,12rem) max-w-full flex-none text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-[1_1_9rem] items-center gap-2">{children}</dd>
     </div>
   )
 }
@@ -1185,14 +1190,15 @@ export function SettingsCard({
         </h2>
         {action && <div className="flex flex-none items-center gap-2">{action}</div>}
       </header>
-      <div className="divide-y divide-line-subtle">{children}</div>
+      <SettingRows>{children}</SettingRows>
     </section>
   )
 }
 
 /**
  * One setting: its label and its `Hint` at the left, the control at the
- * right edge. On a phone the control goes under the label.
+ * right edge. In a card under 32rem the control goes under the label. It
+ * needs `SettingRows` around it (a `SettingsCard` has them).
  */
 export function SettingRow({
   label,
@@ -1208,7 +1214,7 @@ export function SettingRow({
 }) {
   const hintId = htmlFor && hint ? `${htmlFor}-hint` : undefined
   return (
-    <div className="grid min-h-(--row-h) items-center gap-x-6 gap-y-2 px-(--pad) py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="grid min-h-(--row-h) items-center gap-x-6 gap-y-2 px-(--pad) py-3 @lg/rows:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <label htmlFor={htmlFor} className="block font-medium">
           {label}
@@ -1219,18 +1225,18 @@ export function SettingRow({
           </div>
         )}
       </div>
-      <div className="flex items-center gap-2 sm:justify-end">{children}</div>
+      <div className="flex items-center gap-2 @lg/rows:justify-end">{children}</div>
     </div>
   )
 }
 
 /**
- * The rows of a settings tile (type 4 made of tiles): `SettingRow`s, and
- * `Fields` or a table between them, divided by the faint rule. The tile is the
- * card; this is what `SettingsCard` holds under its head.
+ * The rows of a card, a step or a dialog of settings: `SettingRow`s, and
+ * `Fields` or a table between them, divided by the faint rule. This is what
+ * `SettingsCard` holds under its head.
  */
 export function SettingRows({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-line-subtle">{children}</div>
+  return <div className="@container/rows divide-y divide-line-subtle">{children}</div>
 }
 
 /**

@@ -4,11 +4,8 @@
 // from this app: the Billing page links to the official billing page for them.
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from './client'
-import { startForWorkspace } from './preload'
 import { orgQuery } from './queries'
-import type { QueryClient } from '@tanstack/react-query'
 import type { Schemas } from './client'
-import type { Prefs } from '#/lib/prefs'
 
 export type TopUpOptions = Schemas['TopUpOptions']
 export type BillingChange = Schemas['UpdateOrgBillingRequest']
@@ -57,16 +54,4 @@ export function usePortal() {
         api.POST('/v1/orgs/{id}/billing/portal', { params: { path: { id: orgId } } }),
       ).then((r) => r.url),
   })
-}
-
-interface Context {
-  context: { queryClient: QueryClient; prefs: Prefs }
-}
-
-/** Billing: the org with its plan, limits and month, and the card. Started, not waited for. */
-export function loadBilling({ context: { queryClient, prefs } }: Context) {
-  void startForWorkspace(queryClient, prefs, (orgId) => [
-    queryClient.prefetchQuery(orgQuery(orgId)),
-    queryClient.prefetchQuery(topUpQuery(orgId)),
-  ])
 }

@@ -2,9 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { loadMembers } from '#/instabox/loaders'
 import { Send, UserPlus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
+  Card,
   ConfirmDialog,
   Empty,
   ErrorNote,
@@ -12,20 +15,19 @@ import {
   Loading,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   RowButton,
   Spinner,
   TABLE,
   Time,
   Toolbar,
-  ToolbarEnd,
   SortHead,
   countOf,
   share,
   timeValue,
   useSort,
 } from '#/components/kit'
-import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import {
   Dialog,
@@ -48,7 +50,6 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
 import { invitesQuery, membersQuery } from '#/instabox/account-queries'
 import { errorMessage } from '#/instabox/client'
 import {
@@ -64,10 +65,8 @@ import { renderNow } from '#/lib/now'
 import { capitalize } from '#/lib/format'
 import { cn } from '#/lib/utils'
 import type { FormEvent } from 'react'
-import type { UseQueryResult } from '@tanstack/react-query'
 import type { OrgMember } from '#/instabox/account-queries'
 import type { Me, Org, Schemas } from '#/instabox/client'
-import type { TileSpec } from '#/components/tiles'
 
 export const Route = createFileRoute('/_app/members')({
   loader: loadMembers,
@@ -84,11 +83,8 @@ const MEMBER_SORT = {
   joined: (m: OrgMember) => timeValue(m.createdAt),
 }
 
-// The members over 8 columns, beside the open invitations over 4.
-const TILES = [
-  { id: 'members', title: 'Members', size: 'fill', span: 8 },
-  { id: 'invitations', title: 'Invitations', size: 'fit', column: 1, span: 4 },
-] as const satisfies ReadonlyArray<TileSpec>
+/** The second line of a first cell: the facts of the columns that have no room. */
+const UNDER = 'flex flex-wrap gap-x-3 text-xs font-normal whitespace-normal text-muted-foreground'
 
 // Not taken, not revoked, not expired.
 const pending = (invites: Array<Invite>, now: number) =>
@@ -100,9 +96,9 @@ const pending = (invites: Array<Invite>, now: number) =>
 function inviteBlock(org: Org, me: Me, places: number | null) {
   if (org.personal) return 'A personal workspace has no other members.'
   if (!manages(org)) return 'Only the owner and admins invite people.'
-  if (me.emailInvites === false) return 'This instabox server does not send invitations.'
+  if (me.emailInvites === false) return 'This server does not send invitations.'
   if (places !== null && places <= 0)
-    return 'The plan has no place left: members and open invitations count.'
+    return 'The plan has no place left. Open invitations count too.'
   return null
 }
 
@@ -113,11 +109,6 @@ function MembersPage() {
   const invites = useQuery({ ...invitesQuery(org.id), enabled: !org.personal && manages(org) })
   const [query, setQuery] = useState('')
   const [inviting, setInviting] = useState(false)
-  // The invitations are the related block beside the members while the API
-  // gives them to this account; without them the members span the frame.
-  const withInvites = !org.personal && manages(org) && !invites.isError
-  const specs = useMemo(() => (withInvites ? TILES : TILES.slice(0, 1)), [withInvites])
-  const tiles = useTiles('members', specs)
   const open = invites.data ? pending(invites.data, renderNow()) : []
   // Members and open invitations take the plan's places (0: no limit).
   const max = org.limits?.maxMembers ?? 0
@@ -134,28 +125,16 @@ function MembersPage() {
     dir: 'asc',
   })
 
-  const inviteButton = (
-    <Button disabled={Boolean(block)} onClick={() => setInviting(true)}>
-      <UserPlus aria-hidden />
-      Invite member
-    </Button>
-  )
-
   return (
     <Page>
       <PageHeader title="Members">
         {block ? (
-          // A disabled button takes no pointer: the tooltip is on its wrapper.
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span tabIndex={0} className="rounded-full" aria-describedby="invite-block">
-                {inviteButton}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent id="invite-block">{block}</TooltipContent>
-          </Tooltip>
+          <p className="text-xs text-muted-foreground">{block}</p>
         ) : (
-          inviteButton
+          <Button onClick={() => setInviting(true)}>
+            <UserPlus aria-hidden />
+            Invite member
+          </Button>
         )}
       </PageHeader>
       <Toolbar>
@@ -164,41 +143,35 @@ function MembersPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ToolbarEnd>
-          <TilesMenu tiles={tiles} />
-        </ToolbarEnd>
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="members">
-          {members.isPending ? (
-            <Loading />
-          ) : members.isError ? (
-            <ErrorNote error={members.error} onRetry={() => members.refetch()} />
-          ) : !shown || shown.length === 0 ? (
-            <Empty title="No member matches">
-              <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                Clear filter
-              </Button>
-            </Empty>
-          ) : (
-            <MembersTable
-              org={org}
-              me={me}
-              shown={shown}
-              all={members.data.length}
-              max={max}
-              open={open.length}
-              sortProps={sortProps}
-            />
-          )}
-        </Tile>
-        <Tile
-          id="invitations"
-          action={invites.data && <span className="tabular-nums">{open.length}</span>}
-        >
-          <Invitations org={org} invites={invites} open={open} />
-        </Tile>
-      </Tiles>
+      <Blocks fill>
+        <Block>
+          <Panel className="@3xl/page:min-h-44">
+            {members.isPending ? (
+              <Loading />
+            ) : members.isError ? (
+              <ErrorNote error={members.error} onRetry={() => members.refetch()} />
+            ) : !shown || shown.length === 0 ? (
+              <Empty title="No member matches">
+                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
+                  Clear filter
+                </Button>
+              </Empty>
+            ) : (
+              <MembersTable
+                org={org}
+                me={me}
+                shown={shown}
+                all={members.data.length}
+                max={max}
+                open={open.length}
+                sortProps={sortProps}
+              />
+            )}
+          </Panel>
+          {open.length > 0 && <Invitations org={org} open={open} />}
+        </Block>
+      </Blocks>
       <Dialog open={inviting} onOpenChange={setInviting}>
         <DialogContent>
           {inviting && <InviteForm org={org} onDone={() => setInviting(false)} />}
@@ -231,9 +204,10 @@ function MembersTable({
   const remove = useRemoveMember()
   const [removing, setRemoving] = useState<OrgMember | null>(null)
   const can = manages(org)
-  // The email column only where an email says more than the login.
+  // The email only where one says more than the login.
   const emails = shown.some((m) => m.email && m.email !== m.login)
-  const EMAIL = emails ? 'hidden lg:table-cell' : 'hidden'
+  const EMAIL = emails ? 'hidden @2xl/block:table-cell' : 'hidden'
+  const JOINED = 'hidden @lg/block:table-cell'
 
   const changeRole = (m: OrgMember, role: 'admin' | 'member') =>
     setRole.mutate(
@@ -259,11 +233,11 @@ function MembersTable({
               style={share(100)}
               {...sortProps}
             />
-            <SortHead label="Role" column="role" style={share(40)} {...sortProps} />
+            <SortHead label="Role" column="role" style={share(50)} {...sortProps} />
             <SortHead
               label="Joined"
               column="joined"
-              className="hidden md:table-cell"
+              className={JOINED}
               style={share(40)}
               {...sortProps}
             />
@@ -278,9 +252,17 @@ function MembersTable({
             const changing = setRole.isPending && setRole.variables.userId === m.userId
             return (
               <TableRow key={m.userId} className={TABLE.row}>
-                <TableCell className={cn(TABLE.cell, TABLE.clip, 'font-medium')}>
-                  <span title={m.login}>{m.login}</span>
-                  {self && <span className="font-normal text-muted-foreground"> · You</span>}
+                <TableCell className={cn(TABLE.cell, '@max-2xl/block:py-1.5')}>
+                  <span className="block truncate" title={m.login}>
+                    <span className="font-medium">{m.login}</span>
+                    {self && <span className="text-muted-foreground"> · You</span>}
+                  </span>
+                  <span className={cn(UNDER, '@2xl/block:hidden')}>
+                    {emails && m.email && <span className="wrap-anywhere">{m.email}</span>}
+                    <span className="@lg/block:hidden">
+                      Joined <Time iso={m.createdAt} />
+                    </span>
+                  </span>
                 </TableCell>
                 <TableCell
                   className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', EMAIL)}
@@ -294,14 +276,14 @@ function MembersTable({
                   </span>
                 </TableCell>
                 <TableCell
-                  className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground md:table-cell')}
+                  className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', JOINED)}
                 >
                   <Time iso={m.createdAt} />
                 </TableCell>
                 <TableCell className={TABLE.cell}>
                   <RowActions name={m.login}>
                     {m.role === 'owner' ? (
-                      <DropdownMenuItem disabled>The owner never changes</DropdownMenuItem>
+                      <DropdownMenuItem disabled>The owner cannot be changed</DropdownMenuItem>
                     ) : (
                       <>
                         <DropdownMenuItem
@@ -309,7 +291,7 @@ function MembersTable({
                           onSelect={() => changeRole(m, m.role === 'admin' ? 'member' : 'admin')}
                         >
                           {!can
-                            ? 'Roles: the owner and admins'
+                            ? 'Only an admin changes roles'
                             : m.role === 'admin'
                               ? 'Make member'
                               : 'Make admin'}
@@ -320,7 +302,7 @@ function MembersTable({
                           disabled={!can && !self}
                           onSelect={() => setRemoving(m)}
                         >
-                          {self ? 'Leave the workspace…' : can ? 'Remove…' : 'Remove: the owner and admins'}
+                          {self ? 'Leave workspace…' : can ? 'Remove…' : 'Only an admin removes people'}
                         </DropdownMenuItem>
                       </>
                     )}
@@ -332,13 +314,13 @@ function MembersTable({
         </TableBody>
         <TableFooter>
           <TableRow className={TABLE.headRow}>
-            <TableCell className={cn(TABLE.foot, TABLE.clip)}>
+            {/* Over the member and the next column, which is Email or, in a narrow table, Role. */}
+            <TableCell colSpan={2} className={cn(TABLE.foot, TABLE.clip)}>
               {countOf(shown.length, all, 'member')}
-              {max > 0 && `, ${all + open} of ${max} places`}
+              {max > 0 && !org.personal && `, ${all + open} of ${max} places used`}
             </TableCell>
             <TableCell className={cn(TABLE.foot, EMAIL)} />
-            <TableCell className={TABLE.foot} />
-            <TableCell className={cn(TABLE.foot, 'hidden md:table-cell')} />
+            <TableCell className={cn(TABLE.foot, JOINED)} />
             <TableCell className={TABLE.foot} />
           </TableRow>
         </TableFooter>
@@ -348,8 +330,8 @@ function MembersTable({
         title={(m) => (m.userId === me.userId ? `Leave ${org.name}?` : `Remove ${m.login}?`)}
         description={(m) =>
           m.userId === me.userId
-            ? 'You lose its machines at once, and your SSH sessions and terminals there close. An admin can invite you again.'
-            : 'They lose its machines at once, and their SSH sessions and terminals there close.'
+            ? 'You lose access to its machines at once. An admin can invite you again.'
+            : 'They lose access to its machines at once, and their open terminals close.'
         }
         action={removing?.userId === me.userId ? 'Leave workspace' : 'Remove member'}
         onClose={() => setRemoving(null)}
@@ -368,15 +350,8 @@ function MembersTable({
   )
 }
 
-function Invitations({
-  org,
-  invites,
-  open,
-}: {
-  org: Org
-  invites: UseQueryResult<Array<Invite>>
-  open: Array<Invite>
-}) {
+/** The invitations that nobody has taken yet, under the members. */
+function Invitations({ org, open }: { org: Org; open: Array<Invite> }) {
   const resend = useResendInvite()
   const revoke = useRevokeInvite()
   const [revoking, setRevoking] = useState<Invite | null>(null)
@@ -393,18 +368,17 @@ function Invitations({
     )
   return (
     <>
-      {invites.isPending ? (
-        <Loading />
-      ) : open.length === 0 ? (
-        <Empty title="No open invitations">An invitation is open for 7 days.</Empty>
-      ) : (
+      <Card title="Invitations" className="flex-none @3xl/page:max-h-80">
         <Table className={TABLE.fixed}>
           <TableHeader>
             <TableRow className={TABLE.headRow}>
-              <TableHead className={TABLE.head} style={share(100)}>
-                Sent to
+              <TableHead className={TABLE.head} style={share(200)}>
+                Email
               </TableHead>
-              <TableHead className={cn(TABLE.head, 'hidden sm:table-cell')} style={share(50)}>
+              <TableHead className={cn(TABLE.head, 'hidden @sm/block:table-cell')} style={share(40)}>
+                Role
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @lg/block:table-cell')} style={share(40)}>
                 Expires
               </TableHead>
               <TableHead className={cn(TABLE.head, TABLE.actions)}>
@@ -417,16 +391,24 @@ function Invitations({
               const sending = resend.isPending && resend.variables.inviteId === i.id
               return (
                 <TableRow key={i.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-                    {i.email ? (
-                      <span title={`${i.email}, as ${i.role}`}>{i.email}</span>
-                    ) : (
-                      <span className="text-muted-foreground">Code</span>
-                    )}
-                    {i.role === 'admin' && <span className="text-muted-foreground"> · Admin</span>}
+                  <TableCell className={cn(TABLE.cell, '@max-lg/block:py-1.5')}>
+                    <span className="block font-medium wrap-anywhere whitespace-normal">
+                      {i.email ?? 'A code, without an email'}
+                    </span>
+                    <span className={cn(UNDER, '@lg/block:hidden')}>
+                      <span className="@sm/block:hidden">{capitalize(i.role)}</span>
+                      <span>
+                        Expires <Time iso={i.expiresAt} />
+                      </span>
+                    </span>
                   </TableCell>
                   <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground sm:table-cell')}
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @sm/block:table-cell')}
+                  >
+                    {capitalize(i.role)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @lg/block:table-cell')}
                   >
                     <Time iso={i.expiresAt} />
                   </TableCell>
@@ -457,7 +439,7 @@ function Invitations({
             })}
           </TableBody>
         </Table>
-      )}
+      </Card>
       <ConfirmDialog
         subject={revoking}
         title={(i) => `Revoke the invitation to ${i.email ?? 'this code'}?`}
@@ -497,7 +479,7 @@ function InviteForm({ org, onDone }: { org: Org; onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Invite member</DialogTitle>
         <DialogDescription>
-          They get an email with a link to join {org.name}. Only an account with this email can use it.
+          They get an email with a link to join. It works for 7 days, only for this address.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="grid gap-4">
@@ -528,8 +510,8 @@ function InviteForm({ org, onDone }: { org: Org; onDone: () => void }) {
           </ToggleGroup>
           <p className="text-xs text-muted-foreground">
             {role === 'admin'
-              ? 'An admin also invites and removes people and changes the settings.'
-              : "A member uses the workspace's machines."}
+              ? 'Uses the machines, invites and removes people, and changes the settings.'
+              : 'Uses the machines of this workspace.'}
           </p>
         </div>
         <DialogFooter className="pt-2">
