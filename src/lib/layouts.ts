@@ -1049,9 +1049,6 @@ export function resolveLayout(text: string | undefined, specs: ReadonlyArray<Til
   return decoded ? repair(decoded, specs) : defaultLayout(specs)
 }
 
-export const isDefaultLayout = (layout: Layout, specs: ReadonlyArray<TileSpec>) =>
-  encodeLayout(layout) === encodeLayout(defaultLayout(specs))
-
 // ---------------------------------------------------------------------------
 // The cookie, and the store in the browser.
 
@@ -1124,20 +1121,6 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener)
   }
-}
-
-/**
- * Stores a page's arrangement. The default (or null) removes the page's
- * entry, so that the cookie holds only what the user changed.
- */
-export function storeLayout(page: string, layout: Layout | null, specs: ReadonlyArray<TileSpec>) {
-  if (typeof document === 'undefined') return
-  const next: Record<string, string> = { ...read() }
-  if (!layout || isDefaultLayout(layout, specs)) delete next[page]
-  else next[page] = encodeLayout(layout)
-  document.cookie = layoutsCookie(next)
-  apply(next)
-  channel?.postMessage(page)
 }
 
 /** Stores a page's arrangement as it is, also when it is the default (a Custom that equals Columns). */

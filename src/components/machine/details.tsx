@@ -92,11 +92,12 @@ function MadeFrom({ machine }: { machine: Machine }) {
       </Link>
     )
   return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      <span title={template} className="min-w-0 truncate font-mono">
+    // The second name goes under the first where the two have no room side by side.
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span title={template} className="max-w-full truncate font-mono">
         {machine.template.id}
       </span>
-      {from && <span className="min-w-0 truncate text-muted-foreground">{from}</span>}
+      {from && <span className="max-w-full truncate text-muted-foreground">{from}</span>}
     </span>
   )
 }
@@ -121,24 +122,27 @@ function LabelsField({ machine }: { machine: Machine }) {
   const more = labels.length - MAX_LABELS
   return (
     <Field label="Labels">
-      {labels.length > 0 && (
-        <span className="grid min-w-0">
-          {labels.slice(0, MAX_LABELS).map(([key, value]) => (
-            <span key={key} title={`${key}: ${value}`} className="truncate font-mono">
-              <span className="text-muted-foreground">{key}</span> {value}
-            </span>
-          ))}
-          {more > 0 && <span className="text-muted-foreground">and {more} more</span>}
-        </span>
-      )}
-      <SettingsLink
-        machine={machine}
-        section="general"
-        hash="labels"
-        className={`${LINK} ml-auto flex-none self-start`}
-      >
-        {labels.length > 0 ? 'Edit labels' : 'Add labels'}
-      </SettingsLink>
+      {/* Without room for both, the link goes under the labels. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+        {labels.length > 0 && (
+          <span className="grid max-w-full">
+            {labels.slice(0, MAX_LABELS).map(([key, value]) => (
+              <span key={key} title={`${key}: ${value}`} className="truncate font-mono">
+                <span className="text-muted-foreground">{key}</span> {value}
+              </span>
+            ))}
+            {more > 0 && <span className="text-muted-foreground">and {more} more</span>}
+          </span>
+        )}
+        <SettingsLink
+          machine={machine}
+          section="general"
+          hash="labels"
+          className={`${LINK} ml-auto flex-none self-start`}
+        >
+          {labels.length > 0 ? 'Edit labels' : 'Add labels'}
+        </SettingsLink>
+      </span>
     </Field>
   )
 }

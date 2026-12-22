@@ -11,6 +11,7 @@ import {
   GroupSelect,
   GroupToggle,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   SkeletonFields,
@@ -22,7 +23,6 @@ import {
   useSort,
 } from '#/components/kit'
 import { Tile, Tiles, TilesMenu, useTiles } from '#/components/tiles'
-import { Button } from '#/components/ui/button'
 import {
   Table,
   TableBody,
@@ -333,11 +333,7 @@ function MachinesPanel({
     return <Empty title="No machines">No machine has run this month.</Empty>
   if (!sorted || sorted.length === 0)
     return (
-      <Empty title="No machine matches">
-        <Button variant="outline" className="mt-3" onClick={onClear}>
-          Clear filters
-        </Button>
-      </Empty>
+      <NoMatch what="machine" onClear={onClear} />
     )
 
   const sum = (rows: Array<MachineUsage>, key: keyof typeof USAGE_SORT) =>

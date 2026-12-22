@@ -261,17 +261,3 @@ export function useMachinesAction() {
     onSettled: refresh,
   })
 }
-
-export function useCreateMachine() {
-  const refresh = useRefreshMachines()
-  return useMutation({
-    mutationFn: (body: Schemas['CreateMachineRequest']) =>
-      unwrap(
-        api.POST('/v1/machines', {
-          params: { header: { 'Idempotency-Key': idempotencyKey() } },
-          body,
-        }),
-      ),
-    onSettled: refresh,
-  })
-}

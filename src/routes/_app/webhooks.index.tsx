@@ -4,12 +4,16 @@ import { Plus, Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
   Empty,
   ErrorNote,
   FilterInput,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   RowButton,
   SortHead,
@@ -22,7 +26,6 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '#/components/ui/dropdown-menu'
 import {
@@ -53,7 +56,6 @@ import {
 } from '#/instabox/webhooks-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { cn } from '#/lib/utils'
-import type { TileSpec } from '#/components/tiles'
 import type { Webhook } from '#/instabox/webhooks-queries'
 
 export const Route = createFileRoute('/_app/webhooks/')({
@@ -62,18 +64,13 @@ export const Route = createFileRoute('/_app/webhooks/')({
   component: WebhooksPage,
 })
 
-// One tile: the webhooks over the frame's width.
-const TILES = [
-  { id: 'endpoints', title: 'Webhooks', size: 'fill' },
-] as const satisfies ReadonlyArray<TileSpec>
-
 // The columns a narrow table leaves out; the webhook's page has them.
 const COL = {
   // The narrowest one has the state as a dot before the URL.
-  state: 'hidden @[24rem]/tile:table-cell',
-  events: 'hidden @[41rem]/tile:table-cell',
-  updated: 'hidden @[48rem]/tile:table-cell',
-  description: 'hidden @[62rem]/tile:table-cell',
+  state: 'hidden @[24rem]/block:table-cell',
+  events: 'hidden @[41rem]/block:table-cell',
+  updated: 'hidden @[48rem]/block:table-cell',
+  description: 'hidden @[62rem]/block:table-cell',
 }
 
 const SORT = {
@@ -86,7 +83,6 @@ const SORT = {
 
 function WebhooksPage() {
   const { org } = useDashboard()
-  const tiles = useTiles('webhooks', TILES)
   const list = useQuery(webhooksQuery(org.id))
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<Webhook | 'new' | null>(null)
@@ -110,7 +106,7 @@ function WebhooksPage() {
   return (
     <Page>
       <PageHeader title="Webhooks">
-        {list.data &&
+        {!refused &&
           (full ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -123,7 +119,7 @@ function WebhooksPage() {
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                A workspace has at most {list.data.maxEndpoints} webhooks. Delete one to add another.
+                A workspace has at most {list.data?.maxEndpoints} webhooks. Delete one to add another.
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -140,99 +136,97 @@ function WebhooksPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="endpoints">
-          {list.isPending ? (
-            <Loading />
-          ) : refused ? (
-            (list.error as ApiError).status === 404 ? (
-              <Empty title="Webhooks are off">This instabox server does not send them.</Empty>
-            ) : (
-              <Empty title="Webhooks are for admins">
-                Only an owner or admin of this workspace sees and changes them.
+      <Blocks fill>
+        <Block>
+          <Panel>
+            {list.isPending ? (
+              <Loading />
+            ) : refused ? (
+              (list.error as ApiError).status === 404 ? (
+                <Empty title="Webhooks are off">This instabox server does not send them.</Empty>
+              ) : (
+                <Empty title="Webhooks are for admins">
+                  Only an owner or admin of this workspace sees and changes them.
+                </Empty>
+              )
+            ) : list.isError ? (
+              <ErrorNote error={list.error} onRetry={() => list.refetch()} />
+            ) : list.data.items.length === 0 ? (
+              <Empty title="No webhooks">
+                A webhook tells your server when a machine or a snapshot changes.
               </Empty>
-            )
-          ) : list.isError ? (
-            <ErrorNote error={list.error} onRetry={() => list.refetch()} />
-          ) : list.data.items.length === 0 ? (
-            <Empty title="No webhooks">
-              A webhook tells your server when a machine or a snapshot changes.
-            </Empty>
-          ) : !sorted || sorted.length === 0 ? (
-            <Empty title="No webhook matches">
-              <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                Clear filter
-              </Button>
-            </Empty>
-          ) : (
-            <Table className={TABLE.fixed}>
-              <TableHeader>
-                <TableRow className={TABLE.headRow}>
-                  <SortHead label="URL" column="url" style={share(110)} {...sortProps} />
-                  <SortHead
-                    label="State"
-                    column="state"
-                    className={COL.state}
-                    style={share(45)}
-                    {...sortProps}
-                  />
-                  <SortHead
-                    label="Events"
-                    column="events"
-                    className={COL.events}
-                    style={share(45)}
-                    {...sortProps}
-                  />
-                  <SortHead
-                    label="Description"
-                    column="description"
-                    className={COL.description}
-                    style={share(70)}
-                    {...sortProps}
-                  />
-                  <SortHead
-                    label="Changed"
-                    column="updated"
-                    className={COL.updated}
-                    style={share(44)}
-                    {...sortProps}
-                  />
-                  <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sorted.map((w) => (
-                  <EndpointRow
-                    key={w.id}
-                    orgId={org.id}
-                    endpoint={w}
-                    allEvents={list.data.eventTypes.length}
-                    onEdit={() => setEditing(w)}
-                    onRotate={() => setRotating(w)}
-                    onDelete={() => setDeleting(w)}
-                  />
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow className={TABLE.headRow}>
-                  <TableCell className={cn(TABLE.foot, 'whitespace-nowrap')}>
-                    {sorted.length < list.data.items.length
-                      ? countOf(sorted.length, list.data.items.length, 'webhook')
-                      : `${list.data.items.length} of ${list.data.maxEndpoints} webhooks`}
-                  </TableCell>
-                  <TableCell className={cn(TABLE.foot, COL.state)} />
-                  <TableCell className={cn(TABLE.foot, COL.events)} />
-                  <TableCell className={cn(TABLE.foot, COL.description)} />
-                  <TableCell className={cn(TABLE.foot, COL.updated)} />
-                  <TableCell className={TABLE.foot} />
-                </TableRow>
-              </TableFooter>
-            </Table>
-          )}
-        </Tile>
-      </Tiles>
+            ) : !sorted || sorted.length === 0 ? (
+              <NoMatch what="webhook" onClear={() => setQuery('')} />
+            ) : (
+              <Table className={TABLE.fixed}>
+                <TableHeader>
+                  <TableRow className={TABLE.headRow}>
+                    <SortHead label="URL" column="url" style={share(110)} {...sortProps} />
+                    <SortHead
+                      label="State"
+                      column="state"
+                      className={COL.state}
+                      style={share(45)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Events"
+                      column="events"
+                      className={COL.events}
+                      style={share(45)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Description"
+                      column="description"
+                      className={COL.description}
+                      style={share(70)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Changed"
+                      column="updated"
+                      className={COL.updated}
+                      style={share(44)}
+                      {...sortProps}
+                    />
+                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sorted.map((w) => (
+                    <EndpointRow
+                      key={w.id}
+                      orgId={org.id}
+                      endpoint={w}
+                      allEvents={list.data.eventTypes.length}
+                      onEdit={() => setEditing(w)}
+                      onRotate={() => setRotating(w)}
+                      onDelete={() => setDeleting(w)}
+                    />
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={cn(TABLE.foot, 'whitespace-nowrap')}>
+                      {sorted.length < list.data.items.length
+                        ? countOf(sorted.length, list.data.items.length, 'webhook')
+                        : `${list.data.items.length} of ${list.data.maxEndpoints} webhooks`}
+                    </TableCell>
+                    <TableCell className={cn(TABLE.foot, COL.state)} />
+                    <TableCell className={cn(TABLE.foot, COL.events)} />
+                    <TableCell className={cn(TABLE.foot, COL.description)} />
+                    <TableCell className={cn(TABLE.foot, COL.updated)} />
+                    <TableCell className={TABLE.foot} />
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            )}
+          </Panel>
+        </Block>
+      </Blocks>
 
       <EndpointDialog
         orgId={org.id}
@@ -299,12 +293,12 @@ function EndpointRow({
 
   return (
     <TableRow className={TABLE.row}>
-      <TableCell className={cn(TABLE.cell, TABLE.clip, '@max-[24rem]/tile:flex @max-[24rem]/tile:items-center')}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, '@max-[24rem]/block:flex @max-[24rem]/block:items-center')}>
         <span
           role="img"
           aria-label={state.label}
           title={state.label}
-          className="mr-2 inline-flex flex-none @[24rem]/tile:hidden"
+          className="mr-2 inline-flex flex-none @[24rem]/block:hidden"
         >
           <StateText look={state.look} label="" className="[&>span:last-child]:hidden" />
         </span>
@@ -312,11 +306,11 @@ function EndpointRow({
           to="/webhooks/$id"
           params={{ id: w.id }}
           title={w.url}
-          className="rounded-sm font-medium hover:underline @max-[33rem]/tile:block @max-[33rem]/tile:min-w-0"
+          className="rounded-sm font-medium hover:underline @max-[33rem]/block:block @max-[33rem]/block:min-w-0"
         >
           {/* In a narrow table the path goes under the host. */}
-          <span className="@max-[33rem]/tile:block @max-[33rem]/tile:truncate">{host}</span>
-          <span className="@max-[33rem]/tile:block @max-[33rem]/tile:truncate @max-[33rem]/tile:text-xs @max-[33rem]/tile:font-normal @max-[33rem]/tile:text-muted-foreground">
+          <span className="@max-[33rem]/block:block @max-[33rem]/block:truncate">{host}</span>
+          <span className="@max-[33rem]/block:block @max-[33rem]/block:truncate @max-[33rem]/block:text-xs @max-[33rem]/block:font-normal @max-[33rem]/block:text-muted-foreground">
             {name.slice(host.length)}
           </span>
         </Link>

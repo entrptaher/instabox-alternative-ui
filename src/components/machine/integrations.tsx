@@ -4,8 +4,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { SettingsCard, Skeleton } from '#/components/kit'
-import { LoadRow, Setting, ShortRow, useReads } from '#/components/machine/parts'
+import { SettingRow, SettingsCard, Skeleton } from '#/components/kit'
+import { LoadRow, ShortRow, useReads } from '#/components/machine/parts'
 import { Button } from '#/components/ui/button'
 import { ApiError } from '#/instabox/client'
 import {
@@ -81,15 +81,15 @@ export function ServicesSection({ machine }: { machine: Machine }) {
         <ShortRow action={OPEN_SECRETS}>No secrets, Vault items, service identities or app.</ShortRow>
       ) : (
         <>
-          <Setting label="Secrets" hint="Choose them on the Secrets page.">
+          <SettingRow label="Secrets" hint="Choose them on the Secrets page.">
             <Value pending={secrets.isPending} error={secrets.error}>
               <SecretsValue secrets={secrets.data} />
             </Value>
             {OPEN_SECRETS}
-          </Setting>
+          </SettingRow>
           {/* 404: the server has no Vault; the row is left out. */}
           {status(vault.error) !== 404 && (
-            <Setting label="Vault">
+            <SettingRow label="Vault">
               <Value pending={machine.vault && vault.isPending} error={vault.error}>
                 {!machine.vault || !vault.data?.enabled ? (
                   <span className="text-muted-foreground">Off</span>
@@ -106,14 +106,14 @@ export function ServicesSection({ machine }: { machine: Machine }) {
                   </span>
                 )}
               </Value>
-            </Setting>
+            </SettingRow>
           )}
-          <Setting label="Service identities" hint="Lets a service know which machine calls it.">
+          <SettingRow label="Service identities" hint="Lets a service know which machine calls it.">
             <Value pending={identities.isPending} error={identities.error}>
               <IdentitiesValue identities={identities.data} />
             </Value>
-          </Setting>
-          <Setting label="App">
+          </SettingRow>
+          <SettingRow label="App">
             <Value pending={app.isPending} error={status(app.error) === 404 ? null : app.error}>
               {app.data ? (
                 <span className="min-w-0 truncate">
@@ -126,7 +126,7 @@ export function ServicesSection({ machine }: { machine: Machine }) {
                 <span className="text-muted-foreground">None</span>
               )}
             </Value>
-          </Setting>
+          </SettingRow>
         </>
       )}
     </SettingsCard>

@@ -251,7 +251,7 @@ function PortDialog({
   const editing = shown && shown !== 'new' ? shown : null
   return (
     <Dialog open={!!port} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="bg-card sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{editing ? `Edit port ${editing.port}` : 'Publish port'}</DialogTitle>
           <DialogDescription>

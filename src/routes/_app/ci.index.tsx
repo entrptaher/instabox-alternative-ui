@@ -7,10 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
-import { RadioGroup } from 'radix-ui'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { BarChart, BarChartSkeleton } from '#/components/charts'
+import { Choice, ChoiceMark, Choices } from '#/components/choice'
 import {
   Block,
   Blocks,
@@ -18,10 +18,12 @@ import {
   Empty,
   ErrorNote,
   FilterInput,
+  FilterToggle,
   GroupSelect,
   GroupToggle,
   Hint,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   Panel,
@@ -106,7 +108,7 @@ import { defaultLayout } from '#/lib/layouts'
 import { renderNow } from '#/lib/now'
 import { cn } from '#/lib/utils'
 import type { UseQueryResult } from '@tanstack/react-query'
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { TileSpec } from '#/components/tiles'
 import type {
   CiInstall,
@@ -222,7 +224,7 @@ const STATE_FILTERS: Array<{ value: JobGroup; label: string }> = [
 ]
 
 const GROUPS = [
-  { value: 'none', label: 'No groups', short: '' },
+  { value: 'none', label: 'None', short: '' },
   { value: 'repo', label: 'Repository', short: 'Repository' },
   { value: 'workflow', label: 'Workflow', short: 'Workflow' },
   { value: 'branch', label: 'Branch', short: 'Branch' },
@@ -326,26 +328,12 @@ function CiJobs({ jobs, window: w }: { jobs: UseQueryResult<CiJobList>; window: 
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="State"
-          className="w-full sm:w-auto [&>*]:flex-auto max-sm:[&>*]:px-2 sm:[&>*]:flex-none"
+        <FilterToggle
+          label="State"
+          options={STATE_FILTERS.map((f) => ({ ...f, count: counts?.[f.value] }))}
           value={search.state ?? 'all'}
-          onValueChange={(v) => {
-            if (!v) return
-            setSearch({ state: v === 'all' ? undefined : (v as Exclude<JobGroup, 'all'>), page: undefined })
-          }}
-        >
-          {STATE_FILTERS.map((f) => (
-            <ToggleGroupItem key={f.value} value={f.value}>
-              {f.label}
-              <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums sm:inline">
-                {counts ? count(counts[f.value]) : ''}
-              </span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          onChange={(v) => setSearch({ state: v === 'all' ? undefined : v, page: undefined })}
+        />
         <GroupSelect
           options={GROUPS}
           value={group}
@@ -632,6 +620,8 @@ function FailureChart({ stats }: { stats: CiStats }) {
     const ran = b.passed + b.failed
     return { label: b.label, rate: ran ? (b.failed / ran) * 100 : 0, failed: b.failed, ran }
   })
+  const failed = bars.reduce((s, b) => s + b.failed, 0)
+  const ran = bars.reduce((s, b) => s + b.ran, 0)
   const pct = (n: number) => `${n < 10 && !Number.isInteger(n) ? n.toFixed(1) : Math.round(n)}%`
   return (
     <BarChart
@@ -645,6 +635,7 @@ function FailureChart({ stats }: { stats: CiStats }) {
       format={pct}
       height="fill"
       legend
+      summary={`Failure rate: ${ran ? pct((failed / ran) * 100) : 'no job ran'}${ran ? `, ${count(failed)} of ${count(ran)} jobs` : ''}`}
     />
   )
 }
@@ -898,11 +889,7 @@ function History({
     )
   if (!sorted || sorted.length === 0)
     return (
-      <Empty title="No job matches">
-        <Button variant="outline" className="mt-3" onClick={onClear}>
-          Clear filters
-        </Button>
-      </Empty>
+      <NoMatch what="job" onClear={onClear} />
     )
 
   const first = page.offset + 1
@@ -1482,24 +1469,6 @@ function ConnectStep({ list }: { list: CiJobList }) {
   )
 }
 
-// A choice of one: the surface of a field, filled and ringed when it is chosen (as in New machine).
-const CHOICE =
-  'group/choice relative flex min-w-0 items-start gap-2.5 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]'
-
-// The arrow keys move the choice too, as in a native radio group: Radix moves only the focus.
-const arrowKeys = (onPick: (value: string) => void) => (e: KeyboardEvent<HTMLElement>) => {
-  const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-  if (!by) return
-  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')]
-  const at = all.indexOf(document.activeElement as HTMLElement)
-  if (at < 0) return
-  e.preventDefault()
-  e.stopPropagation()
-  const next = all[(at + by + all.length) % all.length]
-  next.focus()
-  if (next.dataset.value) onPick(next.dataset.value)
-}
-
 function SizeStep({
   sizes,
   value,
@@ -1514,28 +1483,22 @@ function SizeStep({
   return (
     <div className={cn(STEP_BODY, 'gap-4')}>
       {sizes.length > 1 ? (
-        <RadioGroup.Root
+        <Choices
           aria-label="Size"
           value={value}
           onValueChange={onChange}
-          onKeyDownCapture={arrowKeys(onChange)}
-          className="grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2"
+          className="grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
         >
           {sizes.map((s) => (
-            <RadioGroup.Item key={s.label} value={s.label} data-value={s.label} className={CHOICE}>
-              <span
-                aria-hidden
-                className="mt-0.5 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]/choice:border-brand group-data-[state=checked]/choice:bg-brand"
-              >
-                <span className="size-1.5 rounded-full bg-background opacity-0 group-data-[state=checked]/choice:opacity-100" />
-              </span>
+            <Choice key={s.label} value={s.label}>
+              <ChoiceMark />
               <span className="min-w-0">
                 <span className="block truncate font-medium">{s.name}</span>
                 <span className="block truncate text-xs text-muted-foreground tabular-nums">{about(s)}</span>
               </span>
-            </RadioGroup.Item>
+            </Choice>
           ))}
-        </RadioGroup.Root>
+        </Choices>
       ) : (
         <div>
           <p className="tabular-nums">

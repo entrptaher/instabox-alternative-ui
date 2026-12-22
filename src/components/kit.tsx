@@ -31,8 +31,13 @@
 //
 // A table fills its block: `TABLE.fixed` and a `share()` on each head cell, so
 // that the spare width is shared between the columns. Row actions are
-// `RowActions`: one direct icon action, then the "…" menu. Empty, no-match,
-// error and loading are `Empty`, `ErrorNote` and `Loading`, all one height.
+// `RowActions`: one direct icon action, then the "…" menu; what a narrow table
+// hides is on the row's second line (`TABLE.under`). A filter by state is
+// `FilterToggle`. Empty, no match, error and loading are `Empty`, `NoMatch`,
+// `ErrorNote` and `Loading`, all one height.
+//
+// Each row of a settings card is a `SettingRow`, also a row that only shows a
+// value; its field or menu is as wide as `CONTROL`, its toggle has `SEGMENTS`.
 //
 // The base type is 13px on a 20px line; labels are 12px (`text-xs`).
 import {
@@ -46,7 +51,8 @@ import {
   LoaderCircle,
   Search,
 } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { OpenSection } from '#/components/sections'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,6 +79,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { Skeleton } from '#/components/ui/skeleton'
+import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import {
   Tooltip,
   TooltipContent,
@@ -86,21 +93,6 @@ import { cn } from '#/lib/utils'
 import type { ComponentProps, MouseEvent, ReactNode, Ref } from 'react'
 import type { Machine, MachineSpec } from '#/instabox/client'
 import type { Finding, Lifecycle } from '#/lib/health'
-
-/**
- * Caps for content that is not a top-level page. The top-level pages do not
- * use them: they use the one frame (`Page`, `Blocks`).
- */
-export const MEASURE = {
-  /** A settings form: a label column and a control. */
-  form: 'max-w-2xl',
-  /** A table of two or three short columns, inside a machine's tab. */
-  narrow: 'max-w-[40rem]',
-  /** A table with one text column and a few short ones, inside a machine's tab. */
-  table: 'max-w-[56rem]',
-  /** The content of a machine's tab. */
-  tab: 'max-w-[80rem] in-data-[width=full]:max-w-none',
-} as const
 
 /** The type of the workspace title and of every dialog title: 18px, 400. */
 export const TITLE = 'text-lg/6 font-normal tracking-[-0.02em]'
@@ -138,23 +130,11 @@ export function PageHeader({
   return (
     <header
       data-slot="page-header"
-      className="flex min-h-(--control-h) flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2"
+      className="flex min-h-(--control-h) flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2 max-md:min-h-10"
     >
       <h1 className="text-2xl/8 font-normal tracking-[-0.035em]">{title}</h1>
       {children && <div className="flex items-center gap-2">{children}</div>}
     </header>
-  )
-}
-
-/** A key number in the title's type, with its label after it: "$41.20 this month". */
-export function Figure({ value, label }: { value: ReactNode; label: string }) {
-  return (
-    <p className="flex items-baseline gap-2 whitespace-nowrap">
-      <span className="text-2xl/8 font-normal tracking-[-0.035em] tabular-nums">
-        {value}
-      </span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </p>
   )
 }
 
@@ -180,7 +160,11 @@ function typing(target: EventTarget | null) {
   )
 }
 
-/** The filter field of a list: the same icon and inset on every page. 16rem wide in a toolbar with room, else over the full width. `/` focuses it. */
+/**
+ * The filter field of a list: the same icon and inset on every page. Up to
+ * 16rem wide in a toolbar, over the full width in a narrow page and in every
+ * other place. `/` focuses it.
+ */
 export function FilterInput({
   className,
   ref,
@@ -203,7 +187,12 @@ export function FilterInput({
     else if (ref) (ref as { current: HTMLInputElement | null }).current = el
   }
   return (
-    <div className={cn('relative w-full @md/page:in-data-[slot=toolbar]:w-64', className)}>
+    <div
+      className={cn(
+        'relative w-full @md/page:in-data-[slot=toolbar]:w-auto @md/page:in-data-[slot=toolbar]:max-w-64 @md/page:in-data-[slot=toolbar]:flex-[1_1_10rem]',
+        className,
+      )}
+    >
       <Search
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -224,8 +213,9 @@ export function FilterInput({
 
 /**
  * The "Group" control of a toolbar, after the filter: the rows of the table
- * in groups. `none` first, then the fixed groupings, then label keys after a
- * line (`groupOptions` in `#/lib/fleet` makes the list for machines).
+ * in groups. In a narrow page it shares its row with "Layout". `none` first,
+ * then the fixed groupings, then label keys after a line (`groupOptions` in
+ * `#/lib/fleet` makes the list for machines).
  */
 export function GroupSelect({
   options,
@@ -242,7 +232,7 @@ export function GroupSelect({
   const short = options.find((o) => o.value === value)?.short
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label="Group" className="w-full @md/page:w-auto">
+      <SelectTrigger aria-label="Group" className="min-w-0 flex-[1_1_8rem] @md/page:flex-none">
         <SelectValue>
           {value !== 'none' && short ? `Group: ${short}` : 'Group'}
         </SelectValue>
@@ -259,6 +249,46 @@ export function GroupSelect({
   )
 }
 
+/**
+ * A filter of a toolbar with a few choices ("All, Running, Paused"), after the
+ * filter field. In a narrow page it is one row over the full width, without
+ * the counts.
+ */
+export function FilterToggle<V extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: Array<{ value: V; label: string; count?: number }>
+  value: V
+  onChange: (value: V) => void
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      aria-label={label}
+      className="w-full @xl/page:w-auto [&>*]:flex-auto [&>*]:px-2 @xl/page:[&>*]:flex-none @xl/page:[&>*]:px-3"
+      value={value}
+      // A click on the chosen item would clear it; one stays chosen.
+      onValueChange={(v) => v && onChange(v as V)}
+    >
+      {options.map((o) => (
+        <ToggleGroupItem key={o.value} value={o.value}>
+          {o.label}
+          {o.count !== undefined && (
+            <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums @xl/page:inline">
+              {o.count.toLocaleString('en')}
+            </span>
+          )}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
 /** The right end of a toolbar: a control that belongs at the toolbar's end ("Clear selection"). */
 export function ToolbarEnd({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
@@ -270,9 +300,9 @@ export function ToolbarEnd({ children }: { children: ReactNode }) {
  * frame's right edge. Where the frame is narrower than 48rem, every block
  * spans 12.
  *
- * `fill`, for a list page (types 1 and 2): the blocks share one row that ends
+ * `fill`, for a list page (type 4): the blocks share one row that ends
  * at the window's foot, and each block's panel scrolls inside itself, the
- * head row of its table in view. Without it (types 3 and 4) the blocks flow
+ * head row of its table in view. Without it (type 5) the blocks flow
  * in rows and the page scrolls.
  */
 export function Blocks({
@@ -301,10 +331,7 @@ export function Blocks({
 const SPAN = {
   12: 'col-span-12',
   8: 'col-span-12 @3xl/page:col-span-8',
-  6: 'col-span-12 @3xl/page:col-span-6',
   4: 'col-span-12 @3xl/page:col-span-4',
-  /** A stat block: four in a row; two in a row where the frame is narrow. */
-  3: 'col-span-6 @3xl/page:col-span-3',
 } as const
 
 // A panel in a block shrinks to the block's height, and its table scrolls
@@ -314,10 +341,8 @@ const BLOCK_PANEL =
   '[&>[data-slot=panel]>[data-slot=table-container]]:min-h-0 [&>[data-slot=panel]>[data-slot=table-container]]:flex-auto'
 
 /**
- * One block of `Blocks`: 12, 8, 6, 4 or 3 columns. A table whose content is
- * small spans 8 beside the page's related block of 4; without one it spans
- * 12. Charts and settings cards span 6 or 12; stat blocks span 3. The panels
- * in a block stack with the grid's gap.
+ * One block of `Blocks`: 12 columns, or 8 beside a related block of 4. The
+ * panels in a block stack with the grid's gap.
  */
 export function Block({
   span = 12,
@@ -401,7 +426,6 @@ export function Card({
 
 /** Classes for the shadcn table parts, the same in every table. One line for each row. */
 export const TABLE = {
-  table: '',
   /**
    * A table that fills its block: each head cell has a `share()`, so the
    * spare width becomes even gutters between the columns.
@@ -415,6 +439,8 @@ export const TABLE = {
   cell: 'h-(--row-h) px-3 py-0 first:pl-(--pad) last:pr-(--pad)',
   /** A cell of a fixed table whose text ends in "…" when the column is narrow. */
   clip: 'truncate',
+  /** The second line of a first cell: the facts of the columns that a narrow table hides. */
+  under: 'flex flex-wrap gap-x-3 text-xs font-normal whitespace-normal text-muted-foreground',
   /** In a table that is not fixed: the first text column takes the spare width. */
   main: 'w-full max-w-0',
   /** A number column: right-aligned, the digits in columns. */
@@ -733,6 +759,17 @@ export function Empty({
   )
 }
 
+/** The filters hide every row: say so, and give the way back. `what`: "key". */
+export function NoMatch({ what, onClear }: { what: string; onClear: () => void }) {
+  return (
+    <Empty title={`No ${what} matches`}>
+      <Button variant="outline" className="mt-3" onClick={onClear}>
+        Clear filters
+      </Button>
+    </Empty>
+  )
+}
+
 /** A request failed: what the API said, and a way to send it again. */
 export function ErrorNote({
   error,
@@ -814,22 +851,21 @@ export function StateDot({
   machine,
   pending = false,
   label = true,
+  labelClass,
   className,
 }: {
   machine: Machine
   pending?: boolean
   label?: boolean
+  /** For a place that keeps only the dot when it is narrow: "@max-sm/head:sr-only". */
+  labelClass?: string
   className?: string
 }) {
   const lifecycle = pending ? 'changing' : lifecycleOf(machine)
   return (
     <span className={cn('inline-flex items-center gap-2 whitespace-nowrap', className)}>
       <span aria-hidden className={cn('size-2 flex-none rounded-full', DOT[lifecycle])} />
-      {label ? (
-        stateLabel(machine.state)
-      ) : (
-        <span className="sr-only">{stateLabel(machine.state)}</span>
-      )}
+      <span className={label ? labelClass : 'sr-only'}>{stateLabel(machine.state)}</span>
     </span>
   )
 }
@@ -843,21 +879,16 @@ export function StateDot({
 export function StateText({
   look,
   label,
-  dot = false,
   className,
 }: {
   look: Lifecycle
   label: string
-  /** The dot alone, the word for a screen reader: always (`true`), or in a tile or block under 36rem (`'narrow'`), where a table has no room for the word. */
-  dot?: boolean | 'narrow'
   className?: string
 }) {
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-2 whitespace-nowrap', className)}>
       <span aria-hidden className={cn('size-2 flex-none rounded-full', DOT[look])} />
-      <span className={dot === true ? 'sr-only' : cn('truncate', dot === 'narrow' && '@max-xl:sr-only')}>
-        {label}
-      </span>
+      <span className="truncate">{label}</span>
     </span>
   )
 }
@@ -896,11 +927,14 @@ export function Time({ iso }: { iso: string }) {
 export function CopyButton({
   text,
   label,
+  size = 'icon-xs',
   className,
 }: {
   text: string
   /** What it copies: "Copy the ID". */
   label: string
+  /** `icon-sm` as the direct action of a table's row. */
+  size?: 'icon-xs' | 'icon-sm'
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -911,7 +945,7 @@ export function CopyButton({
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-xs"
+          size={size}
           aria-label={label}
           className={cn('text-muted-foreground hover:text-foreground', className)}
           onClick={async () => {
@@ -926,15 +960,6 @@ export function CopyButton({
       </TooltipTrigger>
       <TooltipContent>{copied ? 'Copied' : label}</TooltipContent>
     </Tooltip>
-  )
-}
-
-/** A small heading over a group of fields or a table inside a page. The panel after it sits 8px under it. */
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="mb-2 text-xs font-medium text-muted-foreground [&+*]:mt-0">
-      {children}
-    </h2>
   )
 }
 
@@ -1006,18 +1031,21 @@ export function Hint({ id, children }: { id?: string; children: ReactNode }) {
 
 /**
  * A thin bar: an amount against its maximum (the month's cost against the
- * allowance). Green up to the maximum, red over it. The text beside it is
- * the caller's; `label` names the bar for a screen reader.
+ * allowance). Green up to the maximum, red over it, or where `urgent` says so
+ * (a disk that is almost full). The text beside it is the caller's; `label`
+ * names the bar for a screen reader.
  */
 export function Meter({
   value,
   max,
   label,
+  urgent = value > max,
   className,
 }: {
   value: number
   max: number
   label: string
+  urgent?: boolean
   className?: string
 }) {
   const share = max > 0 ? Math.min(value / max, 1) : value > 0 ? 1 : 0
@@ -1031,7 +1059,7 @@ export function Meter({
       className={cn('h-1 w-full overflow-hidden rounded-full bg-accent-strong', className)}
     >
       <div
-        className={cn('h-full rounded-full', value > max ? 'bg-urgent' : 'bg-brand')}
+        className={cn('h-full rounded-full', urgent ? 'bg-urgent' : 'bg-brand')}
         style={{ width: `${share * 100}%` }}
       />
     </div>
@@ -1039,45 +1067,8 @@ export function Meter({
 }
 
 /**
- * A grid of cards outside a page's frame (type 5, the Overview of a machine):
- * the same 12 columns and gap as `Blocks`, and the same `Block` spans, which
- * follow this grid's width.
- */
-export function CardGrid({ children }: { children: ReactNode }) {
-  return (
-    <div className="@container/page">
-      <div className="grid grid-cols-12 items-start gap-6">{children}</div>
-    </div>
-  )
-}
-
-/**
- * A stat block (type 3): a `Card` with the label as its title, the value in
- * the title's type, and at most one line of context under it. In a
- * `<Block span={3}>`, four in a row.
- */
-export function Stat({
-  label,
-  value,
-  context,
-  action,
-}: {
-  label: string
-  value: ReactNode
-  /** One line: "of 120 jobs", "+4% on last week". */
-  context?: ReactNode
-  action?: ReactNode
-}) {
-  return (
-    <Card title={label} action={action}>
-      <StatBody value={value} context={context} />
-    </Card>
-  )
-}
-
-/**
  * The body of a stat: the value in the title's type and one line of context.
- * In a `Tile` (the tile is the card, with the label as its title) or in `Stat`.
+ * In a `Tile`: the tile is the card, with the label as its title.
  */
 export function StatBody({
   value,
@@ -1111,94 +1102,75 @@ export function StatBodySkeleton() {
   )
 }
 
-/** A stat block while its value loads: the same size. */
-export function StatSkeleton({ label }: { label: string }) {
-  return (
-    <Card title={label}>
-      <StatBodySkeleton />
-    </Card>
-  )
-}
-
-/** Grey bars in the size of a chart, while its data loads. */
-export function SkeletonChart({ height = 240 }: { height?: number }) {
-  const bars = [40, 65, 50, 80, 55, 70, 45, 90, 60, 75, 50, 65]
-  return (
-    <div aria-hidden className="flex items-end gap-2" style={{ height }}>
-      {bars.map((h, i) => (
-        <Skeleton key={i} className="flex-1 rounded-sm" style={{ height: `${h}%` }} />
-      ))}
-    </div>
-  )
-}
-
 /**
- * A chart in a `Card` (type 3): the title in the head row, a control (a
- * time range) at its right, the chart in a body of a fixed height, so that
- * nothing moves when the data comes. In a `<Block span={6}>`.
- */
-export function ChartFrame({
-  title,
-  action,
-  height = 240,
-  loading = false,
-  children,
-}: {
-  title: string
-  action?: ReactNode
-  /** The height of the chart, in px. */
-  height?: number
-  loading?: boolean
-  children?: ReactNode
-}) {
-  return (
-    <Card title={title} action={action}>
-      <div className="px-(--pad) py-4">
-        {loading ? (
-          <div role="status" aria-label={`Loading ${title}`}>
-            <SkeletonChart height={height} />
-          </div>
-        ) : (
-          <div style={{ height }}>{children}</div>
-        )}
-      </div>
-    </Card>
-  )
-}
-
-/**
- * A card of settings (type 4): `SettingRow`s under a title. A destructive
- * card (delete the workspace) is the last card of its page and has its title
- * in red. In a `<Block span={6}>` or `<Block>`; the page flows (no `fill`).
+ * A card of settings (type 3): `SettingRow`s under a title. In `Sections` the
+ * list at the left already names the open section: a card with the same title
+ * does not show it again (a screen reader still gets it), and has a head row
+ * only for an action. A destructive card (delete the workspace) is the last
+ * card of its section and has its title in red.
  */
 export function SettingsCard({
   title,
+  hint,
   action,
   destructive = false,
   children,
 }: {
   title: string
+  /** One sentence for the whole card, over its rows. */
+  hint?: ReactNode
   action?: ReactNode
   destructive?: boolean
   children: ReactNode
 }) {
+  const named = useContext(OpenSection) === title
+  const heading = (
+    <h2
+      className={cn(
+        named ? 'sr-only' : 'truncate font-medium',
+        destructive && 'text-destructive-text',
+      )}
+    >
+      {title}
+    </h2>
+  )
+  // Without a title in view, the sentence takes its place beside the action.
+  const inHead = named && Boolean(action)
   return (
-    <section data-slot="panel" className={CARD}>
-      <header className={CARD_HEAD}>
-        <h2 className={cn('truncate font-medium', destructive && 'text-destructive-text')}>
-          {title}
-        </h2>
-        {action && <div className="flex flex-none items-center gap-2">{action}</div>}
-      </header>
-      <SettingRows>{children}</SettingRows>
+    <section data-slot="panel" className={cn('relative', CARD)}>
+      {named && !action ? (
+        heading
+      ) : (
+        <header className={cn(CARD_HEAD, inHead && 'h-auto min-h-(--row-h) py-1.5')}>
+          {heading}
+          {inHead && hint && <Hint>{hint}</Hint>}
+          {action && <div className="ml-auto flex flex-none items-center gap-2">{action}</div>}
+        </header>
+      )}
+      <SettingRows>
+        {hint && !inHead && (
+          <div className="px-(--pad) py-3">
+            <Hint>{hint}</Hint>
+          </div>
+        )}
+        {children}
+      </SettingRows>
     </section>
   )
 }
 
+/** The width of a select in a `SettingRow`: one width at the right edge; the full width under the label. */
+export const CONTROL = 'w-full @lg/rows:w-48'
+
+/** The same for a segmented control: its own width at the right edge. */
+export const SEGMENTS =
+  '@max-lg/rows:w-full @max-lg/rows:[&>*]:flex-auto @max-lg/rows:[&>*]:px-1'
+
 /**
- * One setting: its label and its `Hint` at the left, the control at the
- * right edge. In a card under 32rem the control goes under the label. It
- * needs `SettingRows` around it (a `SettingsCard` has them).
+ * One row of a card of settings: its label and its `Hint` at the left, the
+ * control or the value at the right edge. In a card under 32rem a control, or
+ * a row with a hint, goes under the label; a short value stays on the label's
+ * line. It needs `SettingRows` around it (a `SettingsCard` has them).
  */
 export function SettingRow({
   label,
@@ -1213,26 +1185,35 @@ export function SettingRow({
   children: ReactNode
 }) {
   const hintId = htmlFor && hint ? `${htmlFor}-hint` : undefined
+  const under = Boolean(hint || htmlFor)
+  const Label = htmlFor ? 'label' : 'p'
   return (
-    <div className="grid min-h-(--row-h) items-center gap-x-6 gap-y-2 px-(--pad) py-3 @lg/rows:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="min-w-0">
-        <label htmlFor={htmlFor} className="block font-medium">
+    <div className="flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-2 px-(--pad) py-2.5 @lg/rows:flex-nowrap">
+      <div className={cn('min-w-0 grow @lg/rows:flex-[1_0_10rem]', under ? 'basis-full' : 'basis-28')}>
+        <Label htmlFor={htmlFor} className="block font-medium">
           {label}
-        </label>
+        </Label>
         {hint && (
           <div className="mt-0.5">
             <Hint id={hintId}>{hint}</Hint>
           </div>
         )}
       </div>
-      <div className="flex items-center gap-2 @lg/rows:justify-end">{children}</div>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-2 @lg/rows:justify-end',
+          under && 'basis-full @lg/rows:basis-auto',
+        )}
+      >
+        {children}
+      </div>
     </div>
   )
 }
 
 /**
- * The rows of a card, a step or a dialog of settings: `SettingRow`s, and
- * `Fields` or a table between them, divided by the faint rule. This is what
+ * The rows of a card, a step or a dialog of settings: `SettingRow`s, and a
+ * table or a form between them, divided by the faint rule. This is what
  * `SettingsCard` holds under its head.
  */
 export function SettingRows({ children }: { children: ReactNode }) {

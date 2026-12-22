@@ -8,9 +8,6 @@ import {
   CopyButton,
   Empty,
   ErrorNote,
-  Field,
-  Fields,
-  Hint,
   Page,
   PageHeader,
   RowActions,
@@ -122,9 +119,6 @@ const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' } as const
 /** The status code of a failed read, for the reason it gives. */
 const statusOf = (e: unknown) => (e instanceof ApiError ? e.status : 0)
 
-/** The second line of a first cell: the facts of the columns that have no room. */
-const UNDER = 'flex flex-wrap gap-x-3 text-xs font-normal whitespace-normal text-muted-foreground'
-
 function SettingsPage() {
   const { org: listed, me } = useDashboard()
   const detail = useQuery(orgQuery(listed.id))
@@ -223,52 +217,49 @@ function WorkspaceCard({ org }: { org: Org }) {
   }
   return (
     <SettingsCard title="Workspace">
-      <Fields>
-        <Field label="Name">
-          {manages(org) ? (
-            <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-2">
-              <Input
-                aria-label="Name"
-                value={name}
-                maxLength={64}
-                autoComplete="off"
-                spellCheck={false}
-                disabled={rename.isPending}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && setDraft(null)}
-                className="max-w-72"
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                disabled={!dirty || rename.isPending}
-                aria-busy={rename.isPending}
-              >
-                {rename.isPending && <Spinner />}
-                Save
-              </Button>
-            </form>
-          ) : (
-            <>
-              <span className="truncate">{org.name}</span>
-              <span className="text-xs text-muted-foreground">Only the owner and admins rename it</span>
-            </>
-          )}
-        </Field>
-        <Field label="ID">
-          <span className="truncate font-mono text-muted-foreground">{org.id}</span>
-          <CopyButton text={org.id} label="Copy the ID" />
-        </Field>
-        <Field label="Plan">
-          <Link to="/billing" className="rounded-sm text-brand hover:underline">
-            {capitalize(org.tier)}
-          </Link>
-        </Field>
-        {!org.personal && <Field label="Your role">{ROLE[org.role ?? 'member']}</Field>}
-        <Field label="Created">
-          <Time iso={org.createdAt} />
-        </Field>
-      </Fields>
+      {manages(org) ? (
+        <SettingRow label="Name" htmlFor="workspace-name">
+          <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-2">
+            <Input
+              id="workspace-name"
+              value={name}
+              maxLength={64}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={rename.isPending}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setDraft(null)}
+              className="min-w-0 flex-1 @lg/rows:w-64 @lg/rows:flex-none"
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!dirty || rename.isPending}
+              aria-busy={rename.isPending}
+            >
+              {rename.isPending && <Spinner />}
+              Save
+            </Button>
+          </form>
+        </SettingRow>
+      ) : (
+        <SettingRow label="Name" hint="Only the owner and admins rename it.">
+          <span className="truncate">{org.name}</span>
+        </SettingRow>
+      )}
+      <SettingRow label="ID">
+        <span className="truncate font-mono">{org.id}</span>
+        <CopyButton text={org.id} label="Copy the ID" />
+      </SettingRow>
+      <SettingRow label="Plan">
+        <Link to="/billing" className="rounded-sm text-brand hover:underline">
+          {capitalize(org.tier)}
+        </Link>
+      </SettingRow>
+      {!org.personal && <SettingRow label="Your role">{ROLE[org.role ?? 'member']}</SettingRow>}
+      <SettingRow label="Created">
+        <Time iso={org.createdAt} />
+      </SettingRow>
     </SettingsCard>
   )
 }
@@ -279,25 +270,22 @@ function DeleteCard({ org }: { org: Org }) {
   const may = org.role === 'owner'
   return (
     <SettingsCard title="Delete workspace" destructive>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-(--pad) py-3">
-        <p className="max-w-prose text-muted-foreground">
-          {!may
-            ? 'Only the owner can delete this workspace.'
-            : support
-              ? 'Support deletes an enterprise workspace for you.'
-              : 'Charges what it owes, then deletes its machines, snapshots and secrets and removes its members.'}
-        </p>
-        {may && support && (
+      <SettingRow
+        label={org.name}
+        hint={
+          support
+            ? 'Support deletes an enterprise workspace for you.'
+            : 'Charges what it owes, deletes its machines, snapshots and secrets, and removes its members.'
+        }
+      >
+        {!may ? (
+          <span className="text-muted-foreground">Only the owner can</span>
+        ) : support ? (
           <Button variant="outline" asChild>
             <Link to="/support">Contact support</Link>
           </Button>
-        )}
-        {may && !support && (
-          <Button
-            variant="outline"
-            className="text-destructive-text hover:text-destructive-text"
-            asChild
-          >
+        ) : (
+          <Button variant="danger" asChild>
             <a href={`${OFFICIAL}/settings`} target="_blank" rel="noreferrer">
               Delete workspace…
               <ArrowUpRight aria-hidden />
@@ -305,7 +293,7 @@ function DeleteCard({ org }: { org: Org }) {
             </a>
           </Button>
         )}
-      </div>
+      </SettingRow>
     </SettingsCard>
   )
 }
@@ -406,7 +394,7 @@ function InviteCode({ org }: { org: Org }) {
                       {r.login}
                     </span>
                     {r.email && (
-                      <span className={cn(UNDER, 'wrap-anywhere @lg/block:hidden')}>{r.email}</span>
+                      <span className={cn(TABLE.under, 'wrap-anywhere @lg/block:hidden')}>{r.email}</span>
                     )}
                   </TableCell>
                   <TableCell
@@ -517,7 +505,7 @@ function AppsCard({ org, me }: { org: Org; me: Me }) {
                     <span className="font-medium">{a.name}</span>
                     {a.verified && <span className="text-muted-foreground"> · Verified</span>}
                   </span>
-                  <span className={cn(UNDER, '@xl/block:hidden')}>
+                  <span className={cn(TABLE.under, '@xl/block:hidden')}>
                     <span className="@md/block:hidden">{APP_TYPE[a.type]}</span>
                     <span>
                       Created <Time iso={a.createdAt} />
@@ -556,7 +544,7 @@ function AppsCard({ org, me }: { org: Org; me: Me }) {
       )}
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogContent>
           {editing !== null && (
             <AppForm
               org={org}
@@ -821,7 +809,7 @@ function GrantsCard({ org, me }: { org: Org; me: Me }) {
                         <span className="text-muted-foreground"> · {g.app.publisher}</span>
                       )}
                     </span>
-                    <span className={cn(UNDER, '@3xl/block:hidden')}>
+                    <span className={cn(TABLE.under, '@3xl/block:hidden')}>
                       <span title={g.scopes.join(', ')}>{access}</span>
                       <span className="@xl/block:hidden">
                         Approved by {g.userLogin} <Time iso={g.createdAt} />
@@ -894,6 +882,10 @@ function IdentitiesCard({ org }: { org: Org }) {
   return (
     <SettingsCard
       title="Service identities"
+      hint={
+        !!identities.data?.length &&
+        `Lets a service know which machine calls it.${can ? '' : ' Only the owner and admins change them.'}`
+      }
       action={
         can &&
         identities.data &&
@@ -919,79 +911,71 @@ function IdentitiesCard({ org }: { org: Org }) {
           {!can && ' The owner and admins create them.'}
         </Empty>
       ) : (
-        <>
-          <div className="px-(--pad) py-3">
-            <Hint>
-              Lets a service know which machine calls it.
-              {!can && ' Only the owner and admins change them.'}
-            </Hint>
-          </div>
-          <Table className={TABLE.fixed}>
-            <TableHeader>
-              <TableRow className={TABLE.headRow}>
-                <TableHead className={TABLE.head} style={share(70)}>
-                  Name
+        <Table className={TABLE.fixed}>
+          <TableHeader>
+            <TableRow className={TABLE.headRow}>
+              <TableHead className={TABLE.head} style={share(70)}>
+                Name
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(110)}>
+                Hosts
+              </TableHead>
+              <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(45)}>
+                Updated
+              </TableHead>
+              {can && (
+                <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                  <span className="sr-only">Actions</span>
                 </TableHead>
-                <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(110)}>
-                  Hosts
-                </TableHead>
-                <TableHead className={cn(TABLE.head, 'hidden @xl/block:table-cell')} style={share(45)}>
-                  Updated
-                </TableHead>
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {identities.data.map((i) => (
+              <TableRow key={i.id} className={TABLE.row}>
+                <TableCell className={cn(TABLE.cell, '@max-xl/block:py-1.5')}>
+                  <span className="block truncate font-medium" title={`Audience: ${i.audience}`}>
+                    {i.name}
+                  </span>
+                  <span className={cn(TABLE.under, '@xl/block:hidden')}>
+                    <span className="font-mono wrap-anywhere">{i.hosts.join(', ')}</span>
+                    <span>
+                      Updated <Time iso={i.updatedAt} />
+                    </span>
+                  </span>
+                </TableCell>
+                <TableCell
+                  className={cn(
+                    TABLE.cell,
+                    TABLE.clip,
+                    'hidden font-mono text-muted-foreground @xl/block:table-cell',
+                  )}
+                >
+                  <span title={i.hosts.join('\n')}>{i.hosts.join(', ')}</span>
+                </TableCell>
+                <TableCell
+                  className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
+                >
+                  <Time iso={i.updatedAt} />
+                </TableCell>
                 {can && (
-                  <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
+                  <TableCell className={TABLE.cell}>
+                    <RowActions name={i.name}>
+                      <DropdownMenuItem onSelect={() => setEditing(i)}>Edit…</DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(i)}>
+                        Delete…
+                      </DropdownMenuItem>
+                    </RowActions>
+                  </TableCell>
                 )}
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {identities.data.map((i) => (
-                <TableRow key={i.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, '@max-xl/block:py-1.5')}>
-                    <span className="block truncate font-medium" title={`Audience: ${i.audience}`}>
-                      {i.name}
-                    </span>
-                    <span className={cn(UNDER, '@xl/block:hidden')}>
-                      <span className="font-mono wrap-anywhere">{i.hosts.join(', ')}</span>
-                      <span>
-                        Updated <Time iso={i.updatedAt} />
-                      </span>
-                    </span>
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      TABLE.cell,
-                      TABLE.clip,
-                      'hidden font-mono text-muted-foreground @xl/block:table-cell',
-                    )}
-                  >
-                    <span title={i.hosts.join('\n')}>{i.hosts.join(', ')}</span>
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @xl/block:table-cell')}
-                  >
-                    <Time iso={i.updatedAt} />
-                  </TableCell>
-                  {can && (
-                    <TableCell className={TABLE.cell}>
-                      <RowActions name={i.name}>
-                        <DropdownMenuItem onSelect={() => setEditing(i)}>Edit…</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(i)}>
-                          Delete…
-                        </DropdownMenuItem>
-                      </RowActions>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogContent>
           {editing !== null && (
             <IdentityForm
               org={org}
@@ -1268,7 +1252,7 @@ function Exports({ org, list }: { org: Org; list: ExportList }) {
                       <span className="font-medium">{s.name}</span>
                       {s.kind === 'snapshot' && <span className="text-muted-foreground"> · Snapshot</span>}
                     </span>
-                    <span className={cn(UNDER, 'tabular-nums @xl/block:hidden')}>
+                    <span className={cn(TABLE.under, 'tabular-nums @xl/block:hidden')}>
                       <span>{bytes(s.dataSizeBytes)}</span>
                       {state}
                     </span>

@@ -410,6 +410,7 @@ function FilesystemRow({ fs }: { fs: MachineFilesystem }) {
         value={fs.usedBytes}
         max={fs.sizeBytes}
         label={`${MOUNTS[fs.mount] ?? fs.mount}: ${fs.usedPct}% used`}
+        urgent={full}
       />
     </div>
   )

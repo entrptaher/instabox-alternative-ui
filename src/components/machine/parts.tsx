@@ -85,39 +85,6 @@ export function asleepText(m: Machine) {
   return `${m.state === 'stopped' ? 'Stopped' : 'Not running'}. Live data shows after you start it.`
 }
 
-/**
- * One setting: its label and its sentence, and the control. Beside each other
- * where the column (`@container/block`) has room, else the control under the
- * sentence.
- */
-export function Setting({
-  label,
-  hint,
-  htmlFor,
-  children,
-}: {
-  label: string
-  hint?: ReactNode
-  htmlFor?: string
-  children: ReactNode
-}) {
-  return (
-    <div className="grid min-h-(--row-h) gap-x-6 gap-y-2.5 px-(--pad) py-3 @lg/block:grid-cols-[minmax(0,1fr)_auto] @lg/block:items-center">
-      <div className="min-w-0">
-        <label htmlFor={htmlFor} className="block font-medium">
-          {label}
-        </label>
-        {hint && (
-          <div className="mt-0.5">
-            <Hint id={htmlFor && `${htmlFor}-hint`}>{hint}</Hint>
-          </div>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 @lg/block:justify-end">{children}</div>
-    </div>
-  )
-}
-
 /** A link to a section of the machine's Settings tab; `hash`: the control that gets the focus there. */
 export function SettingsLink({
   machine,
@@ -137,29 +104,6 @@ export function SettingsLink({
       hash={hash}
       {...props}
     />
-  )
-}
-
-/**
- * A tile whose data needs the machine to run, while it does not: what is
- * missing and why, and the action that brings it (Resume, Start). As high as
- * the tile's content would be, at most four rows.
- */
-export function NeedsRunning({
-  title,
-  children,
-  action,
-}: {
-  title: string
-  children: ReactNode
-  action?: ReactNode
-}) {
-  return (
-    <div className="flex min-h-36 flex-col items-center justify-center gap-1 px-6 py-6 text-center">
-      <p className="font-medium">{title}</p>
-      <div className="max-w-sm text-balance text-muted-foreground">{children}</div>
-      {action && <div className="mt-2">{action}</div>}
-    </div>
   )
 }
 

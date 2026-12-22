@@ -2,16 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { loadSecrets } from '#/instabox/loaders'
 import { Plus } from 'lucide-react'
-import { RadioGroup } from 'radix-ui'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Choice, ChoiceMark, Choices } from '#/components/choice'
 import {
+  Block,
+  Blocks,
   Empty,
   ErrorNote,
   FilterInput,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   Spinner,
   TABLE,
@@ -23,8 +27,6 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
-import type { TileSpec } from '#/components/tiles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,13 +75,7 @@ export const Route = createFileRoute('/_app/secrets')({
   component: SecretsPage,
 })
 
-// One tile: the secrets over the frame's width.
-const TILES = [
-  { id: 'secrets', title: 'Secrets', size: 'fill' },
-] as const satisfies ReadonlyArray<TileSpec>
-
 function SecretsPage() {
-  const tiles = useTiles('secrets', TILES)
   const { org } = useDashboard()
   const secrets = useQuery(secretsQuery(org.id))
   const [creating, setCreating] = useState(false)
@@ -108,98 +104,96 @@ function SecretsPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="secrets">
-        {secrets.isPending ? (
-          <Loading />
-        ) : secrets.isError ? (
-          <ErrorNote error={secrets.error} onRetry={() => secrets.refetch()} />
-        ) : secrets.data.length === 0 ? (
-          <Empty title="No secrets">
-            A secret is a token or a password that your machines use.
-          </Empty>
-        ) : !shown || shown.length === 0 ? (
-          <Empty title="No secret matches">
-            <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-              Clear filter
-            </Button>
-          </Empty>
-        ) : (
-          <Table className={TABLE.fixed}>
-            <TableHeader>
-              <TableRow className={TABLE.headRow}>
-                <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
-                <SortHead
-                  label="Available as"
-                  column="delivery"
-                  className={DELIVERY}
-                  style={share(110)}
-                  {...sortProps}
-                />
-                <SortHead
-                  label="Updated"
-                  column="updated"
-                  className={UPDATED}
-                  style={share(45)}
-                  {...sortProps}
-                />
-                <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((s) => (
-                <TableRow key={s.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, '@max-xl/tile:py-1.5')}>
-                    <span className="block truncate font-mono font-medium" title={s.name}>
-                      {s.name}
-                    </span>
-                    {/* The facts of the columns that have no room. */}
-                    <span className="flex flex-wrap gap-x-3 text-xs whitespace-normal text-muted-foreground @xl/tile:hidden">
-                      <span className="wrap-anywhere @md/tile:hidden">{availableAs(s)}</span>
-                      <span>
-                        Updated <Time iso={s.updatedAt} />
-                      </span>
-                    </span>
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', DELIVERY)}
-                  >
-                    <span title={availableAs(s)}>{availableAs(s)}</span>
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', UPDATED)}
-                  >
-                    <Time iso={s.updatedAt} />
-                  </TableCell>
-                  <TableCell className={TABLE.cell}>
-                    <RowActions name={s.name}>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setDeleting(s)}
+      <Blocks fill>
+        <Block>
+          <Panel>
+            {secrets.isPending ? (
+              <Loading />
+            ) : secrets.isError ? (
+              <ErrorNote error={secrets.error} onRetry={() => secrets.refetch()} />
+            ) : secrets.data.length === 0 ? (
+              <Empty title="No secrets">
+                A secret is a token or a password that your machines use.
+              </Empty>
+            ) : !shown || shown.length === 0 ? (
+              <NoMatch what="secret" onClear={() => setQuery('')} />
+            ) : (
+              <Table className={TABLE.fixed}>
+                <TableHeader>
+                  <TableRow className={TABLE.headRow}>
+                    <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+                    <SortHead
+                      label="Available as"
+                      column="delivery"
+                      className={DELIVERY}
+                      style={share(110)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Updated"
+                      column="updated"
+                      className={UPDATED}
+                      style={share(45)}
+                      {...sortProps}
+                    />
+                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((s) => (
+                    <TableRow key={s.id} className={TABLE.row}>
+                      <TableCell className={cn(TABLE.cell, '@max-xl/block:py-1.5')}>
+                        <span className="block truncate font-mono font-medium" title={s.name}>
+                          {s.name}
+                        </span>
+                        {/* The facts of the columns that have no room. */}
+                        <span className={cn(TABLE.under, '@xl/block:hidden')}>
+                          <span className="wrap-anywhere @md/block:hidden">{availableAs(s)}</span>
+                          <span>
+                            Updated <Time iso={s.updatedAt} />
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', DELIVERY)}
                       >
-                        Delete…
-                      </DropdownMenuItem>
-                    </RowActions>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow className={TABLE.headRow}>
-                <TableCell className={TABLE.foot}>
-                  {countOf(shown.length, secrets.data.length, 'secret')}
-                </TableCell>
-                <TableCell className={cn(TABLE.foot, DELIVERY)} />
-                <TableCell className={cn(TABLE.foot, UPDATED)} />
-                <TableCell className={TABLE.foot} />
-              </TableRow>
-            </TableFooter>
-          </Table>
-        )}
-        </Tile>
-      </Tiles>
+                        <span title={availableAs(s)}>{availableAs(s)}</span>
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', UPDATED)}
+                      >
+                        <Time iso={s.updatedAt} />
+                      </TableCell>
+                      <TableCell className={TABLE.cell}>
+                        <RowActions name={s.name}>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setDeleting(s)}
+                          >
+                            Delete…
+                          </DropdownMenuItem>
+                        </RowActions>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={TABLE.foot}>
+                      {countOf(shown.length, secrets.data.length, 'secret')}
+                    </TableCell>
+                    <TableCell className={cn(TABLE.foot, DELIVERY)} />
+                    <TableCell className={cn(TABLE.foot, UPDATED)} />
+                    <TableCell className={TABLE.foot} />
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            )}
+          </Panel>
+        </Block>
+      </Blocks>
 
       <CreateSecretDialog
         org={org}
@@ -215,10 +209,10 @@ function SecretsPage() {
   )
 }
 
-// The width of the tile from which each column shows; until then its fact is
+// The width of the table from which each column shows; until then its fact is
 // the second line of the name.
-const DELIVERY = 'hidden @md/tile:table-cell'
-const UPDATED = 'hidden @xl/tile:table-cell'
+const DELIVERY = 'hidden @md/block:table-cell'
+const UPDATED = 'hidden @xl/block:table-cell'
 
 const SECRET_SORT = {
   name: (s: Secret) => s.name,
@@ -338,34 +332,23 @@ function CreateSecretForm({ org, onDone }: { org: Org; onDone: () => void }) {
       </div>
       <div className="grid gap-2">
         <Label id="secret-delivery">Available as</Label>
-        <RadioGroup.Root
+        <Choices
           aria-labelledby="secret-delivery"
           value={delivery}
           onValueChange={(next) => setDelivery(next as Secret['delivery'])}
-          className="grid gap-2"
         >
           {WAYS.map((w) => (
-            <RadioGroup.Item
-              key={w.value}
-              value={w.value}
-              aria-describedby={`secret-${w.value}`}
-              className="group flex items-start gap-3 rounded-lg border border-input px-3 py-2.5 text-left transition-colors hover:bg-accent/60 data-[state=checked]:border-brand"
-            >
-              <span
-                aria-hidden
-                className="mt-0.75 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]:border-brand"
-              >
-                <RadioGroup.Indicator className="size-2 rounded-full bg-brand" />
-              </span>
+            <Choice key={w.value} value={w.value} aria-describedby={`secret-${w.value}`}>
+              <ChoiceMark />
               <span className="min-w-0">
                 <span className="block font-medium">{w.label}</span>
                 <span id={`secret-${w.value}`} className="mt-0.5 block text-xs text-pretty text-muted-foreground">
                   {w.hint}
                 </span>
               </span>
-            </RadioGroup.Item>
+            </Choice>
           ))}
-        </RadioGroup.Root>
+        </Choices>
       </div>
       {delivery === 'proxy' && (
         <div className="grid gap-2">

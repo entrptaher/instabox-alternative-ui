@@ -18,7 +18,6 @@ export type CiJobList = Schemas['GitHubJobList']
 export type CiJobDetail = Schemas['GitHubJobDetail']
 export type CiStats = Schemas['GitHubJobStats']
 export type CiInstall = Schemas['GitHubInstallation']
-export type CiCounts = Schemas['GitHubJobCounts']
 
 /** The state groups of the job list, as the API takes them. */
 export const JOB_GROUPS = ['all', 'running', 'waiting', 'succeeded', 'failed'] as const

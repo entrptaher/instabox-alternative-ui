@@ -303,29 +303,3 @@ export const SAMPLE_SESSION: Array<SampleLine> = [
   [r(' info ', 'magenta'), r('build cache ', 'white'), r('hit', 'brightMagenta'), r(' · ', 'brightBlack'), r('done in 2.4s', 'brightWhite', { bold: true })],
   [...prompt('~/app', 'main')],
 ]
-
-/** Four lines that fit a theme's card in Preferences: a prompt, a pass, a failure, a change. */
-export const SAMPLE_SHORT: Array<SampleLine> = [
-  [r('dev@app', 'green', { bold: true }), r(':'), r('~/src', 'blue', { bold: true }), r('$ pnpm test')],
-  [r(' ✓ ', 'green'), r('format.test '), r('41ms', 'yellow')],
-  [r(' ✗ ', 'red'), r('price.test '), r('1 failed', 'brightRed')],
-  [r(' M ', 'red'), r('cart.tsx '), r('main', 'magenta'), r(' ↑2', 'cyan')],
-]
-
-const SGR: Record<AnsiColor, number> = Object.fromEntries(
-  ANSI.map((name, i) => [name, i < 8 ? 30 + i : 90 + i - 8]),
-) as Record<AnsiColor, number>
-
-/** Lines of runs as the text a terminal writes, with SGR colours and CRLF. */
-export function sampleAnsi(lines: Array<SampleLine>): string {
-  return lines
-    .map((line) =>
-      line
-        .map(({ text, fg, bold, dim }) => {
-          const codes = [bold && 1, dim && 2, fg && SGR[fg]].filter(Boolean)
-          return codes.length ? `\x1b[${codes.join(';')}m${text}\x1b[0m` : text
-        })
-        .join(''),
-    )
-    .join('\r\n')
-}

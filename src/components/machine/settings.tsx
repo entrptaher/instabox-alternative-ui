@@ -5,12 +5,11 @@ import { useRouterState } from '@tanstack/react-router'
 import { Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Hint, SettingsCard, Spinner } from '#/components/kit'
+import { CONTROL, Hint, SettingRow, SettingsCard, Spinner } from '#/components/kit'
 import { AccessSection } from '#/components/machine/access'
 import { DeleteMachineAlert, LifecycleButton } from '#/components/machine/actions'
 import { FORK_OF, ForkOf } from '#/components/machine/details'
 import { ServicesSection } from '#/components/machine/integrations'
-import { Setting } from '#/components/machine/parts'
 import { MACHINE_SECTIONS } from '#/components/machine/sections'
 import { Sections, sectionOf } from '#/components/sections'
 import { Button } from '#/components/ui/button'
@@ -28,6 +27,7 @@ import { useUpdateMachine } from '#/instabox/machine-queries'
 import { useDashboard } from '#/lib/dashboard'
 import { autoPauseLabel, duration, specLabel } from '#/lib/format'
 import { isBusy } from '#/lib/health'
+import { cn } from '#/lib/utils'
 import type { FormEvent } from 'react'
 import type { Machine, MachineSpec, Schemas } from '#/instabox/client'
 
@@ -47,15 +47,12 @@ export function MachineSettings({ machine, section }: { machine: Machine; sectio
 
   return (
     <Sections items={items} value={open} label={`Settings of ${machine.name}`}>
-      {/* The cards ask this column for room, not the window: the dock and the list change it. */}
-      <div className="@container/block grid min-w-0 gap-6">
-        {open === 'general' && <GeneralSection machine={machine} />}
-        {open === 'auto-pause' && <AutoPauseSection machine={machine} />}
-        {open === 'size' && <SizeSection machine={machine} />}
-        {open === 'internet' && <InternetSection machine={machine} />}
-        {open === 'access' && <AccessSection machine={machine} />}
-        {open === 'services' && <ServicesSection machine={machine} />}
-      </div>
+      {open === 'general' && <GeneralSection machine={machine} />}
+      {open === 'auto-pause' && <AutoPauseSection machine={machine} />}
+      {open === 'size' && <SizeSection machine={machine} />}
+      {open === 'internet' && <InternetSection machine={machine} />}
+      {open === 'access' && <AccessSection machine={machine} />}
+      {open === 'services' && <ServicesSection machine={machine} />}
     </Sections>
   )
 }
@@ -88,20 +85,15 @@ function GeneralSection({ machine }: { machine: Machine }) {
         {/* A new name from anywhere starts the field again. */}
         <NameSetting key={machine.name} machine={machine} />
       </SettingsCard>
-      <SettingsCard title="Labels">
+      <SettingsCard title="Labels" hint="They group and filter machines on the Machines page.">
         <LabelsForm key={labels} machine={machine} />
       </SettingsCard>
       <SettingsCard title="Delete machine" destructive>
-        <Setting label={`Delete ${machine.name}`} hint="Its disks are deleted. Its snapshots stay.">
-          {/* Red text here; the filled red button is in the confirmation only. */}
-          <Button
-            variant="outline"
-            className="text-destructive-text hover:text-destructive-text"
-            onClick={() => setDeleting(true)}
-          >
+        <SettingRow label={machine.name} hint="Its disks are deleted. Its snapshots stay.">
+          <Button variant="danger" onClick={() => setDeleting(true)}>
             Delete machine…
           </Button>
-        </Setting>
+        </SettingRow>
       </SettingsCard>
       <DeleteMachineAlert machine={machine} open={deleting} onOpenChange={setDeleting} />
     </>
@@ -112,9 +104,9 @@ function NameSetting({ machine }: { machine: Machine }) {
   const { save, pending } = useSave(machine, 'the name')
   const [name, setName] = useState(machine.name)
   return (
-    <Setting label="Name" htmlFor="machine-name" hint="Lowercase letters, digits and hyphens.">
+    <SettingRow label="Name" htmlFor="machine-name" hint="Lowercase letters, digits and hyphens.">
       <form
-        className="flex min-w-0 flex-1 items-center gap-2 @lg/block:flex-none"
+        className="flex min-w-0 flex-1 items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           save({ name })
@@ -131,16 +123,19 @@ function NameSetting({ machine }: { machine: Machine }) {
           required
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 @lg/block:w-64 @lg/block:flex-none"
+          className="min-w-0 flex-1 @lg/rows:w-64 @lg/rows:flex-none"
         />
-        {name !== machine.name && (
-          <Button type="submit" disabled={pending} aria-busy={pending}>
-            {pending && <Spinner />}
-            Rename
-          </Button>
-        )}
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={name === machine.name || pending}
+          aria-busy={pending}
+        >
+          {pending && <Spinner />}
+          Save
+        </Button>
       </form>
-    </Setting>
+    </SettingRow>
   )
 }
 
@@ -176,7 +171,6 @@ function LabelsForm({ machine }: { machine: Machine }) {
 
   return (
     <form onSubmit={submit} className="grid gap-3 px-(--pad) py-3">
-      <Hint>Labels group and filter machines on the Machines page.</Hint>
       {rows.length > 0 && (
         <div className="grid gap-2">
           {rows.map((row, i) => {
@@ -310,7 +304,7 @@ function AutoPauseSection({ machine }: { machine: Machine }) {
 
   return (
     <SettingsCard title="When it pauses">
-      <Setting
+      <SettingRow
         label="Auto-pause"
         htmlFor="auto-pause"
         hint={
@@ -333,7 +327,7 @@ function AutoPauseSection({ machine }: { machine: Machine }) {
               onValueChange={(v) => idle.save({ autoSuspendAfterSeconds: Number(v) })}
               disabled={idle.pending}
             >
-              <SelectTrigger id="auto-pause" aria-describedby="auto-pause-hint" className="w-48">
+              <SelectTrigger id="auto-pause" aria-describedby="auto-pause-hint" className={CONTROL}>
                 <SelectValue placeholder={autoPauseLabel(null)} />
               </SelectTrigger>
               <SelectContent>
@@ -346,8 +340,8 @@ function AutoPauseSection({ machine }: { machine: Machine }) {
             </Select>
           </>
         )}
-      </Setting>
-      <Setting
+      </SettingRow>
+      <SettingRow
         label="Max runtime"
         htmlFor="max-run"
         hint={
@@ -366,7 +360,7 @@ function AutoPauseSection({ machine }: { machine: Machine }) {
               onValueChange={(v) => run.save({ maxRunMinutes: Number(v) })}
               disabled={run.pending}
             >
-              <SelectTrigger id="max-run" aria-describedby="max-run-hint" className="w-48">
+              <SelectTrigger id="max-run" aria-describedby="max-run-hint" className={CONTROL}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -379,7 +373,7 @@ function AutoPauseSection({ machine }: { machine: Machine }) {
             </Select>
           </>
         )}
-      </Setting>
+      </SettingRow>
     </SettingsCard>
   )
 }
@@ -432,13 +426,13 @@ function NetworkForm({ machine, policy }: { machine: Machine; policy: Policy }) 
   return (
     <SettingsCard title="Internet access">
       <form onSubmit={submit} className="divide-y divide-line-subtle">
-        <Setting
+        <SettingRow
           label="Connects to"
           htmlFor="outbound"
           hint="A change applies at once, without a restart."
         >
           <Select value={outbound} onValueChange={(v) => setOutbound(v as Policy['outbound'])}>
-            <SelectTrigger id="outbound" aria-describedby="outbound-hint" className="w-48">
+            <SelectTrigger id="outbound" aria-describedby="outbound-hint" className={CONTROL}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -446,9 +440,9 @@ function NetworkForm({ machine, policy }: { machine: Machine; policy: Policy }) 
               <SelectItem value="restricted">Only listed hosts</SelectItem>
             </SelectContent>
           </Select>
-        </Setting>
+        </SettingRow>
         {outbound === 'restricted' && (
-          <div className="grid gap-4 px-(--pad) py-3 @lg/block:grid-cols-2">
+          <div className="grid gap-4 px-(--pad) py-3 @lg/rows:grid-cols-2">
             <ListField
               id="allow-domains"
               label="Host names"
@@ -556,7 +550,7 @@ function SizeSection({ machine }: { machine: Machine }) {
 
   return (
     <SettingsCard title="Size and disk">
-      <Setting
+      <SettingRow
         label="Size"
         htmlFor="machine-size"
         hint={
@@ -578,7 +572,7 @@ function SizeSection({ machine }: { machine: Machine }) {
         ) : (
           <>
             <Select value={chosen} onValueChange={setChosen} disabled={size.pending || busy}>
-              <SelectTrigger id="machine-size" aria-describedby="machine-size-hint" className="w-48 tabular-nums">
+              <SelectTrigger id="machine-size" aria-describedby="machine-size-hint" className={cn(CONTROL, 'tabular-nums')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -600,8 +594,8 @@ function SizeSection({ machine }: { machine: Machine }) {
               ))}
           </>
         )}
-      </Setting>
-      <Setting
+      </SettingRow>
+      <SettingRow
         label="Disk"
         htmlFor="disk-size"
         hint={
@@ -616,13 +610,13 @@ function SizeSection({ machine }: { machine: Machine }) {
           <span className="text-muted-foreground tabular-nums">{machine.storage.sizeGiB} GB</span>
         ) : (
           <form
-            className="flex items-center gap-2"
+            className="flex min-w-0 flex-1 items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault()
               if (diskChanged) disk.save({ persistentDiskGiB: n })
             }}
           >
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 @lg/rows:w-32 @lg/rows:flex-none">
               <Input
                 id="disk-size"
                 type="number"
@@ -633,7 +627,7 @@ function SizeSection({ machine }: { machine: Machine }) {
                 value={gib}
                 onChange={(e) => setGib(e.target.value)}
                 aria-describedby="disk-size-hint"
-                className="w-28 pr-10 text-right tabular-nums"
+                className="pr-10 text-right tabular-nums"
               />
               <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground">
                 GB
@@ -652,7 +646,7 @@ function SizeSection({ machine }: { machine: Machine }) {
             )}
           </form>
         )}
-      </Setting>
+      </SettingRow>
     </SettingsCard>
   )
 }

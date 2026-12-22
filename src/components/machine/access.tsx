@@ -10,13 +10,15 @@ import {
   ErrorNote,
   Hint,
   Loading,
+  RowActions,
+  SettingRow,
   SettingsCard,
   Spinner,
   TABLE,
   Time,
   share,
 } from '#/components/kit'
-import { HEAD_CONTROL, LoadRow, Setting, ShortRow, useReads } from '#/components/machine/parts'
+import { HEAD_CONTROL, LoadRow, ShortRow, useReads } from '#/components/machine/parts'
 import { Button } from '#/components/ui/button'
 import {
   Dialog,
@@ -26,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog'
+import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import {
@@ -53,15 +56,15 @@ export function AccessSection({ machine }: { machine: Machine }) {
   return (
     <>
       <SettingsCard title="SSH">
-        <Setting label="Command">
+        <SettingRow label="Command">
           <code title={ssh} className="min-w-0 truncate font-mono">
             {ssh}
           </code>
           <CopyButton text={ssh} label="Copy the SSH command" className="flex-none" />
-        </Setting>
-        <Setting label="User">
+        </SettingRow>
+        <SettingRow label="User">
           <span className="font-mono">{machine.guestUser}</span>
-        </Setting>
+        </SettingRow>
       </SettingsCard>
       <TokensCard machine={machine} />
     </>
@@ -139,7 +142,7 @@ function TokensTable({
               <TableHead className={TABLE.head} style={share(40)}>
                 Expires
               </TableHead>
-              <TableHead className={cn(TABLE.head, 'w-32')}>
+              <TableHead className={cn(TABLE.head, TABLE.actions)}>
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -156,18 +159,19 @@ function TokensTable({
                 <TableCell className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground')}>
                   {t.expiresAt ? <Time iso={t.expiresAt} /> : 'Never'}
                 </TableCell>
-                <TableCell className={cn(TABLE.cell, 'text-right')}>
-                  <span className="inline-flex items-center gap-1">
-                    {t.command && <CopyButton text={t.command} label="Copy the command" />}
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="text-destructive-text hover:text-destructive-text"
-                      onClick={() => setRevoking(t)}
-                    >
+                <TableCell className={TABLE.cell}>
+                  <RowActions
+                    name={t.name || 'the token'}
+                    primary={
+                      t.command && (
+                        <CopyButton text={t.command} label="Copy the command" size="icon-sm" />
+                      )
+                    }
+                  >
+                    <DropdownMenuItem variant="destructive" onSelect={() => setRevoking(t)}>
                       Revoke…
-                    </Button>
-                  </span>
+                    </DropdownMenuItem>
+                  </RowActions>
                 </TableCell>
               </TableRow>
             ))}
@@ -210,7 +214,7 @@ function NewTokenDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-card sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>New SSH token</DialogTitle>
           <DialogDescription>Lets an editor or another computer connect without a key.</DialogDescription>

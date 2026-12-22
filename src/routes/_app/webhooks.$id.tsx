@@ -13,8 +13,10 @@ import {
   Field,
   Fields,
   FilterInput,
+  FilterToggle,
   Hint,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   Panel,
@@ -43,7 +45,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import {
   DeleteEndpointDialog,
   EndpointDialog,
@@ -198,23 +199,15 @@ function EndpointPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="State"
-          className="w-full sm:w-auto [&>*]:flex-auto max-sm:[&>*]:px-2 sm:[&>*]:flex-none"
+        <FilterToggle
+          label="State"
+          options={FILTERS.map((f) => ({
+            ...f,
+            count: deliveries.data && all.filter((d) => f.value === 'all' || d.state === f.value).length,
+          }))}
           value={state}
-          onValueChange={(v) => v && setState(v as StateFilter)}
-        >
-          {FILTERS.map((f) => (
-            <ToggleGroupItem key={f.value} value={f.value}>
-              {f.label}
-              <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums sm:inline">
-                {deliveries.data ? (f.value === 'all' ? all.length : all.filter((d) => d.state === f.value).length) : ''}
-              </span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          onChange={setState}
+        />
       </Toolbar>
       <Blocks fill>
         <Block span={8}>
@@ -393,7 +386,7 @@ function EndpointFields({
         <Button variant="outline" size="sm" onClick={onEdit}>
           Edit…
         </Button>
-        <Button variant="outline" size="sm" className="text-destructive-text" onClick={onDelete}>
+        <Button variant="danger" size="sm" onClick={onDelete}>
           Delete…
         </Button>
       </div>
@@ -412,6 +405,7 @@ const SORT = {
 
 // The columns a narrow table leaves out; the chosen delivery shows each of them.
 const COL = {
+  state: 'hidden @[25rem]/block:table-cell',
   created: 'hidden @[31rem]/block:table-cell',
   status: 'hidden @[36rem]/block:table-cell',
   attempts: 'hidden @[42rem]/block:table-cell',
@@ -469,11 +463,7 @@ function DeliveriesTable({
     )
   if (!sorted || sorted.length === 0)
     return (
-      <Empty title="No delivery matches">
-        <Button variant="outline" className="mt-3" onClick={onClear}>
-          Clear filters
-        </Button>
-      </Empty>
+      <NoMatch what="delivery" onClear={onClear} />
     )
 
   return (
@@ -481,7 +471,7 @@ function DeliveriesTable({
       <TableHeader>
         <TableRow className={TABLE.headRow}>
           <SortHead label="Event" column="event" style={share(80)} {...sortProps} />
-          <SortHead label="State" column="state" className="@max-[25rem]/block:w-16 @[25rem]/block:w-[50%]" {...sortProps} />
+          <SortHead label="State" column="state" className={COL.state} style={share(50)} {...sortProps} />
           <SortHead label="Attempts" column="attempts" numeric className={COL.attempts} style={share(45)} {...sortProps} />
           <SortHead label="HTTP" column="status" numeric className={COL.status} style={share(36)} {...sortProps} />
           <SortHead label="Last attempt" column="attempted" className={COL.attempted} style={share(55)} {...sortProps} />
@@ -505,7 +495,7 @@ function DeliveriesTable({
       </TableBody>
       <TableFooter>
         <TableRow className={TABLE.headRow}>
-          <TableCell className={TABLE.foot} colSpan={2}>
+          <TableCell className={TABLE.foot}>
             <span className="flex items-center gap-3 whitespace-nowrap">
               <span className="truncate">{deliveriesCount(sorted.length, rows.length)}</span>
               {deliveries.hasNextPage && (
@@ -523,6 +513,7 @@ function DeliveriesTable({
               )}
             </span>
           </TableCell>
+          <TableCell className={cn(TABLE.foot, COL.state)} />
           <TableCell className={cn(TABLE.foot, COL.attempts)} />
           <TableCell className={cn(TABLE.foot, COL.status)} />
           <TableCell className={cn(TABLE.foot, COL.attempted)} />
@@ -576,6 +567,7 @@ function DeliveryRow({
   const retry = useRetry(orgId, webhookId, d)
   const state = deliveryState[d.state]
   const label = eventLabel(d.eventType)
+  const shown = retry.pending ? ({ look: 'changing', label: 'Sending' } as const) : state
   return (
     <TableRow
       aria-selected={selected}
@@ -585,7 +577,7 @@ function DeliveryRow({
       }}
       className={cn(TABLE.row, 'cursor-default', selected && 'bg-accent hover:bg-accent')}
     >
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, '@max-[31rem]/block:py-1.5')}>
         <button
           type="button"
           onClick={onSelect}
@@ -594,14 +586,14 @@ function DeliveryRow({
         >
           {label}
         </button>
+        <span className={cn(TABLE.under, '@[31rem]/block:hidden')}>
+          <StateText {...shown} className="@[25rem]/block:hidden" />
+          <Time iso={d.createdAt} />
+        </span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.state)}>
         <span title={d.lastError}>
-          <StateText
-            className="@max-[25rem]/block:[&>span:last-child]:sr-only"
-            look={retry.pending ? 'changing' : state.look}
-            label={retry.pending ? 'Sending' : state.label}
-          />
+          <StateText {...shown} />
         </span>
       </TableCell>
       <TableCell className={cn(TABLE.cell, TABLE.num, COL.attempts)}>{d.attempts}</TableCell>

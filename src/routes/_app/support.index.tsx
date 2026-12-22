@@ -4,12 +4,17 @@ import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
   Empty,
   ErrorNote,
   FilterInput,
+  FilterToggle,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   SortHead,
   Spinner,
@@ -22,7 +27,6 @@ import {
   useSort,
 } from '#/components/kit'
 import { CloseTicketDialog, NewTicketDialog } from '#/components/ticket-dialog'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '#/components/ui/dropdown-menu'
 import {
@@ -34,7 +38,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import {
   isOpen,
   loadTickets,
@@ -44,7 +47,6 @@ import {
   ticketsQuery,
 } from '#/instabox/support-queries'
 import { cn } from '#/lib/utils'
-import type { TileSpec } from '#/components/tiles'
 import type { Ticket } from '#/instabox/support-queries'
 
 export const Route = createFileRoute('/_app/support/')({
@@ -53,20 +55,15 @@ export const Route = createFileRoute('/_app/support/')({
   component: SupportPage,
 })
 
-// One tile: the tickets over the frame's width.
-const TILES = [
-  { id: 'tickets', title: 'Tickets', size: 'fill' },
-] as const satisfies ReadonlyArray<TileSpec>
-
 // The subject is a sentence: it takes the room that is left, on two lines when
 // it must. The columns a narrow table leaves out are on the ticket's page.
 const COL = {
-  state: 'w-16 @[24rem]/tile:w-27',
-  last: 'hidden w-32 @[34rem]/tile:table-cell',
-  next: 'hidden w-28 @[42rem]/tile:table-cell',
-  source: 'hidden w-24 @[58rem]/tile:table-cell',
-  opened: 'hidden w-24 @[58rem]/tile:table-cell',
-  messages: 'hidden w-24 @[74rem]/tile:table-cell',
+  state: 'hidden w-27 @[24rem]/block:table-cell',
+  last: 'hidden w-32 @[34rem]/block:table-cell',
+  next: 'hidden w-28 @[42rem]/block:table-cell',
+  source: 'hidden w-24 @[58rem]/block:table-cell',
+  opened: 'hidden w-24 @[58rem]/block:table-cell',
+  messages: 'hidden w-24 @[74rem]/block:table-cell',
 }
 
 type Filter = 'all' | 'open' | 'done'
@@ -88,7 +85,6 @@ const SORT = {
 }
 
 function SupportPage() {
-  const tiles = useTiles('support', TILES)
   const tickets = useInfiniteQuery(ticketsQuery)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -125,121 +121,105 @@ function SupportPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="State"
-          className="w-full sm:w-auto [&>*]:flex-auto sm:[&>*]:flex-none"
+        <FilterToggle
+          label="State"
+          options={FILTERS.map((f) => ({ ...f, count: tickets.data && counts[f.value] }))}
           value={filter}
-          onValueChange={(v) => v && setFilter(v as Filter)}
-        >
-          {FILTERS.map((f) => (
-            <ToggleGroupItem key={f.value} value={f.value}>
-              {f.label}
-              <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums sm:inline">
-                {tickets.data ? counts[f.value] : ''}
-              </span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          onChange={setFilter}
+        />
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="tickets">
-          {tickets.isPending ? (
-            <Loading />
-          ) : tickets.isError ? (
-            <ErrorNote error={tickets.error} onRetry={() => tickets.refetch()} />
-          ) : all.length === 0 ? (
-            <Empty title="No tickets">
-              Open one here, with instabox feedback, or in the instabox Discord.
-            </Empty>
-          ) : !sorted || sorted.length === 0 ? (
-            <Empty title="No ticket matches">
-              <Button
-                variant="outline"
-                className="mt-3"
-                onClick={() => {
-                  setQuery('')
-                  setFilter('all')
-                }}
-              >
-                Clear filters
-              </Button>
-            </Empty>
-          ) : (
-            <Table className={TABLE.fixed}>
-              <TableHeader>
-                <TableRow className={TABLE.headRow}>
-                  <SortHead label="Subject" column="subject" {...sortProps} />
-                  <SortHead label="State" column="state" className={COL.state} {...sortProps} />
-                  <SortHead
-                    label="Waiting for"
-                    column="next"
-                    className={COL.next}
-                    {...sortProps}
-                  />
-                  <SortHead
-                    label="Messages"
-                    column="messages"
-                    numeric
-                    className={COL.messages}
-                    {...sortProps}
-                  />
-                  <SortHead
-                    label="From"
-                    column="source"
-                    className={COL.source}
-                    {...sortProps}
-                  />
-                  <SortHead
-                    label="Opened"
-                    column="opened"
-                    className={COL.opened}
-                    {...sortProps}
-                  />
-                  <SortHead label="Last message" column="last" className={COL.last} {...sortProps} />
-                  <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sorted.map((t) => (
-                  <TicketRow key={t.id} ticket={t} onClose={() => setClosing(t)} />
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow className={TABLE.headRow}>
-                  <TableCell className={TABLE.foot} colSpan={2}>
-                    <span className="flex items-center gap-3 whitespace-nowrap">
-                      <span className="truncate">{countOf(sorted.length, all.length, 'ticket')}</span>
-                      {tickets.hasNextPage && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          className="-my-1 text-muted-foreground hover:text-foreground"
-                          disabled={tickets.isFetchingNextPage}
-                          aria-busy={tickets.isFetchingNextPage}
-                          onClick={() => tickets.fetchNextPage()}
-                        >
-                          {tickets.isFetchingNextPage && <Spinner className="size-3" />}
-                          Load older
-                        </Button>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className={cn(TABLE.foot, COL.next)} />
-                  <TableCell className={cn(TABLE.foot, COL.messages)} />
-                  <TableCell className={cn(TABLE.foot, COL.source)} />
-                  <TableCell className={cn(TABLE.foot, COL.opened)} />
-                  <TableCell className={cn(TABLE.foot, COL.last)} />
-                  <TableCell className={TABLE.foot} />
-                </TableRow>
-              </TableFooter>
-            </Table>
-          )}
-        </Tile>
-      </Tiles>
+      <Blocks fill>
+        <Block>
+          <Panel>
+            {tickets.isPending ? (
+              <Loading />
+            ) : tickets.isError ? (
+              <ErrorNote error={tickets.error} onRetry={() => tickets.refetch()} />
+            ) : all.length === 0 ? (
+              <Empty title="No tickets">
+                Open one here, with instabox feedback, or in the instabox Discord.
+              </Empty>
+            ) : !sorted || sorted.length === 0 ? (
+              <NoMatch what="ticket" onClear={() => {
+                    setQuery('')
+                    setFilter('all')
+                  }} />
+            ) : (
+              <Table className={TABLE.fixed}>
+                <TableHeader>
+                  <TableRow className={TABLE.headRow}>
+                    <SortHead label="Subject" column="subject" {...sortProps} />
+                    <SortHead label="State" column="state" className={COL.state} {...sortProps} />
+                    <SortHead
+                      label="Waiting for"
+                      column="next"
+                      className={COL.next}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Messages"
+                      column="messages"
+                      numeric
+                      className={COL.messages}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="From"
+                      column="source"
+                      className={COL.source}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Opened"
+                      column="opened"
+                      className={COL.opened}
+                      {...sortProps}
+                    />
+                    <SortHead label="Last message" column="last" className={COL.last} {...sortProps} />
+                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sorted.map((t) => (
+                    <TicketRow key={t.id} ticket={t} onClose={() => setClosing(t)} />
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={TABLE.foot}>
+                      <span className="flex items-center gap-3 whitespace-nowrap">
+                        <span className="truncate">{countOf(sorted.length, all.length, 'ticket')}</span>
+                        {tickets.hasNextPage && (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="-my-1 text-muted-foreground hover:text-foreground"
+                            disabled={tickets.isFetchingNextPage}
+                            aria-busy={tickets.isFetchingNextPage}
+                            onClick={() => tickets.fetchNextPage()}
+                          >
+                            {tickets.isFetchingNextPage && <Spinner className="size-3" />}
+                            Load older
+                          </Button>
+                        )}
+                      </span>
+                    </TableCell>
+                    <TableCell className={cn(TABLE.foot, COL.state)} />
+                    <TableCell className={cn(TABLE.foot, COL.next)} />
+                    <TableCell className={cn(TABLE.foot, COL.messages)} />
+                    <TableCell className={cn(TABLE.foot, COL.source)} />
+                    <TableCell className={cn(TABLE.foot, COL.opened)} />
+                    <TableCell className={cn(TABLE.foot, COL.last)} />
+                    <TableCell className={TABLE.foot} />
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            )}
+          </Panel>
+        </Block>
+      </Blocks>
 
       <NewTicketDialog open={creating} onOpenChange={setCreating} />
       <CloseTicketDialog ticket={closing} onClose={() => setClosing(null)} />
@@ -262,13 +242,18 @@ function TicketRow({ ticket: t, onClose }: { ticket: Ticket; onClose: () => void
           to="/support/$id"
           params={{ id: t.id }}
           title={t.subject}
-          className="line-clamp-2 rounded-sm font-medium hover:underline @max-[34rem]/tile:line-clamp-3"
+          className="line-clamp-2 rounded-sm font-medium hover:underline @max-[34rem]/block:line-clamp-3"
         >
           {t.subject}
         </Link>
+        <span className={cn(TABLE.under, 'mt-0.5 @[34rem]/block:hidden')}>
+          <StateText look={state.look} label={state.label} className="@[24rem]/block:hidden" />
+          {isOpen(t) && next === 'You' && <span>Waiting for you</span>}
+          <Time iso={t.last_message_at ?? t.created_at} />
+        </span>
       </TableCell>
-      <TableCell className={cn(TABLE.cell, TABLE.clip)}>
-        <StateText look={state.look} label={state.label} className="@max-[24rem]/tile:[&>span:last-child]:sr-only" />
+      <TableCell className={cn(TABLE.cell, TABLE.clip, COL.state)}>
+        <StateText look={state.look} label={state.label} />
       </TableCell>
       <TableCell
         className={cn(

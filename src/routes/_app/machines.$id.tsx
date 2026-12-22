@@ -355,6 +355,7 @@ function MachineWorkspace({
             <div className="@container/bar flex min-w-0 flex-1 items-stretch gap-2 @max-lg/bar:gap-0">
               {/* -mb-px and pb-1: the active tab's line covers the bar's border, inside the scroll box. */}
               <TabsList
+                aria-label="Views"
                 variant="line"
                 className="-mb-px -ml-3 h-auto min-w-0 flex-nowrap justify-start overflow-x-auto pb-1 [scrollbar-width:none]"
               >
@@ -444,7 +445,12 @@ function MachineHeader({ machine, list, extra }: { machine: Machine; list: boole
             <h1 title={machine.name} className={`min-w-0 truncate ${TITLE}`}>
               {machine.name}
             </h1>
-            <StateDot machine={machine} pending={busy} className="flex-none text-muted-foreground" />
+            <StateDot
+              machine={machine}
+              pending={busy}
+              labelClass="@max-sm/head:sr-only"
+              className="flex-none text-muted-foreground"
+            />
           </div>
           <div className="flex flex-none items-center gap-2">
             {extra}

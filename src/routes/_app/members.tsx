@@ -9,10 +9,10 @@ import {
   Blocks,
   Card,
   ConfirmDialog,
-  Empty,
   ErrorNote,
   FilterInput,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   Panel,
@@ -83,9 +83,6 @@ const MEMBER_SORT = {
   joined: (m: OrgMember) => timeValue(m.createdAt),
 }
 
-/** The second line of a first cell: the facts of the columns that have no room. */
-const UNDER = 'flex flex-wrap gap-x-3 text-xs font-normal whitespace-normal text-muted-foreground'
-
 // Not taken, not revoked, not expired.
 const pending = (invites: Array<Invite>, now: number) =>
   invites.filter(
@@ -152,11 +149,7 @@ function MembersPage() {
             ) : members.isError ? (
               <ErrorNote error={members.error} onRetry={() => members.refetch()} />
             ) : !shown || shown.length === 0 ? (
-              <Empty title="No member matches">
-                <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-                  Clear filter
-                </Button>
-              </Empty>
+              <NoMatch what="member" onClear={() => setQuery('')} />
             ) : (
               <MembersTable
                 org={org}
@@ -257,7 +250,7 @@ function MembersTable({
                     <span className="font-medium">{m.login}</span>
                     {self && <span className="text-muted-foreground"> · You</span>}
                   </span>
-                  <span className={cn(UNDER, '@2xl/block:hidden')}>
+                  <span className={cn(TABLE.under, '@2xl/block:hidden')}>
                     {emails && m.email && <span className="wrap-anywhere">{m.email}</span>}
                     <span className="@lg/block:hidden">
                       Joined <Time iso={m.createdAt} />
@@ -375,7 +368,7 @@ function Invitations({ org, open }: { org: Org; open: Array<Invite> }) {
               <TableHead className={TABLE.head} style={share(200)}>
                 Email
               </TableHead>
-              <TableHead className={cn(TABLE.head, 'hidden @sm/block:table-cell')} style={share(40)}>
+              <TableHead className={cn(TABLE.head, 'hidden @lg/block:table-cell')} style={share(40)}>
                 Role
               </TableHead>
               <TableHead className={cn(TABLE.head, 'hidden @lg/block:table-cell')} style={share(40)}>
@@ -395,15 +388,15 @@ function Invitations({ org, open }: { org: Org; open: Array<Invite> }) {
                     <span className="block font-medium wrap-anywhere whitespace-normal">
                       {i.email ?? 'A code, without an email'}
                     </span>
-                    <span className={cn(UNDER, '@lg/block:hidden')}>
-                      <span className="@sm/block:hidden">{capitalize(i.role)}</span>
+                    <span className={cn(TABLE.under, '@lg/block:hidden')}>
+                      <span>{capitalize(i.role)}</span>
                       <span>
                         Expires <Time iso={i.expiresAt} />
                       </span>
                     </span>
                   </TableCell>
                   <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @sm/block:table-cell')}
+                    className={cn(TABLE.cell, TABLE.clip, 'hidden text-muted-foreground @lg/block:table-cell')}
                   >
                     {capitalize(i.role)}
                   </TableCell>

@@ -17,9 +17,9 @@ import {
   timeValue,
   useSort,
 } from '#/components/kit'
-import { LifecycleButton, blockedStart, wakeOf } from '#/components/machine/actions'
+import { NotRunning } from '#/components/machine/actions'
 import { DiskBody } from '#/components/machine/health'
-import { NeedsRunning, ReadAt, RefreshButton, TileNote } from '#/components/machine/parts'
+import { ReadAt, RefreshButton, TileNote } from '#/components/machine/parts'
 import { Tile, Tiles } from '#/components/tiles'
 import { Button } from '#/components/ui/button'
 import {
@@ -32,7 +32,7 @@ import {
 } from '#/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
 import { filesQuery } from '#/instabox/machine-data-queries'
-import { bytes, stateLabel } from '#/lib/format'
+import { bytes } from '#/lib/format'
 import { cn } from '#/lib/utils'
 import type { LucideIcon } from 'lucide-react'
 import type { TileSpec, TilesHandle } from '#/components/tiles'
@@ -62,7 +62,12 @@ export function FilesView({ machine, tiles }: { machine: Machine; tiles: TilesHa
   // Read only after the user opens them: a read runs in the machine.
   const [opened, setOpened] = useState(false)
   // One calm message while it sleeps: neither its files nor its disk use can be loaded.
-  if (machine.state !== 'running') return <FilesAsleep machine={machine} />
+  if (machine.state !== 'running')
+    return (
+      <div className={CARD}>
+        <NotRunning machine={machine}>Files show while the machine runs.</NotRunning>
+      </div>
+    )
   return (
     <Tiles tiles={tiles}>
       <Tile id="files" tools={<FilesTools machine={machine} path={path} />}>
@@ -81,21 +86,6 @@ export function FilesView({ machine, tiles }: { machine: Machine; tiles: TilesHa
         <DiskBody machine={machine} />
       </Tile>
     </Tiles>
-  )
-}
-
-function FilesAsleep({ machine }: { machine: Machine }) {
-  const wake = wakeOf(machine)
-  const blocked = wake ? blockedStart(machine) : null
-  return (
-    <div className={CARD}>
-      <NeedsRunning
-        title={stateLabel(machine.state)}
-        action={wake && !blocked && <LifecycleButton machine={machine} action={wake} size="sm" />}
-      >
-        {blocked ?? 'Files show while the machine runs.'}
-      </NeedsRunning>
-    </div>
   )
 }
 
@@ -139,16 +129,12 @@ function FileBrowser({
   const query = useQuery({ ...filesQuery(machine.id, path), enabled: opened })
   if (!opened && !query.data)
     return (
-      <NeedsRunning
-        title="Files are not open"
-        action={
-          <Button size="sm" onClick={onOpen}>
-            Open files
-          </Button>
-        }
-      >
-        Each folder you open counts as activity and delays auto-pause.
-      </NeedsRunning>
+      <Empty title="Files are not open">
+        <p>Each folder you open counts as activity and delays auto-pause.</p>
+        <Button variant="outline" className="mt-3" onClick={onOpen}>
+          Open files
+        </Button>
+      </Empty>
     )
   return (
     <>

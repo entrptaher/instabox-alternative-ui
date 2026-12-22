@@ -5,13 +5,17 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
+  Block,
+  Blocks,
   CopyButton,
   Empty,
   ErrorNote,
   FilterInput,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
+  Panel,
   RowActions,
   Spinner,
   TABLE,
@@ -24,8 +28,6 @@ import {
   useSort,
 } from '#/components/kit'
 import { ScopeList } from '#/components/scope-list'
-import { Tile, Tiles, useTiles } from '#/components/tiles'
-import type { TileSpec } from '#/components/tiles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -81,13 +83,7 @@ export const Route = createFileRoute('/_app/keys')({
 })
 
 
-// One tile: the keys over the frame's width.
-const TILES = [
-  { id: 'keys', title: 'API keys', size: 'fill' },
-] as const satisfies ReadonlyArray<TileSpec>
-
 function KeysPage() {
-  const tiles = useTiles('keys', TILES)
   const { org } = useDashboard()
   const keys = useQuery(keysQuery(org.id))
   const [creating, setCreating] = useState(false)
@@ -117,140 +113,138 @@ function KeysPage() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </Toolbar>
-      <Tiles tiles={tiles}>
-        <Tile id="keys">
-        {keys.isPending ? (
-          <Loading />
-        ) : keys.isError ? (
-          <ErrorNote error={keys.error} onRetry={() => keys.refetch()} />
-        ) : keys.data.length === 0 ? (
-          <Empty title="No API keys">
-            A key lets a script or a program use this workspace.
-          </Empty>
-        ) : !shown || shown.length === 0 ? (
-          <Empty title="No key matches">
-            <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-              Clear filter
-            </Button>
-          </Empty>
-        ) : (
-          <Table className={TABLE.fixed}>
-            <TableHeader>
-              <TableRow className={TABLE.headRow}>
-                <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
-                <SortHead
-                  label="Key"
-                  column="key"
-                  className={KEY}
-                  style={share(45)}
-                  {...sortProps}
-                />
-                <SortHead
-                  label="Access"
-                  column="access"
-                  className={ACCESS}
-                  style={share(110)}
-                  {...sortProps}
-                />
-                <SortHead
-                  label="Last used"
-                  column="used"
-                  className={TIMES}
-                  style={share(45)}
-                  {...sortProps}
-                />
-                <SortHead
-                  label="Expires"
-                  column="expires"
-                  className={TIMES}
-                  style={share(45)}
-                  {...sortProps}
-                />
-                <TableHead className={cn(TABLE.head, TABLE.actions)}>
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((k) => (
-                <TableRow key={k.id} className={TABLE.row}>
-                  <TableCell className={cn(TABLE.cell, '@max-4xl/tile:py-1.5')}>
-                    <span className="block truncate font-medium" title={k.name}>
-                      {k.name}
-                    </span>
-                    {/* The facts of the columns that have no room. */}
-                    <span className="flex flex-wrap gap-x-3 text-xs whitespace-normal text-muted-foreground @4xl/tile:hidden">
-                      <span className="font-mono @md/tile:hidden">{k.prefix}…</span>
-                      <span title={k.scopes.join(', ')}>{words(k)}</span>
-                      <span className="@2xl/tile:hidden">
-                        {k.lastUsedAt ? (
-                          <>
-                            Used <Time iso={k.lastUsedAt} />
-                          </>
-                        ) : (
-                          'Never used'
-                        )}
-                      </span>
-                      {k.expiresAt && (
-                        <span className="@2xl/tile:hidden">
-                          {expired(k) ? 'Expired' : 'Expires'} <Time iso={k.expiresAt} />
+      <Blocks fill>
+        <Block>
+          <Panel>
+            {keys.isPending ? (
+              <Loading />
+            ) : keys.isError ? (
+              <ErrorNote error={keys.error} onRetry={() => keys.refetch()} />
+            ) : keys.data.length === 0 ? (
+              <Empty title="No API keys">
+                A key lets a script or a program use this workspace.
+              </Empty>
+            ) : !shown || shown.length === 0 ? (
+              <NoMatch what="key" onClear={() => setQuery('')} />
+            ) : (
+              <Table className={TABLE.fixed}>
+                <TableHeader>
+                  <TableRow className={TABLE.headRow}>
+                    <SortHead label="Name" column="name" style={share(100)} {...sortProps} />
+                    <SortHead
+                      label="Key"
+                      column="key"
+                      className={KEY}
+                      style={share(45)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Access"
+                      column="access"
+                      className={ACCESS}
+                      style={share(110)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Last used"
+                      column="used"
+                      className={TIMES}
+                      style={share(45)}
+                      {...sortProps}
+                    />
+                    <SortHead
+                      label="Expires"
+                      column="expires"
+                      className={TIMES}
+                      style={share(45)}
+                      {...sortProps}
+                    />
+                    <TableHead className={cn(TABLE.head, TABLE.actions)}>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((k) => (
+                    <TableRow key={k.id} className={TABLE.row}>
+                      <TableCell className={cn(TABLE.cell, '@max-4xl/block:py-1.5')}>
+                        <span className="block truncate font-medium" title={k.name}>
+                          {k.name}
                         </span>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'font-mono text-muted-foreground', KEY)}
-                  >
-                    {k.prefix}…
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', ACCESS)}
-                  >
-                    <span title={k.scopes.join(', ')}>{words(k)}</span>
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', TIMES)}
-                  >
-                    <TimeOrNever iso={k.lastUsedAt} />
-                  </TableCell>
-                  <TableCell
-                    className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', TIMES)}
-                  >
-                    {expired(k) ? (
-                      <span title={k.expiresAt ?? undefined}>Expired</span>
-                    ) : (
-                      <TimeOrNever iso={k.expiresAt} />
-                    )}
-                  </TableCell>
-                  <TableCell className={TABLE.cell}>
-                    <RowActions name={k.name}>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setRevoking(k)}
+                        {/* The facts of the columns that have no room. */}
+                        <span className={cn(TABLE.under, '@4xl/block:hidden')}>
+                          <span className="font-mono @md/block:hidden">{k.prefix}…</span>
+                          <span title={k.scopes.join(', ')}>{words(k)}</span>
+                          <span className="@2xl/block:hidden">
+                            {k.lastUsedAt ? (
+                              <>
+                                Used <Time iso={k.lastUsedAt} />
+                              </>
+                            ) : (
+                              'Never used'
+                            )}
+                          </span>
+                          {k.expiresAt && (
+                            <span className="@2xl/block:hidden">
+                              {expired(k) ? 'Expired' : 'Expires'} <Time iso={k.expiresAt} />
+                            </span>
+                          )}
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'font-mono text-muted-foreground', KEY)}
                       >
-                        Revoke…
-                      </DropdownMenuItem>
-                    </RowActions>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow className={TABLE.headRow}>
-                <TableCell className={TABLE.foot}>
-                  {countOf(shown.length, keys.data.length, 'key')}
-                </TableCell>
-                <TableCell className={cn(TABLE.foot, KEY)} />
-                <TableCell className={cn(TABLE.foot, ACCESS)} />
-                <TableCell className={cn(TABLE.foot, TIMES)} />
-                <TableCell className={cn(TABLE.foot, TIMES)} />
-                <TableCell className={TABLE.foot} />
-              </TableRow>
-            </TableFooter>
-          </Table>
-        )}
-        </Tile>
-      </Tiles>
+                        {k.prefix}…
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', ACCESS)}
+                      >
+                        <span title={k.scopes.join(', ')}>{words(k)}</span>
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', TIMES)}
+                      >
+                        <TimeOrNever iso={k.lastUsedAt} />
+                      </TableCell>
+                      <TableCell
+                        className={cn(TABLE.cell, TABLE.clip, 'text-muted-foreground', TIMES)}
+                      >
+                        {expired(k) ? (
+                          <span title={k.expiresAt ?? undefined}>Expired</span>
+                        ) : (
+                          <TimeOrNever iso={k.expiresAt} />
+                        )}
+                      </TableCell>
+                      <TableCell className={TABLE.cell}>
+                        <RowActions name={k.name}>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setRevoking(k)}
+                          >
+                            Revoke…
+                          </DropdownMenuItem>
+                        </RowActions>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow className={TABLE.headRow}>
+                    <TableCell className={TABLE.foot}>
+                      {countOf(shown.length, keys.data.length, 'key')}
+                    </TableCell>
+                    <TableCell className={cn(TABLE.foot, KEY)} />
+                    <TableCell className={cn(TABLE.foot, ACCESS)} />
+                    <TableCell className={cn(TABLE.foot, TIMES)} />
+                    <TableCell className={cn(TABLE.foot, TIMES)} />
+                    <TableCell className={TABLE.foot} />
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            )}
+          </Panel>
+        </Block>
+      </Blocks>
 
       <CreateKeyDialog org={org} open={creating} onOpenChange={setCreating} />
       <RevokeKeyDialog
@@ -262,11 +256,11 @@ function KeysPage() {
   )
 }
 
-// The width of the tile from which each column shows; until then its fact is
+// The width of the table from which each column shows; until then its fact is
 // the second line of the name.
-const KEY = 'hidden @md/tile:table-cell'
-const TIMES = 'hidden @2xl/tile:table-cell'
-const ACCESS = 'hidden @4xl/tile:table-cell'
+const KEY = 'hidden @md/block:table-cell'
+const TIMES = 'hidden @2xl/block:table-cell'
+const ACCESS = 'hidden @4xl/block:table-cell'
 
 const expired = (k: ApiKey) => k.expiresAt !== null && Date.parse(k.expiresAt) < renderNow()
 

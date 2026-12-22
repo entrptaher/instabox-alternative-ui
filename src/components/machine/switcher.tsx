@@ -6,9 +6,9 @@ import {
   ErrorNote,
   FilterInput,
   Loading,
+  NoMatch,
   StateDot,
 } from '#/components/kit'
-import { Button } from '#/components/ui/button'
 import { machineCostsQuery, machinesQuery } from '#/instabox/queries'
 import { applyView, toFleet } from '#/lib/fleet'
 import { usd } from '#/lib/format'
@@ -151,7 +151,6 @@ export function MachineSwitcher({
               rowLinks()[0]?.focus()
             }
           }}
-          className="sm:w-full"
         />
       </div>
 
@@ -172,18 +171,10 @@ export function MachineSwitcher({
         ) : fleet.length === 0 ? (
           <Empty title="No machines" />
         ) : rows.length === 0 ? (
-          <Empty title="No machine matches">
-            {/* The same button as in the table's empty state. */}
-            <Button
-              variant="outline"
-              className="mt-3"
-              onClick={() =>
-                saveMachinesView({ ...view, q: undefined, state: undefined })
-              }
-            >
-              Clear filters
-            </Button>
-          </Empty>
+          <NoMatch
+            what="machine"
+            onClear={() => saveMachinesView({ ...view, q: undefined, state: undefined })}
+          />
         ) : (
           groups.map((group) => (
             <div

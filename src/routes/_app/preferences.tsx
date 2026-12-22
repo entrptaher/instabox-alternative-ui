@@ -2,7 +2,15 @@ import '@fontsource-variable/jetbrains-mono'
 import { createFileRoute, useRouteContext } from '@tanstack/react-router'
 import { Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { CARD, CARD_HEAD, Page, PageHeader, SettingRow, SettingsCard } from '#/components/kit'
+import {
+  CARD,
+  CARD_HEAD,
+  Page,
+  PageHeader,
+  SEGMENTS,
+  SettingRow,
+  SettingsCard,
+} from '#/components/kit'
 import { Sections, sectionOf } from '#/components/sections'
 import { Button } from '#/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
@@ -362,7 +370,7 @@ function Choice<V extends string>({
         variant="outline"
         aria-label={label}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="@max-lg/block:w-full @max-lg/block:[&>*]:flex-auto @max-lg/block:[&>*]:px-1"
+        className={SEGMENTS}
         value={value}
         // A click on the chosen item would clear it; one stays chosen.
         onValueChange={(v) => v && onChange(v as V)}
@@ -583,7 +591,7 @@ function ThemeGrid({
             className={cn(
               'group overflow-hidden rounded-lg text-left shadow-[0_0_0_1px_var(--hairline)] transition-shadow',
               checked
-                ? 'shadow-[0_0_0_2px_var(--brand)]'
+                ? 'shadow-[0_0_0_1px_var(--foreground)]'
                 : 'hover:shadow-[0_0_0_1px_var(--line-strong)]',
             )}
           >

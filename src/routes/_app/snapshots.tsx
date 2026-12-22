@@ -12,7 +12,9 @@ import {
   Empty,
   ErrorNote,
   FilterInput,
+  FilterToggle,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   Panel,
@@ -39,7 +41,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { errorMessage } from '#/instabox/client'
 import { loadSnapshots } from '#/instabox/loaders'
 import { machinesQuery, templatesQuery } from '#/instabox/queries'
@@ -132,44 +133,31 @@ function SnapshotsPage() {
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Filter snapshots and templates"
         />
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="Show"
+        <FilterToggle
+          label="Show"
           value={view}
-          className="w-full @xl/page:w-auto [&>*]:flex-auto @xl/page:[&>*]:flex-none"
-          onValueChange={(next) => {
-            if (next) navigate({ search: { ...(next === 'templates' && { view: next }), system } })
-          }}
-        >
-          <ToggleGroupItem value="yours">
-            Yours <Count n={foundYours?.length} />
-          </ToggleGroupItem>
-          <ToggleGroupItem value="templates">
-            Templates <Count n={foundTemplates?.length} />
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="System"
+          options={[
+            { value: 'yours', label: 'Yours', count: foundYours?.length },
+            { value: 'templates', label: 'Templates', count: foundTemplates?.length },
+          ]}
+          onChange={(next) =>
+            navigate({ search: { ...(next === 'templates' && { view: next }), system } })
+          }
+        />
+        <FilterToggle
+          label="System"
           value={system ?? 'all'}
-          className="w-full @xl/page:w-auto [&>*]:flex-auto @xl/page:[&>*]:flex-none"
-          onValueChange={(next) => {
-            if (!next) return
+          options={[
+            { value: 'all', label: 'All' },
+            ...SYSTEMS.map((s) => ({ value: s, label: SYSTEM_LABEL[s] })),
+          ]}
+          onChange={(next) =>
             navigate({
-              search: (prev) => ({ ...prev, system: next === 'all' ? undefined : (next as System) }),
+              search: (prev) => ({ ...prev, system: next === 'all' ? undefined : next }),
               replace: true,
             })
-          }}
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          {SYSTEMS.map((s) => (
-            <ToggleGroupItem key={s} value={s}>
-              {SYSTEM_LABEL[s]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          }
+        />
       </Toolbar>
       <Blocks fill>
         <Block>
@@ -191,7 +179,12 @@ function SnapshotsPage() {
             ) : snapshots.isError ? (
               <ErrorNote error={snapshots.error} onRetry={() => snapshots.refetch()} />
             ) : !yours?.length ? (
-              <Empty title="No snapshots">Save one on a machine's page.</Empty>
+              <Empty title="No snapshots">
+                <p>Save one on a machine's page.</p>
+                <Button variant="outline" className="mt-3" asChild>
+                  <Link to="/machines">Machines</Link>
+                </Button>
+              </Empty>
             ) : !foundYours?.length ? (
               <NoMatch what="snapshot" onClear={clear} />
             ) : (
@@ -204,25 +197,10 @@ function SnapshotsPage() {
   )
 }
 
-function Count({ n }: { n: number | undefined }) {
-  if (n === undefined) return null
-  return <span className="text-xs font-normal text-subtle-foreground tabular-nums">{n}</span>
-}
-
 const matches = (name: string, query: string) =>
   name.toLowerCase().includes(query.trim().toLowerCase())
 
 const storedOf = (s: Snapshot) => s.rootSizeBytes + (s.dataSizeBytes ?? 0)
-
-function NoMatch({ what, onClear }: { what: string; onClear: () => void }) {
-  return (
-    <Empty title={`No ${what} matches`}>
-      <Button variant="outline" className="mt-3" onClick={onClear}>
-        Clear filters
-      </Button>
-    </Empty>
-  )
-}
 
 type Uses = ReadonlyMap<string, Use>
 type ById = ReturnType<typeof templatesById>

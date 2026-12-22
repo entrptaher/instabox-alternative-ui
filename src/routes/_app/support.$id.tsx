@@ -212,13 +212,13 @@ function AnswerForm({ ticket }: { ticket: Ticket }) {
             {refused ?? errorMessage(answer.error)}
           </p>
         ) : (
-          <p className="hidden items-center gap-1 text-xs text-subtle-foreground sm:flex">
+          <p className="flex items-center gap-1 text-xs text-subtle-foreground max-md:hidden">
             <Kbd>⌘</Kbd>
             <Kbd>↩</Kbd>
             to send
           </p>
         )}
-        <Button type="submit" disabled={!valid || answer.isPending} aria-busy={answer.isPending}>
+        <Button type="submit" className="ml-auto" disabled={!valid || answer.isPending} aria-busy={answer.isPending}>
           {answer.isPending && <Spinner />}
           Send answer
         </Button>
@@ -257,7 +257,7 @@ function TicketFields({ ticket: t, onClose }: { ticket: Ticket; onClose: () => v
       </Fields>
       {isOpen(t) && (
         <div className="border-t border-line-subtle px-(--pad) py-3">
-          <Button variant="outline" size="sm" className="text-destructive-text" onClick={onClose}>
+          <Button variant="danger" size="sm" onClick={onClose}>
             Close ticket…
           </Button>
         </div>

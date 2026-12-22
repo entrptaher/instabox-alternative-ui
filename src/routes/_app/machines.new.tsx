@@ -7,14 +7,15 @@
 import { useQuery, useQueries } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Minus, Plus, X } from 'lucide-react'
-import { RadioGroup } from 'radix-ui'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type * as React from 'react'
 import { toast } from 'sonner'
+import { Choice, ChoiceMark, Choices } from '#/components/choice'
 import {
   Block,
   Blocks,
   CARD,
+  CONTROL,
   Card,
   Empty,
   ErrorNote,
@@ -22,6 +23,7 @@ import {
   Fields,
   FilterInput,
   Hint,
+  NoMatch,
   Page,
   PageHeader,
   SettingRow,
@@ -114,25 +116,6 @@ interface SizeOption {
   /** The template keeps a booted copy of this size: the machine starts faster. */
   fast: boolean
   gpu?: Schemas['TemplateGPUType']
-}
-
-// The arrow keys move the choice in a radio group, as in a native one. Radix
-// moves only the focus there under React 19 (its key listener runs after the
-// focus), so the group does it itself.
-function arrowKeys(onPick: (value: string) => void) {
-  return (e: React.KeyboardEvent<HTMLElement>) => {
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-    if (!step || e.metaKey || e.ctrlKey || e.altKey) return
-    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]:not([disabled])')]
-    const at = items.indexOf(document.activeElement as HTMLElement)
-    if (at < 0) return
-    e.preventDefault()
-    e.stopPropagation()
-    const next = items[(at + step + items.length) % items.length]
-    next.focus()
-    const value = next.getAttribute('value')
-    if (value) onPick(value)
-  }
 }
 
 const sizeKey = (s: Pick<MachineSpec, 'vcpus' | 'memMiB'>) => `${s.vcpus}/${s.memMiB}`
@@ -268,7 +251,9 @@ function NewMachinePage() {
     : !chosenTemplate && !chosenSnapshot
       ? templates.isPending
         ? { text: 'Loading the templates.' }
-        : { text: `This workspace has no ${SYSTEM_LABEL[system]} template.`, step: 'system', fix: 'Choose another system' }
+        : templates.isError
+          ? { text: 'The templates did not load.', step: 'system', fix: 'Open the templates' }
+          : { text: `This workspace has no ${SYSTEM_LABEL[system]} template.`, step: 'system', fix: 'Choose another system' }
       : !size
         ? { text: 'This workspace has no size for it.', step: 'system', fix: 'Choose another template' }
         : nameError
@@ -660,21 +645,6 @@ function idleOptions(me: Schemas['Me'], org: Org): Array<number> {
 // ---------------------------------------------------------------------------
 // The parts of a step.
 
-/** A choice among cards: the template, the snapshot, the size. */
-const CHOICE =
-  'group/choice relative flex min-w-0 rounded-lg bg-background px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--color-input)] transition-colors hover:bg-accent/60 data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_var(--color-foreground)]'
-
-function Dot() {
-  return (
-    <span
-      aria-hidden
-      className="mt-0.5 flex size-4 flex-none items-center justify-center rounded-full border border-line-strong group-data-[state=checked]/choice:border-brand group-data-[state=checked]/choice:bg-brand"
-    >
-      <span className="size-1.5 rounded-full bg-background opacity-0 group-data-[state=checked]/choice:opacity-100" />
-    </span>
-  )
-}
-
 interface ListState {
   isPending: boolean
   isError: boolean
@@ -800,41 +770,27 @@ function SystemStep({
           aria-label={ofTemplates ? 'Filter templates' : 'Filter snapshots'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="sm:w-full"
         />
       )}
       {state.isPending ? (
         <SkeletonRows rows={4} />
       ) : state.isError ? (
         <ErrorNote error={state.error} onRetry={() => state.refetch()} />
+      ) : choices.length === 0 && all > 0 ? (
+        <NoMatch what={ofTemplates ? 'template' : 'snapshot'} onClear={() => setQuery('')} />
       ) : choices.length === 0 ? (
-        <Empty
-          title={
-            all > 0
-              ? 'Nothing matches'
-              : ofTemplates
-                ? `No ${SYSTEM_LABEL[system]} template`
-                : `No ${SYSTEM_LABEL[system]} snapshot`
-          }
-        >
-          {all > 0 && (
-            <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-              Clear the filter
-            </Button>
-          )}
-        </Empty>
+        <Empty title={`No ${SYSTEM_LABEL[system]} ${ofTemplates ? 'template' : 'snapshot'}`} />
       ) : (
-        <RadioGroup.Root
+        <Choices
           aria-label={ofTemplates ? 'Template' : 'Snapshot'}
           value={value ? `${value.kind}:${value.id}` : ''}
           onValueChange={pick}
-          onKeyDownCapture={arrowKeys(pick)}
           // The list scrolls inside the step; the margin keeps the focus ring whole.
-          className="-m-1 grid max-h-[26rem] grid-cols-1 gap-2 overflow-y-auto p-1 @xl/step:grid-cols-2"
+          className="-m-1 max-h-[26rem] grid-cols-1 overflow-y-auto p-1 @xl/step:grid-cols-2"
         >
           {choices.map((c) => (
-            <RadioGroup.Item key={c.id} value={`${c.kind}:${c.id}`} className={cn(CHOICE, 'items-start gap-3')}>
-              <Dot />
+            <Choice key={c.id} value={`${c.kind}:${c.id}`}>
+              <ChoiceMark />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="truncate font-medium">{c.title}</span>
@@ -848,9 +804,9 @@ function SystemStep({
                   </span>
                 )}
               </span>
-            </RadioGroup.Item>
+            </Choice>
           ))}
-        </RadioGroup.Root>
+        </Choices>
       )}
     </div>
   )
@@ -907,13 +863,12 @@ function SizeStep({
   return (
     <div>
       <div className="grid gap-3 px-(--pad) pt-1 pb-3">
-        <RadioGroup.Root
+        <Choices
           aria-label="Size"
           value={value}
           onValueChange={onChange}
-          onKeyDownCapture={arrowKeys(onChange)}
           className={cn(
-            'grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2',
+            'grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]',
             sizes.length === 1 && 'max-w-64',
           )}
         >
@@ -927,10 +882,10 @@ function SizeStep({
                 ? 'Starts faster'
                 : undefined
             return (
-              <RadioGroup.Item key={s.key} value={s.key} className={cn(CHOICE, 'flex-col gap-2')}>
+              <Choice key={s.key} value={s.key} className="flex-col gap-2">
                 <span className="flex w-full items-start justify-between gap-2">
                   <span className="min-w-0 font-medium">{s.gpu ? s.gpu.model : specLabel(s.spec)}</span>
-                  <Dot />
+                  <ChoiceMark />
                 </span>
                 {s.gpu && (
                   <span className="text-xs text-muted-foreground tabular-nums">
@@ -941,10 +896,10 @@ function SizeStep({
                   <span>{p === null ? 'No price yet' : p === 0 ? 'Free' : `${hourly(p)}/hr`}</span>
                   {note && <span className="text-xs">{note}</span>}
                 </span>
-              </RadioGroup.Item>
+              </Choice>
             )
           })}
-        </RadioGroup.Root>
+        </Choices>
         <SizeHint system={system} template={template} snapshot={snapshot} org={org} larger={larger} />
       </div>
       <div className="border-t border-line-subtle">
@@ -982,7 +937,7 @@ function SizeStep({
           >
             {disks.length > 1 ? (
               <Select value={String(disk)} onValueChange={(v) => onDisk(Number(v))}>
-                <SelectTrigger id={`${id}-disk`} className="w-full sm:w-44">
+                <SelectTrigger id={`${id}-disk`} className={CONTROL}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="end">
@@ -1077,7 +1032,7 @@ function NameStep({
         htmlFor={`${id}-name`}
         hint={error ? undefined : names.length > 1 ? `${names[0]} to ${names[names.length - 1]}` : 'Empty: it gets a name by itself.'}
       >
-        <div className="w-full sm:w-72">
+        <div className="w-full @lg/rows:w-72">
           <Input
             id={`${id}-name`}
             value={name}
@@ -1191,7 +1146,7 @@ function OptionsStep({
           <Fixed>{autoPauseLabel(1800)}</Fixed>
         ) : (
           <Select value={String(idle)} onValueChange={(v) => onIdle(Number(v))}>
-            <SelectTrigger id={`${id}-idle`} className="w-full sm:w-44">
+            <SelectTrigger id={`${id}-idle`} className={CONTROL}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
@@ -1213,7 +1168,7 @@ function OptionsStep({
           <Fixed>2 to 8 hours</Fixed>
         ) : (
           <Select value={String(maxRun)} onValueChange={(v) => onMaxRun(Number(v))}>
-            <SelectTrigger id={`${id}-run`} className="w-full sm:w-44">
+            <SelectTrigger id={`${id}-run`} className={CONTROL}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
@@ -1233,7 +1188,7 @@ function OptionsStep({
       >
         {networkAllowed ? (
           <Select value={network} onValueChange={(v) => onNetwork(v as 'open' | 'restricted')}>
-            <SelectTrigger id={`${id}-net`} className="w-full sm:w-44">
+            <SelectTrigger id={`${id}-net`} className={CONTROL}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
@@ -1257,7 +1212,7 @@ function OptionsStep({
             rows={3}
             spellCheck={false}
             placeholder={'github.com\n*.npmjs.org\n140.82.112.0/20'}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none placeholder:text-subtle-foreground"
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm outline-none max-md:text-base placeholder:text-subtle-foreground"
           />
           <Hint>One host or address range on each line. Empty: no internet.</Hint>
         </div>
@@ -1489,8 +1444,10 @@ function CreatePart({
   const maxRunning = org.limits?.maxRunning ?? 0
   const running = org.usage?.running ?? 0
   const full = maxRunning > 0 && running + count > maxRunning && !stopped
+  // On a phone the button is in the bar at the foot: without a choice or a reason, nothing is left here.
+  const onlyButton = !macLease && !stopped && !showStopped && !full && !failed && !blocked?.text
   return (
-    <div className="grid gap-3 border-t border-border px-(--pad) py-4">
+    <div className={cn('grid gap-3 border-t border-border px-(--pad) py-4', onlyButton && 'max-md:hidden')}>
       {macLease && (
         <label className="flex items-start gap-2">
           <Checkbox checked={lease} onCheckedChange={(v) => onLease(v === true)} className="mt-0.5" />

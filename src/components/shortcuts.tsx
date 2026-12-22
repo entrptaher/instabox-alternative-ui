@@ -99,12 +99,13 @@ export function ShortcutsSheet({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[min(40rem,85dvh)] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className={TITLE}>Keyboard shortcuts</DialogTitle>
           <DialogDescription>On Windows and Linux, Ctrl takes the place of ⌘.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        {/* Two columns that fill from the top, so that a short list leaves no hole under it. */}
+        <div className="gap-x-8 sm:columns-2">
           {SECTIONS.map((s) => (
             <Section key={s.title} title={s.title}>
               {s.rows.map(([keys, what]) => (
@@ -123,7 +124,7 @@ export function ShortcutsSheet({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section>
+    <section className="mb-5 break-inside-avoid last:mb-0">
       <h3 className="mb-1 text-xs font-medium text-muted-foreground">{title}</h3>
       <ul className="divide-y divide-line-subtle">{children}</ul>
     </section>

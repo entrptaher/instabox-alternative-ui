@@ -24,9 +24,11 @@ import {
   Empty,
   ErrorNote,
   FilterInput,
+  FilterToggle,
   GroupSelect,
   GroupToggle,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   ProblemText,
@@ -63,7 +65,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { errorMessage } from '#/instabox/client'
 import {
   actionsFor,
@@ -438,15 +439,13 @@ function MachinesPage() {
     )
   else if (rows.length === 0)
     content = (
-      <Empty title="No machine matches">
-        <Button variant="outline" className="mt-3" onClick={clearFilters}>
-          Clear filters
-        </Button>
-      </Empty>
+      <NoMatch what="machine" onClear={clearFilters} />
     )
   else {
     const sum = (list: Array<FleetMachine>, of: (f: FleetMachine) => number) =>
       list.reduce((total, f) => total + of(f), 0)
+    // Without the costs the sum would read as $0.00.
+    const cost = (list: Array<FleetMachine>) => costs.data && usd(sum(list, (f) => f.cost ?? 0))
     // The number columns of a group row and of the foot row: vCPU, memory, disk, cost.
     const sums = (list: Array<FleetMachine>, cell: string) => (
       <>
@@ -467,7 +466,7 @@ function MachinesPage() {
         )}
         {show('cost') && (
           <TableCell className={cn(cell, TABLE.num, COST)}>
-            {usd(sum(list, (f) => f.cost ?? 0))}
+            {cost(list)}
           </TableCell>
         )}
       </>
@@ -476,7 +475,7 @@ function MachinesPage() {
     const end = (list: Array<FleetMachine>, cell: string) => (
       <TableCell className={cn(cell, TABLE.num)}>
         {show('cost') && (
-          <span className={COST_IN_ROW}>{usd(sum(list, (f) => f.cost ?? 0))}</span>
+          <span className={COST_IN_ROW}>{cost(list)}</span>
         )}
       </TableCell>
     )
@@ -713,8 +712,7 @@ function MachinesPage() {
               )
             })}
             <Button
-              variant="outline"
-              className="text-destructive-text hover:text-destructive-text"
+              variant="danger"
               onClick={() => setToDelete(selected)}
             >
               Delete…
@@ -737,81 +735,60 @@ function MachinesPage() {
                 else e.currentTarget.blur()
               }}
             />
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              aria-label="State"
-              className="w-full @xl/page:w-auto [&>*]:flex-auto [&>*]:px-2 @xl/page:[&>*]:flex-none @xl/page:[&>*]:px-3"
+            <FilterToggle
+              label="State"
+              options={FILTERS.map((f) => ({ ...f, count: counts[f.value] }))}
               value={search.state ?? 'all'}
-              onValueChange={(v) => {
-                // A click on the active item would clear it; keep one chosen.
-                if (!v) return
-                setSearch({ state: v === 'all' ? undefined : (v as StateFilter) })
-              }}
-            >
-              {FILTERS.map((f) => (
-                <ToggleGroupItem key={f.value} value={f.value}>
-                  {f.label}
-                  {/* In a narrow page the five states fill the width without their counts. */}
-                  <span className="hidden text-xs font-normal text-subtle-foreground tabular-nums @xl/page:inline">
-                    {counts[f.value]}
-                  </span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            {/* In a narrow page these two share one row; in a wide one they are the toolbar's own. */}
-            <div className="flex w-full items-center gap-2 @xl/page:contents">
-              <div className="min-w-0 flex-1 @xl/page:contents">
-                <GroupSelect
-                  options={options}
-                  value={group}
-                  onChange={(v) => setSearch({ group: v === 'none' ? undefined : v })}
-                />
-              </div>
-              <ToolbarEnd>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    {/* A narrow page shows the name and the cost: no columns to choose. */}
-                    <Button variant="outline" className="hidden @xl/page:inline-flex">
-                      <Columns3 aria-hidden />
-                      Columns
-                      {hidden.length > 0 && (
-                        <span className="text-xs font-normal text-subtle-foreground tabular-nums">
-                          {COLUMNS.length - COLUMNS.filter(([c]) => hidden.includes(c)).length}/{COLUMNS.length}
-                        </span>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-44">
-                    <DropdownMenuLabel>Columns</DropdownMenuLabel>
-                    {COLUMNS.map(([c, label]) => (
-                      <DropdownMenuCheckboxItem
-                        key={c}
-                        checked={show(c)}
-                        // The menu stays open: the user often changes more than one column.
-                        onSelect={(e) => e.preventDefault()}
-                        onCheckedChange={(on) => toggleColumn(c, on === true)}
-                      >
-                        {label}
-                      </DropdownMenuCheckboxItem>
-                    ))}
+              onChange={(v) => setSearch({ state: v === 'all' ? undefined : v })}
+            />
+            <GroupSelect
+              options={options}
+              value={group}
+              onChange={(v) => setSearch({ group: v === 'none' ? undefined : v })}
+            />
+            <ToolbarEnd>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  {/* A narrow page shows the name and the cost: no columns to choose. */}
+                  <Button variant="outline" className="hidden @xl/page:inline-flex">
+                    <Columns3 aria-hidden />
+                    Columns
                     {hidden.length > 0 && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setPrefs((p) => ({ ...p, machines: { ...p.machines, hidden: [] } }))
-                          }
-                        >
-                          Show all columns
-                        </DropdownMenuItem>
-                      </>
+                      <span className="text-xs font-normal text-subtle-foreground tabular-nums">
+                        {COLUMNS.length - COLUMNS.filter(([c]) => hidden.includes(c)).length}/{COLUMNS.length}
+                      </span>
                     )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <TilesMenu tiles={tiles} />
-              </ToolbarEnd>
-            </div>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuLabel>Columns</DropdownMenuLabel>
+                  {COLUMNS.map(([c, label]) => (
+                    <DropdownMenuCheckboxItem
+                      key={c}
+                      checked={show(c)}
+                      // The menu stays open: the user often changes more than one column.
+                      onSelect={(e) => e.preventDefault()}
+                      onCheckedChange={(on) => toggleColumn(c, on === true)}
+                    >
+                      {label}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                  {hidden.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          setPrefs((p) => ({ ...p, machines: { ...p.machines, hidden: [] } }))
+                        }
+                      >
+                        Show all columns
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <TilesMenu tiles={tiles} />
+            </ToolbarEnd>
           </>
         )}
       </Toolbar>
@@ -826,6 +803,8 @@ function MachinesPage() {
             fleet={fleet}
             groupBy={costGroupOf(options, group)}
             loading={machines.isPending || costs.isPending}
+            error={costs.data ? null : costs.error}
+            onRetry={() => costs.refetch()}
           />
         </Tile>
       </Tiles>
@@ -1121,10 +1100,15 @@ function CostTile({
   fleet,
   groupBy,
   loading,
+  error,
+  onRetry,
 }: {
   fleet: Array<FleetMachine>
   groupBy: string
   loading: boolean
+  /** The costs did not load: the sums would read as $0.00. */
+  error: unknown
+  onRetry: () => void
 }) {
   const groups = useMemo(
     () =>
@@ -1137,6 +1121,7 @@ function CostTile({
     [fleet, groupBy],
   )
   if (loading) return <Loading />
+  if (error) return <ErrorNote error={error} onRetry={onRetry} />
   const total = groups.reduce((s, g) => s + g.cost, 0)
   if (groups.length === 0) return <Empty title="No machines" />
   return (

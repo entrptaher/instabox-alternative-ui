@@ -6,7 +6,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Pause, Play, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Hint, Spinner } from '#/components/kit'
+import { Empty, Hint, Spinner } from '#/components/kit'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +32,7 @@ import { errorMessage } from '#/instabox/client'
 import { useSaveSnapshot } from '#/instabox/machine-queries'
 import { useForkMachine } from '#/instabox/machine-overview-queries'
 import { actionsFor, useMachinesAction } from '#/instabox/queries'
-import { fullTime } from '#/lib/format'
+import { fullTime, stateLabel } from '#/lib/format'
 import { renderNow } from '#/lib/now'
 import type { ComponentProps, FormEvent, MouseEvent } from 'react'
 import type { Machine } from '#/instabox/client'
@@ -149,6 +149,21 @@ export function LifecycleButton({
   )
 }
 
+/**
+ * A pane that needs the machine to run, while it does not: the state, what is
+ * missing (`children`), and the action that brings it.
+ */
+export function NotRunning({ machine, children }: { machine: Machine; children: string }) {
+  const wake = wakeOf(machine)
+  const blocked = wake ? blockedStart(machine) : null
+  return (
+    <Empty title={stateLabel(machine.state)}>
+      <p>{blocked ?? children}</p>
+      {wake && !blocked && <LifecycleButton machine={machine} action={wake} className="mt-3" />}
+    </Empty>
+  )
+}
+
 /** Copies a text and says so; on failure, says what failed. */
 export async function copyText(text: string, what: string) {
   try {
@@ -175,7 +190,7 @@ export function SaveSnapshotDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-card sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Save snapshot</DialogTitle>
           <DialogDescription>
@@ -252,7 +267,7 @@ export function ForkDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-card sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Fork {machine.name}</DialogTitle>
           <DialogDescription>

@@ -72,6 +72,7 @@ export function BarChart({
   max,
   height = 176,
   legend = series.length > 1,
+  summary,
 }: {
   /** What the chart shows, for a screen reader: "Jobs per day". */
   label: string
@@ -87,6 +88,8 @@ export function BarChart({
    */
   height?: number | string
   legend?: boolean
+  /** The whole chart in one sentence, for a screen reader, where the sum of the bars means nothing (a rate). */
+  summary?: string
 }) {
   const fill = height === 'fill'
   const totals = points.map((p) => p.values.reduce((s, v) => s + v, 0))
@@ -96,7 +99,7 @@ export function BarChart({
   const titleOf = (p: BarPoint) =>
     p.title ??
     `${p.label}: ${series.map((s, i) => `${format(p.values[i] ?? 0)} ${s.label.toLowerCase()}`).join(', ')}`
-  const summary = `${label}: ${series
+  const text = summary ?? `${label}: ${series
     .map((s, i) => `${format(points.reduce((sum, p) => sum + (p.values[i] ?? 0), 0))} ${s.label.toLowerCase()}`)
     .join(', ')} in ${points.length} bars`
   // A dense chart gets fewer labels, so that they keep apart in a narrow tile.
@@ -114,7 +117,7 @@ export function BarChart({
           ))}
         </ul>
       )}
-      <div role="img" aria-label={summary} className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
+      <div role="img" aria-label={text} className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
         <div className={cn('flex', fill && BARS_FILL)} style={fill ? undefined : { height }}>
           <div aria-hidden className="relative w-10 flex-none">
             {[0, 0.5, 1].map((f) => (

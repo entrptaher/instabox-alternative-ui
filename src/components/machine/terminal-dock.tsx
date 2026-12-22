@@ -396,7 +396,7 @@ export function TerminalDock({
           tabIndex={-1}
           disabled={!running}
           onClick={() => setSize(size === 'closed' ? 'open' : 'closed')}
-          className="flex flex-none items-center gap-2 text-xs font-medium text-muted-foreground enabled:hover:text-foreground"
+          className="flex flex-none items-center gap-2 self-stretch text-xs font-medium text-muted-foreground enabled:hover:text-foreground"
         >
           <SquareTerminal aria-hidden className="size-4" />
           Terminal

@@ -4,14 +4,14 @@ import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
+  CONTROL,
   Empty,
   ErrorNote,
-  Field,
-  Fields,
   Hint,
   Meter,
   Page,
   PageHeader,
+  SEGMENTS,
   SettingRow,
   SettingsCard,
   SkeletonFields,
@@ -105,7 +105,7 @@ function BillingPage() {
       <PageHeader title="Billing" />
       <Sections items={SECTIONS} value={section} label="Billing">
         {detail.isPending || (detail.isError && !detail.data) ? (
-          <SettingsCard title={section === 'overview' ? 'This month' : labelOf(section)}>
+          <SettingsCard title={FIRST_CARD[section]}>
             {detail.isPending ? (
               <SkeletonFields rows={5} />
             ) : (
@@ -136,7 +136,13 @@ function BillingPage() {
   )
 }
 
-const labelOf = (id: SectionId) => SECTIONS.find((s) => s.id === id)?.label ?? ''
+/** The title of a section's first card, which stands there while the page loads. */
+const FIRST_CARD: Record<SectionId, string> = {
+  overview: 'This month',
+  limits: 'Spending',
+  payment: 'Credits',
+  alerts: 'Alerts',
+}
 
 /** A link to a page of the official dashboard, in a new tab, as a pill. */
 function Official({ path, children }: { path: string; children: ReactNode }) {
@@ -294,26 +300,24 @@ function MonthCard({ org, me }: { org: Org; me: Me }) {
           />
         )}
       </div>
-      <Fields>
-        {(charged > 0 || step !== undefined) && (
-          <Field label="Charged so far">
-            <span className="tabular-nums">{usd(charged)}</span>
-            {step !== undefined && (
-              <span className="text-muted-foreground tabular-nums">billed each {price(step)}</span>
-            )}
-          </Field>
-        )}
-        {u.creditsUsedUSD > 0 && (
-          <Field label="Paid from credits">
-            <span className="tabular-nums">{usd(u.creditsUsedUSD)}</span>
-          </Field>
-        )}
-        <Field label="Details">
-          <Link to="/usage" className="rounded-sm text-brand hover:underline">
-            Usage by machine
-          </Link>
-        </Field>
-      </Fields>
+      {(charged > 0 || step !== undefined) && (
+        <SettingRow label="Charged so far">
+          <span className="tabular-nums">{usd(charged)}</span>
+          {step !== undefined && (
+            <span className="text-muted-foreground tabular-nums">billed each {price(step)}</span>
+          )}
+        </SettingRow>
+      )}
+      {u.creditsUsedUSD > 0 && (
+        <SettingRow label="Paid from credits">
+          <span className="tabular-nums">{usd(u.creditsUsedUSD)}</span>
+        </SettingRow>
+      )}
+      <SettingRow label="Details">
+        <Link to="/usage" className="rounded-sm text-brand hover:underline">
+          Usage by machine
+        </Link>
+      </SettingRow>
     </SettingsCard>
   )
 }
@@ -338,58 +342,56 @@ function PlanCard({ org, me }: { org: Org; me: Me }) {
 
   return (
     <SettingsCard title={`${PLAN_NAME[org.tier]} plan`}>
-      <Fields>
-        {fee !== undefined && paid(org) && (
-          <Field label="Price">
-            <span className="tabular-nums">{price(fee)} a month</span>
-          </Field>
-        )}
-        {subscribed && billing.periodEnd && (
-          <Field label={billing.cancelAtPeriodEnd ? 'Ends' : 'Renews'}>
-            <span className="tabular-nums">{dayLabel(billing.periodEnd)}</span>
-            {billing.funding && (
-              <span className="text-muted-foreground">
-                paid {billing.funding === 'credits' ? 'from credits' : 'by card'}
-              </span>
-            )}
-          </Field>
-        )}
-        {subscribed && billing.scheduledTier && billing.periodEnd && (
-          <Field label="Next plan">
-            {PLAN_NAME[billing.scheduledTier]} from {dayLabel(billing.periodEnd)}
-          </Field>
-        )}
-        {limits && (
-          <>
-            <Field label="Machines">
+      {fee !== undefined && paid(org) && (
+        <SettingRow label="Price">
+          <span className="tabular-nums">{price(fee)} a month</span>
+        </SettingRow>
+      )}
+      {subscribed && billing.periodEnd && (
+        <SettingRow label={billing.cancelAtPeriodEnd ? 'Ends' : 'Renews'}>
+          <span className="tabular-nums">{dayLabel(billing.periodEnd)}</span>
+          {billing.funding && (
+            <span className="text-muted-foreground">
+              paid {billing.funding === 'credits' ? 'from credits' : 'by card'}
+            </span>
+          )}
+        </SettingRow>
+      )}
+      {subscribed && billing.scheduledTier && billing.periodEnd && (
+        <SettingRow label="Next plan">
+          {PLAN_NAME[billing.scheduledTier]} from {dayLabel(billing.periodEnd)}
+        </SettingRow>
+      )}
+      {limits && (
+        <>
+          <SettingRow label="Machines">
+            <span className="tabular-nums">
+              {limits.maxMachines ? count(limits.maxMachines) : 'No limit'}
+              {limits.maxRunning > 0 &&
+                limits.maxRunning !== limits.maxMachines &&
+                `, ${count(limits.maxRunning)} running at once`}
+            </span>
+          </SettingRow>
+          <SettingRow label="Largest machine">
+            <span className="tabular-nums">
+              {limits.maxVCPUs} vCPU
+              {limits.maxDiskGiB ? `, ${count(limits.maxDiskGiB)} GB disk` : ''}
+            </span>
+          </SettingRow>
+          {disk > 0 && (
+            <SettingRow label="Disk included">
+              <span className="tabular-nums">{count(disk)} GB</span>
+            </SettingRow>
+          )}
+          {!org.personal && (
+            <SettingRow label="Members">
               <span className="tabular-nums">
-                {limits.maxMachines ? count(limits.maxMachines) : 'No limit'}
-                {limits.maxRunning > 0 &&
-                  limits.maxRunning !== limits.maxMachines &&
-                  `, ${count(limits.maxRunning)} running at once`}
+                {limits.maxMembers ? count(limits.maxMembers) : 'No limit'}
               </span>
-            </Field>
-            <Field label="Largest machine">
-              <span className="tabular-nums">
-                {limits.maxVCPUs} vCPU
-                {limits.maxDiskGiB ? `, ${count(limits.maxDiskGiB)} GB disk` : ''}
-              </span>
-            </Field>
-            {disk > 0 && (
-              <Field label="Disk included">
-                <span className="tabular-nums">{count(disk)} GB</span>
-              </Field>
-            )}
-            {!org.personal && (
-              <Field label="Members">
-                <span className="tabular-nums">
-                  {limits.maxMembers ? count(limits.maxMembers) : 'No limit'}
-                </span>
-              </Field>
-            )}
-          </>
-        )}
-      </Fields>
+            </SettingRow>
+          )}
+        </>
+      )}
       {paid(org) ? (
         <SettingRow label="Change or cancel">
           {isOwner(org) ? (
@@ -586,13 +588,10 @@ function StartsCard({ org }: { org: Org }) {
   const can = manages(org)
   const each = starts ? `${usd(starts.extraStartUSD)} each` : ''
   return (
-    <SettingsCard title="Machine starts">
-      <div className="px-(--pad) py-3">
-        <Hint>
-          Each new machine is one start; a resume is not.
-          {starts?.enforced === false && ' These limits are not in effect yet.'}
-        </Hint>
-      </div>
+    <SettingsCard
+      title="Machine starts"
+      hint={`Each new machine is one start; a resume is not.${starts?.enforced === false ? ' These limits are not in effect yet.' : ''}`}
+    >
       {starts && <StartsUsed starts={starts} />}
       {extra && (
         <SettingRow label="Extra starts" htmlFor="extra-starts" hint="For a new machine past the included starts.">
@@ -605,6 +604,7 @@ function StartsCard({ org }: { org: Org }) {
                 id="extra-starts"
                 type="single"
                 variant="outline"
+                className={SEGMENTS}
                 aria-label="Extra starts"
                 aria-describedby="extra-starts-hint"
                 value={extra}
@@ -648,9 +648,9 @@ function StartsUsed({ starts }: { starts: Starts }) {
         ? 'Included'
         : usd(starts.nextStartUSD)
   return (
-    <Fields>
+    <>
       {starts.windows.map((w) => (
-        <Field key={w.window} label={WINDOW[w.window]}>
+        <SettingRow key={w.window} label={WINDOW[w.window]}>
           <span className="tabular-nums" title={w.window === 'day' ? 'From 00:00 UTC' : undefined}>
             {count(w.used)}
             {!starts.unlimited && ` of ${count(w.included)} included`}
@@ -658,26 +658,26 @@ function StartsUsed({ starts }: { starts: Starts }) {
           {w.max !== undefined && w.max > w.included && (
             <span className="text-muted-foreground tabular-nums">at most {count(w.max)}</span>
           )}
-        </Field>
+        </SettingRow>
       ))}
-      <Field label="Next start">
+      <SettingRow label="Next start">
         <span className="tabular-nums">{next}</span>
-      </Field>
+      </SettingRow>
       {(starts.extraMonth > 0 || starts.extraStarts === 'pay') && (
-        <Field label="Extra this month">
+        <SettingRow label="Extra this month">
           <span className="tabular-nums">
             {count(starts.extraMonth)} · {usd(starts.extraMonthUSD)}
           </span>
-        </Field>
+        </SettingRow>
       )}
       {starts.extraDay > 0 && (
-        <Field label="Extra today">
+        <SettingRow label="Extra today">
           <span className="tabular-nums">
             {count(starts.extraDay)} · {usd(starts.extraDayUSD)}
           </span>
-        </Field>
+        </SettingRow>
       )}
-    </Fields>
+    </>
   )
 }
 
@@ -726,8 +726,8 @@ function AmountSetting({
   }
   return (
     <SettingRow label={label} hint={hint} htmlFor={id}>
-      <form onSubmit={submit} className="flex items-center gap-2">
-        <div className="relative">
+      <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="relative min-w-0 flex-1 @lg/rows:w-32 @lg/rows:flex-none">
           <span
             aria-hidden
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
@@ -745,7 +745,7 @@ function AmountSetting({
             aria-describedby={`${id}-hint`}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setDraft(null)}
-            className="w-32 pl-7 text-right tabular-nums"
+            className="pl-7 text-right tabular-nums"
           />
         </div>
         <Button
@@ -775,7 +775,7 @@ function AlertsCard({ org }: { org: Org }) {
     (a, b) => a - b,
   )
   return (
-    <SettingsCard title="Email alerts">
+    <SettingsCard title="Alerts">
       {!paid(org) ? (
         <WithAPlan org={org} title="Alerts come with a paid plan">
           A free workspace does not pay for usage.
@@ -797,7 +797,7 @@ function AlertsCard({ org }: { org: Org }) {
                   disabled={pending('usageAlertPercent')}
                   onValueChange={(v) => change({ usageAlertPercent: Number(v) }, 'the usage alert')}
                 >
-                  <SelectTrigger id="usage-alert" className="w-32" aria-describedby="usage-alert-hint">
+                  <SelectTrigger id="usage-alert" className={CONTROL} aria-describedby="usage-alert-hint">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="end">
@@ -825,6 +825,7 @@ function AlertsCard({ org }: { org: Org }) {
                   id="overage-alert"
                   type="single"
                   variant="outline"
+                  className={SEGMENTS}
                   aria-label="Over the included amount"
                   aria-describedby="overage-alert-hint"
                   value={limits.overageAlert ? 'on' : 'off'}

@@ -16,6 +16,7 @@ import {
   GroupSelect,
   GroupToggle,
   Loading,
+  NoMatch,
   Page,
   PageHeader,
   Panel,
@@ -145,15 +146,16 @@ function PortsPage() {
   else if (ports.isError) content = <ErrorNote error={ports.error} onRetry={() => ports.refetch()} />
   else if (rows.length === 0)
     content = (
-      <Empty title="No ports">Publish one on a machine's page to give it a URL.</Empty>
+      <Empty title="No ports">
+        <p>Publish one on a machine's page to give it a URL.</p>
+        <Button variant="outline" className="mt-3" asChild>
+          <Link to="/machines">Machines</Link>
+        </Button>
+      </Empty>
     )
   else if (!sorted || sorted.length === 0)
     content = (
-      <Empty title="No port matches">
-        <Button variant="outline" className="mt-3" onClick={() => setQuery('')}>
-          Clear filters
-        </Button>
-      </Empty>
+      <NoMatch what="port" onClear={() => setQuery('')} />
     )
   else
     content = (

@@ -8,11 +8,12 @@
 //   </Sections>
 //
 // A section holds one to three `SettingsCard`s, one under the other, each over
-// the full width: the label at the left, the control at the right. The content is
+// the full width: the label at the left, the control or the value at the right.
+// The list names the open section, so a card with that title does not show it. The content is
 // `@container/block`, as a `Block` is. Settings are not `Tiles`: nobody rearranges
 // a form. A task with an order is `Steps`.
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { createContext, useEffect, useRef } from 'react'
 import { cn } from '#/lib/utils'
 import type { ReactNode } from 'react'
 
@@ -22,6 +23,9 @@ export interface Section {
   /** A short value at the right of the label: a count. */
   value?: ReactNode
 }
+
+/** The label of the open section: a `SettingsCard` with this title does not repeat it. */
+export const OpenSection = createContext<string | undefined>(undefined)
 
 /** The section an address asks for, else the first one. */
 export const sectionOf = <T extends ReadonlyArray<Section>>(items: T, asked: unknown): T[number]['id'] =>
@@ -87,7 +91,9 @@ export function Sections({
           )
         })}
       </nav>
-      <div className="@container/block grid min-w-0 gap-6 @3xl/page:col-span-9">{children}</div>
+      <div className="@container/block grid min-w-0 gap-6 @3xl/page:col-span-9">
+        <OpenSection value={items.find((s) => s.id === value)?.label}>{children}</OpenSection>
+      </div>
     </div>
   )
 }

@@ -14,6 +14,9 @@ const buttonVariants = cva(
           "border border-destructive-line bg-destructive-soft text-destructive-text hover:bg-destructive-soft/80",
         outline:
           "border border-input bg-transparent hover:bg-accent hover:text-accent-foreground",
+        // The way to a confirmation of something destructive: red text only.
+        danger:
+          "border border-input bg-transparent text-destructive-text hover:bg-accent",
         secondary:
           "border border-input bg-background text-secondary-foreground hover:bg-accent",
         ghost: "hover:bg-accent hover:text-accent-foreground",
@@ -21,12 +24,12 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-(--control-h) px-4 has-[>svg]:px-3 max-md:h-10",
-        xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+        xs: "h-6 gap-1 px-2 text-xs max-md:h-8 max-md:px-3 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 gap-1.5 px-3 max-md:h-10",
         lg: "h-10 px-6 has-[>svg]:px-4",
         icon: "size-(--control-h) max-md:size-10",
         // One icon size everywhere: 16px, also in the 24px button.
-        "icon-xs": "size-6",
+        "icon-xs": "size-6 max-md:size-8",
         "icon-sm": "size-8 max-md:size-10",
         "icon-lg": "size-10",
       },

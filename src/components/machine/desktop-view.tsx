@@ -28,6 +28,7 @@ import {
   StateText,
   Time,
 } from '#/components/kit'
+import { NotRunning } from '#/components/machine/actions'
 import { Button } from '#/components/ui/button'
 import {
   Tooltip,
@@ -41,7 +42,6 @@ import {
   desktopQuery,
   useDesktopAction,
 } from '#/instabox/desktop-queries'
-import { useMachinesAction } from '#/instabox/queries'
 import { stateLabel } from '#/lib/format'
 import { lifecycleOf } from '#/lib/health'
 import { switchMask, usePref } from '#/lib/prefs'
@@ -237,7 +237,16 @@ export function DesktopView({ machine }: { machine: Machine }) {
               </Empty>
             </Middle>
           ) : !running ? (
-            <NotRunning machine={machine} />
+            <Middle>
+              {lifecycleOf(machine) === 'changing' ? (
+                <div role="status" className="flex items-center gap-2 text-muted-foreground">
+                  <Spinner />
+                  {stateLabel(machine.state)}
+                </div>
+              ) : (
+                <NotRunning machine={machine}>The desktop shows while the machine runs.</NotRunning>
+              )}
+            </Middle>
           ) : status.isPending ? (
             <ViewerSkeleton />
           ) : status.isError ? (
@@ -380,49 +389,6 @@ function ViewerSkeleton() {
     <div role="status" aria-label="Loading the desktop" className="absolute inset-0 p-4">
       <Skeleton className="size-full rounded-md" />
     </div>
-  )
-}
-
-/** The machine does not run: why, and the action that brings the desktop. */
-function NotRunning({ machine }: { machine: Machine }) {
-  const action = useMachinesAction()
-  const lifecycle = lifecycleOf(machine)
-  if (lifecycle === 'changing')
-    return (
-      <Middle>
-        <div role="status" className="flex items-center gap-2 text-muted-foreground">
-          <Spinner />
-          {stateLabel(machine.state)}
-        </div>
-      </Middle>
-    )
-  const verb = lifecycle === 'paused' ? 'resume' : 'start'
-  const failed = action.data?.failed[0]?.error ?? (action.isError ? action.error : null)
-  return (
-    <Middle>
-      <Empty title={lifecycle === 'paused' ? 'Paused' : 'Stopped'}>
-        <p>The desktop shows while the machine runs.</p>
-        {failed && (
-          <p role="alert" className="mt-1">
-            Could not {verb} it: {errorMessage(failed)}
-          </p>
-        )}
-        <Button
-          className="mt-4"
-          disabled={action.isPending}
-          onClick={() => action.mutate({ machines: [machine], action: verb })}
-        >
-          {action.isPending && <Spinner />}
-          {action.isPending
-            ? verb === 'resume'
-              ? 'Resuming'
-              : 'Starting'
-            : verb === 'resume'
-              ? 'Resume'
-              : 'Start'}
-        </Button>
-      </Empty>
-    </Middle>
   )
 }
 

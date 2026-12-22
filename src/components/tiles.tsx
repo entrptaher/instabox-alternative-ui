@@ -1631,6 +1631,9 @@ function TileControls({
   const i = order.indexOf(spec.id)
   const shownCount = order.length
   const foldLabel = `${folded ? 'Unfold' : 'Fold'} ${spec.title}`
+  const fold = () => commit(toggleFold(layout, spec.id), `${spec.title} ${folded ? 'unfolded' : 'folded'}.`)
+  // Two tiles in a row of a phone: the title has no room beside two buttons, so Fold is in the menu.
+  const foldInMenu = narrow && spec.half && !folded
   const takeOut = () => {
     const found = groupOf(layout, spec.id)
     if (!found) return
@@ -1652,23 +1655,23 @@ function TileControls({
           '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/head:opacity-100 [@media(hover:hover)]:group-hover/head:opacity-100',
       )}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-expanded={!folded}
-            aria-label={foldLabel}
-            className="text-muted-foreground hover:text-foreground"
-            onClick={() =>
-              commit(toggleFold(layout, spec.id), `${spec.title} ${folded ? 'unfolded' : 'folded'}.`)
-            }
-          >
-            {folded ? <ChevronRight aria-hidden /> : <ChevronDown aria-hidden />}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{foldLabel}</TooltipContent>
-      </Tooltip>
+      {!foldInMenu && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-expanded={!folded}
+              aria-label={foldLabel}
+              className="text-muted-foreground hover:text-foreground"
+              onClick={fold}
+            >
+              {folded ? <ChevronRight aria-hidden /> : <ChevronDown aria-hidden />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{foldLabel}</TooltipContent>
+        </Tooltip>
+      )}
       <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -1686,6 +1689,12 @@ function TileControls({
           <TooltipContent>More</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="min-w-44">
+          {foldInMenu && (
+            <DropdownMenuItem onSelect={fold}>
+              <ChevronDown aria-hidden />
+              Fold
+            </DropdownMenuItem>
+          )}
           {narrow && (
             <>
               <DropdownMenuItem
@@ -2058,12 +2067,11 @@ export function TilesMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        {/* On a phone the toolbar's controls stand one under the other, each the full width. */}
         {/* In a bar (`@container/bar`) under 32rem it is its icon: the words stay for a screen reader. */}
         <Button
           ref={menuButton}
           variant="outline"
-          className="max-sm:w-full @max-lg/bar:w-10! @max-lg/bar:px-0"
+          className="@max-lg/bar:w-10! @max-lg/bar:px-0"
           data-slot="tiles-menu"
         >
           <LayoutGrid aria-hidden />
